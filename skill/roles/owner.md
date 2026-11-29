@@ -97,6 +97,6 @@ home and port); stop it and finished subagents promptly (`taro daemon stop <ID>`
 It stops you, holds a card or refuses an edit, and says what to do, when you: build above low
 before the plan is approved (NO-PLAN, NO-APPROVAL); ask a second question while one is open; ask
 without stopping before approval; ask for approval again, or block after it, without `surprise:`;
-ask for approval of a UI plan with no mockups; deliver with a question open; leave EVIDENCE, the
+ask for approval with a listed mockup missing; deliver with a question open; leave EVIDENCE, the
 review head or the PR out at delivery; ask the user to accept; or write ACCEPTANCE or Done
 yourself. Follow its message; never work around it.
