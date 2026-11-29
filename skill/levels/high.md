@@ -21,7 +21,7 @@ and after it you work alone to delivery.
   between them, disjoint Owns and example interfaces run at once (`phases/build.md`).
 - A child's decisions, mockups and proof go in the parent's plan. Writing the definitions finds the
   holes (children that disagree, a choice nobody made): ask before the card.
-- **Mockups are rendered, never drawn**: a drawing misleads (the built screen looks different). In
+- **Mockups** (new undecided UI only) **are rendered, never drawn**: a drawing misleads (the built screen looks different). In
   a scratch copy (`mktemp -d`; never commit or leave it in the worktree), draw the changed
   component with the project's real code, styles and theme through its own means (preview
   server, story, test renderer), once on the base branch for before and once with a throwaway

@@ -12,7 +12,7 @@
 
 ## Mockups
 - <mockup-what-device.png> — <what changes on that screen>
-<one line per side-by-side image of the changed component (before and after, or the options), saved in `$TARO_EVIDENCE/<ID>/` and described in the user's terms: what is new or different. A plan with no UI change writes `- none — <why>`. The plugin does not show the approval card until this section is complete>
+<optional: leave it out unless the plan adds new UI, design undecided. One line per side-by-side image of the changed component (before and after, or the options), saved in `$TARO_EVIDENCE/<ID>/` and described in the user's terms: what is new or different. The plugin does not show the approval card while a listed image is missing>
 
 ## Out of scope
 - <what this does not do>
