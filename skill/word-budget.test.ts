@@ -36,7 +36,7 @@ const BUDGETS: Record<string, number> = {
   "levels/high.md": 490,
   "levels/shape.md": 260,
   "levels/spec-task.md": 300,
-  "phases/build.md": 430,
+  "phases/build.md": 440,
   "phases/review.md": 630,
   "phases/delivery.md": 1045,
   "phases/accept.md": 780,

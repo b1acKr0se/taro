@@ -1,17 +1,16 @@
 # Build
 
 The plan is approved: build it to delivery without asking again. Save a starting
-MILESTONE. Medium: you write the code. High: implementers do. Run affected tests while building, the full suite once at the end. Commit as you go, per the repository's conventions. A bug is reproduced first: the reproduction is
-the regression test and must fail before the fix.
+MILESTONE. Medium: you write the code. High: implementers do. Run affected tests while building, the full suite once at the end. Commit as you go, per the repository's conventions. Reproduce a bug first: that test must fail before the fix.
 
 ## You decide now
 
 Inside the approved goal every call is yours, scope changes too: record each as a RULING
 (`reference/tickets.md`) and list the costliest in FINAL. Ask the user only when an
 approved criterion or Out of scope line would change, with `surprise:` naming it
-(`reference/formats.md`); without one go on with its `default`.
+(`reference/formats.md`); without one go on with its `default`. A subagent's question is yours.
 
-After approval a change request gets no new mockups; edit the plan only if a criterion changes; review only its diff.
+After approval a change request gets no new mockups; edit the plan only if a criterion changes; review it as a fix check since the last review, or in full if none yet.
 
 ## Implementers and children
 
