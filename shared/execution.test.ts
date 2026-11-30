@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { boardColumn } from "./board";
-import { acceptanceMerge, acceptedRecord, acceptedRecordText, deliveryMissing, executionMachine, executionWorkspace, finalSummaryBody, localMergeInstruction, noteRecords, notMergedRecord, pullRequestMergeInstruction, pullRequestMerged, pullRequestUrl, reviewHead, wholeRecords } from "./execution";
+import { acceptanceMerge, acceptedRecord, acceptedRecordText, deliveryMissing, executionMachine, executionOwners, executionWorkspace, finalSummaryBody, localMergeInstruction, noteRecords, notMergedRecord, pullRequestMergeInstruction, pullRequestMerged, pullRequestUrl, reviewHead, wholeRecords } from "./execution";
 
 const managerRecord = "EXECUTION 2026-10-13T11:22Z — owner agent d86f, workspace wks_67ddffd9312aa95a, machine devbox, worktree /w/tr-001";
 // As a Haiku owner wrote it on the throwaway daemon: the relaunch could not find its workspace (TR-001).
@@ -429,5 +429,14 @@ describe("deliveryMissing (TR-254)", () => {
   it("holds nothing when Accept would not merge", () => {
     expect(deliveryMissing(merging, true, null, null)).toBeNull();
     expect(deliveryMissing({ acceptAlsoMerges: false, delivery: "pull-request" }, false, null, null)).toBeNull();
+  });
+});
+
+describe("executionOwners", () => {
+  const id = "48ca59b0-7d95-4f2e-819b-677507e81704";
+  it("reads the owner however the record words it", () => {
+    ["owner " + id, "owner agent " + id, "owner agent id: " + id, "owner: `" + id + "`"].forEach((wording) => {
+      expect(executionOwners(`EXECUTION 2026-11-30T01:33Z — ${wording} model m`)).toEqual([id]);
+    });
   });
 });
