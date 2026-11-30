@@ -17,8 +17,11 @@ and after it you work alone to delivery.
 - **Children** only for distinct deliverables. Before the card, create each
   (`taro ticket create "<title>" -p <ID> -d '<definition of done>'`, `templates/definition-of-done.md`)
   with its definition of done, `--dep` between them and its `complexity-` label; `-l risk` and
-  a Review Focus when it touches money, auth, contracts or stored data. Children with no dependency
-  between them, disjoint Owns and example interfaces run at once (`phases/build.md`).
+  a Review Focus when it touches money, auth, contracts or stored data. **Parallel is the default**: a
+  child depends on another only when it uses what that one provides or changes the same file;
+  "first", "integration last" or one end-to-end run is no dependency (that run is your check after
+  both are Done). Children that change different parts of one file mark it `(shared: <the part>)` in
+  Owns and still run at once (`phases/build.md`); the plugin holds the card for an unexplained dependency.
 - A child's decisions, mockups and proof go in the parent's plan. Writing the definitions finds the
   holes (children that disagree, a choice nobody made): ask before the card.
 - **Mockups** (new undecided UI only) **are rendered, never drawn**: a drawing misleads (the built screen looks different). In
