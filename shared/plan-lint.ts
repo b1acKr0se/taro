@@ -119,7 +119,7 @@ function interfacesOf(lines: readonly string[]): Interfaces {
 
 /** A file an Owns line names, as written apart from a leading `./`. */
 function ownedFile(line: string): string {
-  return named(line).replace(/^\.\//, "");
+  return named(line).replace(/^\.\//, "").replace(/\s*\(\s*shared\b[^)]*\)\s*$/i, "");
 }
 
 /** Whether an Owns line says its file is shared: `<file> (shared: <the part this child changes>)`. */
@@ -196,7 +196,7 @@ export function lintPlan(ticket: LintTicket): string[] {
     if (child.labels.includes("risk") && (focus === null || focus.length === 0)) gaps.push(`a Review Focus in ${part.id}'s definition of done (it is labelled risk: each risky input with the test that covers it)`);
     const read = interfacesOf(interfaces ?? []);
     read.provides.filter((each) => each.examples === 0).forEach((each) => gaps.push(`examples for ${part.id}'s \`${each.name}\` under Interfaces (two or three \`e.g. <call> → <result>\` lines)`));
-    const ownLines = (owns ?? []).filter((line) => ownedFile(line) !== "" && !/^none$/i.test(ownedFile(line)));
+    const ownLines = (owns ?? []).filter((line) => ownedFile(line) !== "" && !/^none$/i.test(ownedFile(line)) && !ownedFile(line).startsWith("<"));
     specs.push({ id: part.id, owns: ownLines.map(ownedFile), sharedOwns: new Set(ownLines.filter(marksShared).map(ownedFile)), interfaces: read, specified: lacking.length === 0 });
   });
 
@@ -216,8 +216,11 @@ export function lintPlan(ticket: LintTicket): string[] {
     (direct.get(spec.id) ?? []).forEach((dependencyId) => {
       const dependency = specs.find((each) => each.id === dependencyId);
       if (dependency === undefined || !spec.specified || !dependency.specified) return;
+      // Already implied through another dependency: it changes no order, so it needs no reason.
+      if ((direct.get(spec.id) ?? []).some((other) => other !== dependencyId && dependenciesOf(other, direct).has(dependencyId))) return;
       const provides = new Set(dependency.interfaces.provides.map((each) => each.name));
-      const uses = spec.interfaces.uses.some((use) => provides.has(use.name) || use.text.includes(dependencyId));
+      const named = new RegExp(`${dependencyId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![0-9A-Za-z])`);
+      const uses = spec.interfaces.uses.some((use) => provides.has(use.name) || named.test(use.text));
       const sameFile = spec.owns.some((file) => dependency.owns.includes(file));
       if (!uses && !sameFile) gaps.push(`a reason for ${spec.id} to depend on ${dependencyId}: it uses nothing ${dependencyId} provides and they share no file (drop the dependency so they run at once, or add the Use line)`);
     });

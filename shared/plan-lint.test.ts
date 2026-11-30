@@ -145,6 +145,39 @@ describe("lintPlan", () => {
     });
   });
 
+  describe("review fixes", () => {
+    const withOwns = (child: LintChild, owns: string): LintChild => ({ ...child, dependencies: [], description: (child.description ?? "").replace(/## Owns\n[^#]*/, `## Owns\n${owns}\n\n`) });
+    const parallel = "- SH-12.01 — CSV writer — S — depends on: none\n- SH-12.02 — Export button — M — depends on: none";
+
+    it("does not ask for a reason for a dependency already implied through another child", () => {
+      const middle: LintChild = { id: "SH-12.03", description: spec({ owns: "- `server/other.ts`", interfaces: "- Provide: `glue()` helper\n  - e.g. `glue(1)` → `2`\n- Use: `toCsv` — from SH-12.01", tests: "- `glue`: a → b" }), labels: [], dependencies: ["SH-12.01"] };
+      const last = { ...BUTTON, description: (BUTTON.description ?? "").replace("- Use: `toCsv` — from SH-12.01", "- Use: `glue()` — from SH-12.03"), dependencies: ["SH-12.01", "SH-12.03"] };
+      const parts = "- SH-12.01 — writer — S — depends on: none\n- SH-12.03 — glue — S — depends on: SH-12.01\n- SH-12.02 — button — M — depends on: SH-12.01, SH-12.03";
+      expect(lintPlan(ticket({ plan: plan(parts), children: [WRITER, middle, last] }))).toEqual([]);
+    });
+
+    it("sees a shared marker typed inside the backticks as the same file, still clashing when one side is unmarked", () => {
+      const inside = withOwns(WRITER, "- `server/csv.ts (shared: header)`");
+      const plain = withOwns(BUTTON, "- `server/csv.ts`");
+      expect(lintPlan(ticket({ plan: plan(parallel), children: [inside, plain] }))).toEqual([expect.stringContaining("an owner for `server/csv.ts`")]);
+    });
+
+    it("ignores the template's example shared line left in a child, so it hides no dependency gap", () => {
+      const left = "- `<a file another child also changes>` (shared: <the part only this child changes>)";
+      const writer = { ...withOwns(WRITER, `- \`server/csv.ts\`\n${left}`), dependencies: [] };
+      const button = { ...BUTTON, description: (withOwns(BUTTON, `- \`client/export-button.tsx\`\n${left}`).description ?? "").replace("- Use: `toCsv` — from SH-12.01\n", "") };
+      expect(lintPlan(ticket({ children: [writer, button] }))).toEqual([expect.stringContaining("a reason for SH-12.02 to depend on SH-12.01")]);
+    });
+
+    it("matches a child id in a Use line whole, not inside a longer id", () => {
+      const longer = { ...BUTTON, description: (BUTTON.description ?? "").replace("- Use: `toCsv` — from SH-12.01", "- Use: `toCsv` — from SH-12.010") };
+      const gaps = lintPlan(ticket({ children: [WRITER, longer] }));
+      expect(gaps).toEqual([]); // toCsv is still provided by SH-12.01, so the name matches
+      const prose = { ...BUTTON, description: (BUTTON.description ?? "").replace("- Use: `toCsv` — from SH-12.01", "- Use: `other()` — existing (SH-12.010 notes)") };
+      expect(lintPlan(ticket({ children: [WRITER, prose] }))).toEqual([expect.stringContaining("a reason for SH-12.02 to depend on SH-12.01")]);
+    });
+  });
+
   describe("dependencies", () => {
     it("asks for a reason when a child depends on one it uses nothing from and shares no file with", () => {
       const unrelated = { ...BUTTON, description: (BUTTON.description ?? "").replace("- Use: `toCsv` — from SH-12.01\n", "") };
