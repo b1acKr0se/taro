@@ -70,11 +70,11 @@ export function wholeRoundRecords(notes: string | null): string[] {
   return wholeRecords(roundNotes(notes));
 }
 
-/** The owners named in every round's EXECUTION records (`owner <id>`), oldest first, each once. */
+/** The owners named in every round's EXECUTION records (`owner <id>`, also `owner agent <id>`), oldest first, each once. */
 export function executionOwners(notes: string | null): string[] {
   const owners = noteRecords(notes)
     .filter((record) => /^EXECUTION\b/.test(record))
-    .flatMap((record) => [...record.matchAll(/\bowner[\s:=`*"']+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi)].map((match) => (match[1] ?? "").toLowerCase()));
+    .flatMap((record) => [...record.matchAll(/\bowner(?:\s+agent)?(?:\s+id)?[\s:=`*"']+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi)].map((match) => (match[1] ?? "").toLowerCase()));
   return [...new Set(owners)];
 }
 

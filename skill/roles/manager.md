@@ -72,7 +72,7 @@ facts; `reference/tickets.md` and `reference/paseo.md` have the commands.
    <skill>/roles/owner.md and <skill>/reference/shell.md now." followed by the project facts it needs (repository, base branch,
    tracker, skill path, delivery, accept-also-merges, models owners may give subagents), the
    standing orders that apply, and the brief.
-6. Append **EXECUTION** (owner agent id, owner model, workspace id, worktree, branch, `hostname`).
+6. Append **EXECUTION** (`owner <agent id>`, the word `owner` directly before the id; owner model, workspace id, worktree, branch, `hostname`).
 7. Reply in one line: the ticket id and title, and that its owner is in the "<ID> · <title>" tab.
    End with `done: dispatched <ID>`.
 
