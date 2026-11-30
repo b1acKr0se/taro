@@ -20,11 +20,13 @@ After approval a change request gets no new mockups; edit the plan only if a cri
 - **Every child is worked by a subagent of its own**, labelled with the child's id: an implementer,
   or a researcher for an investigation child. Never do a child's work yourself: without an agent of its own its card repeats yours. Start its subagent with the
   child's definition of done, verify its report, mark the child Done.
-- Implementers run **one at a time** on your branch, unless Parts shows no dependency
-  between them, their Owns are disjoint and each interface has an example: then they run at once,
-  each started with `taro agent start <job> <child id> … --worktree` (branch `taro/<child id>`),
-  only as many as the thread check allows. A child whose tests run another child's code waits for it. Merge each into your
-  branch once verified, in Parts order, rerunning the checks; `taro agent stop` then archives its worktree. A child touching
+- **Children run at once by default**, without the user asking: every child whose Parts line says
+  `depends on: none` starts together, each with `taro agent start <job> <child id> … --worktree`
+  (branch `taro/<child id>`), only as many as the thread check allows. A child waits only for a
+  child it uses, or shares a file with. A file two children both mark `(shared: …)` is no reason to
+  wait. Merge each into your branch once verified, in Parts order, rerunning the checks; a merge conflict
+  on the same lines is yours to resolve (a RULING); `taro agent stop` then archives its worktree.
+  Start other independent subagents (a reviewer and a researcher) together too. A child touching
   contracts, money, auth or stored data gets its own independent reviewer before it is Done.
 - **Verify every report**: it must hold real command output; read its logged check results at its head
   (`taro check` skips a command that passed there; `--again` reruns) and rerun only to test a doubt; review the commit range (`git diff --stat` first, then the risky

@@ -95,8 +95,8 @@ describe("lintPlan", () => {
     });
 
     it("accepts Interfaces of `none — why`", () => {
-      const docs = { ...BUTTON, description: spec({ owns: "- `docs/export.md`", interfaces: "- none — text only", tests: "- `word budget`: the page → within 300 words" }) };
-      expect(lintPlan(ticket({ children: [WRITER, docs] }))).toEqual([]);
+      const docs = { ...BUTTON, dependencies: [], description: spec({ owns: "- `docs/export.md`", interfaces: "- none — text only", tests: "- `word budget`: the page → within 300 words" }) };
+      expect(lintPlan(ticket({ plan: plan("- SH-12.01 — CSV writer — S — depends on: none\n- SH-12.02 — docs — S — depends on: none"), children: [WRITER, docs] }))).toEqual([]);
     });
 
     it("asks for examples under an interface provided without an e.g. line", () => {
@@ -124,15 +124,37 @@ describe("lintPlan", () => {
     it("refuses two children with no dependency between them owning the same file", () => {
       const parallel = { ...sharing, dependencies: [] };
       const gaps = lintPlan(ticket({ plan: plan("- SH-12.01 — CSV writer — S — depends on: none\n- SH-12.02 — Export button — M — depends on: none"), children: [WRITER, parallel] }));
-      expect(gaps).toEqual(["an owner for `server/csv.ts`: both SH-12.01 and SH-12.02 own it and neither depends on the other (give it to one, or add a dependency)"]);
+      expect(gaps).toEqual(["an owner for `server/csv.ts`: both SH-12.01 and SH-12.02 own it and neither depends on the other (mark it `(shared: <the part it changes>)` in both Owns lines if they change different parts, give it to one, or add a dependency)"]);
     });
 
     it("lets children one after the other share a file, by a ticket dependency, a Parts dependency, or through a third child", () => {
       expect(lintPlan(ticket({ children: [WRITER, sharing] }))).toEqual([]);
       expect(lintPlan(ticket({ children: [WRITER, { ...sharing, dependencies: [] }] }))).toEqual([]);
-      const middle: LintChild = { id: "SH-12.03", description: spec({ owns: "- `server/other.ts`", interfaces: "- none — glue", tests: "- `glue`: a → b" }), labels: [], dependencies: ["SH-12.01"] };
+      const middle: LintChild = { id: "SH-12.03", description: spec({ owns: "- `server/other.ts`", interfaces: "- Provide: `glue()` helper\n  - e.g. `glue(1)` → `2`\n- Use: `toCsv` — from SH-12.01", tests: "- `glue`: a → b" }), labels: [], dependencies: ["SH-12.01"] };
       const parts = "- SH-12.01 — writer — S — depends on: none\n- SH-12.03 — glue — S — depends on: SH-12.01\n- SH-12.02 — button — M — depends on: SH-12.03";
-      expect(lintPlan(ticket({ plan: plan(parts), children: [WRITER, middle, { ...sharing, dependencies: ["SH-12.03"] }] }))).toEqual([]);
+      const usesGlue = { ...sharing, description: (sharing.description ?? "").replace("- Use: `toCsv` — from SH-12.01", "- Use: `glue()` — from SH-12.03"), dependencies: ["SH-12.03"] };
+      expect(lintPlan(ticket({ plan: plan(parts), children: [WRITER, middle, usesGlue] }))).toEqual([]);
+    });
+
+    it("lets two children without a dependency share a file only when both mark it shared", () => {
+      const parts = "- SH-12.01 — CSV writer — S — depends on: none\n- SH-12.02 — Export button — M — depends on: none";
+      const marked = { ...sharing, dependencies: [], description: (sharing.description ?? "").replace("`./server/csv.ts` — adds", "`./server/csv.ts` (shared: the header option) — adds") };
+      const writerMarked = { ...WRITER, description: (WRITER.description ?? "").replace("- `server/csv.ts`", "- `server/csv.ts` (shared: toCsv)") };
+      expect(lintPlan(ticket({ plan: plan(parts), children: [writerMarked, marked] }))).toEqual([]);
+      expect(lintPlan(ticket({ plan: plan(parts), children: [WRITER, marked] }))).toEqual([expect.stringContaining("an owner for `server/csv.ts`")]);
+    });
+  });
+
+  describe("dependencies", () => {
+    it("asks for a reason when a child depends on one it uses nothing from and shares no file with", () => {
+      const unrelated = { ...BUTTON, description: (BUTTON.description ?? "").replace("- Use: `toCsv` — from SH-12.01\n", "") };
+      expect(lintPlan(ticket({ children: [WRITER, unrelated] }))).toEqual([expect.stringContaining("a reason for SH-12.02 to depend on SH-12.01")]);
+    });
+
+    it("accepts a dependency that is a used interface or a shared file", () => {
+      expect(lintPlan(ticket())).toEqual([]);
+      const sharing = { ...BUTTON, description: (BUTTON.description ?? "").replace("- Use: `toCsv` — from SH-12.01\n", "").replace("- `client/export-button.tsx`", "- `client/export-button.tsx`\n- `server/csv.ts`") };
+      expect(lintPlan(ticket({ children: [WRITER, sharing] }))).toEqual([]);
     });
   });
 
@@ -152,8 +174,8 @@ describe("lintPlan", () => {
     it("names an interface a child uses that no child provides, unless it is existing", () => {
       const orphan = { ...BUTTON, description: (BUTTON.description ?? "").replace("- Use: `toCsv` — from SH-12.01", "- Use: `toTsv(rows)` — from SH-12.01") };
       expect(lintPlan(ticket({ children: [WRITER, orphan] }))).toEqual([expect.stringContaining("a provider for `toTsv`, which SH-12.02 uses and no child provides")]);
-      const existing = { ...BUTTON, description: (BUTTON.description ?? "").replace("- Use: `toCsv` — from SH-12.01", "- Use: `toTsv(rows)` — existing (server/tsv.ts:4)") };
-      expect(lintPlan(ticket({ children: [WRITER, existing] }))).toEqual([]);
+      const existing = { ...BUTTON, dependencies: [], description: (BUTTON.description ?? "").replace("- Use: `toCsv` — from SH-12.01", "- Use: `toTsv(rows)` — existing (server/tsv.ts:4)") };
+      expect(lintPlan(ticket({ plan: plan("- SH-12.01 — CSV writer — S — depends on: none\n- SH-12.02 — button — M — depends on: none"), children: [WRITER, existing] }))).toEqual([]);
     });
   });
 
