@@ -252,6 +252,19 @@ describe("a plan as a page", () => {
     expect(fenced?.sections.find((section) => section.key === "see")?.subsections).toEqual([]);
   });
 
+  it("reads a ### heading as a screen only inside What you'll see: elsewhere it stays a section of its own, drawn with its items", () => {
+    const plan = parsePlan(
+      "## Goal\nG\n## Choices I made\n- Keep the list — it reads well\n### The import side\n- Keep front matter — editors read it\n## Size\nSmall.\n### Later\n- A search box",
+    );
+    expect(plan?.choices.map((choice) => choice.choice)).toEqual(["Keep the list"]);
+    expect(plan?.sections.find((section) => section.key === "choices")?.subsections).toEqual([]);
+    const extra = plan?.sections.filter((section) => section.key === null).map((section) => [section.heading, section.items]);
+    expect(extra).toEqual([
+      ["The import side", ["Keep front matter — editors read it"]],
+      ["Later", ["A search box"]],
+    ]);
+  });
+
   it("reads an image line only when it starts with one image file name", () => {
     expect(imageLine("mockup-a-after-phone.png — After")).toEqual({ file: "mockup-a-after-phone.png", description: "After" });
     expect(imageLine("`b.webp` - shot")).toEqual({ file: "b.webp", description: "shot" });

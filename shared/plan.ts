@@ -248,8 +248,9 @@ export function parsePlan(markdown: string | null): ParsedPlan | null {
       const heading = inFence ? null : HEADING.exec(line);
       const current = raws[raws.length - 1];
       const text = (heading?.[2] ?? "").trim();
-      // A `###` heading the template does not have is a part of the section it sits in (a screen in What you'll see).
-      const part = heading !== null && (heading[1] ?? "") === "###" && headingKey(text) === null && current !== undefined;
+      // A `###` heading the template does not have is a screen of What you'll see; anywhere else it is a
+      // section of its own, so choices grouped under one still show on the page and the card.
+      const part = heading !== null && (heading[1] ?? "") === "###" && headingKey(text) === null && current?.key === "see";
       if (heading !== null && !part) {
         raws.push({ key: headingKey(text), heading: text, lines: [] });
         return;
