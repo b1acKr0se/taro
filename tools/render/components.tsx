@@ -3,9 +3,12 @@ import type { ReactElement } from "react";
 
 import { ProjectBoard } from "../../client/board";
 import { DecisionCard } from "../../client/decision-card";
+import { PlanBody } from "../../client/plan-body";
 import { TicketCard } from "../../client/ticket-card";
 import { TicketView } from "../../client/ticket-view";
 import type { Card } from "../../shared/contracts";
+import { parsePlan } from "../../shared/plan";
+import { planEyebrow } from "../../shared/plan-layout";
 import { FIXTURES as BOARD_FIXTURES, PROJECT, SUMMARY } from "./fixtures/board";
 import { PLANS, TICKET, decision, detail } from "./fixtures/plan";
 import { FIXTURES as TICKET_CARD_FIXTURES } from "./fixtures/ticket-card";
@@ -55,6 +58,17 @@ export const COMPONENTS: Record<string, Mountable> = {
         element: <DecisionCard decision={decision()} theme={THEMES[theme]} compact={false} onAnswered={() => {}} />,
         rpc: { "taro.ticket.load": () => detail(fixture) },
       };
+    },
+  },
+  // The plan as a page alone, as wide as a wide pane: its screens' mockups side by side, Out of scope beside How I'll prove it.
+  "plan-page": {
+    fixtures: FIXTURE_NAMES["plan-page"] ?? [],
+    width: 760,
+    mount(fixture, theme) {
+      const ticket = detail(fixture);
+      const plan = parsePlan(ticket.plan);
+      if (plan === null) throw new Error(`plan fixture ${fixture} is not in the template's shape`);
+      return { element: <PlanBody plan={plan} theme={THEMES[theme]} mockups={ticket.mockups} eyebrow={planEyebrow(TICKET, PLANS[fixture]?.complexity === "high" ? "high" : "medium")} />, rpc: {} };
     },
   },
   // View plan: the ticket's own view, its Plan section on top.

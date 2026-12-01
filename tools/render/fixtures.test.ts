@@ -33,6 +33,7 @@ describe("render fixtures", () => {
     expect(FIXTURE_NAMES.board).toEqual(Object.keys(BOARDS));
     expect(FIXTURE_NAMES["plan-card"]).toEqual(Object.keys(PLANS));
     expect(FIXTURE_NAMES["ticket-view"]).toEqual(Object.keys(PLANS));
+    expect(FIXTURE_NAMES["plan-page"]).toEqual(Object.keys(PLANS));
     expect(BOARDS.empty!.cards).toEqual([]);
     expect(BOARDS.default!.cards.map((card) => card.column)).toEqual(expect.arrayContaining(["working", "stalled", "queued", "done"]));
     for (const name of Object.keys(PLANS)) expect(detail(name).plan).toContain("## Goal");
@@ -54,5 +55,15 @@ describe("render fixtures", () => {
     expect(seen).not.toMatch(/ — default: /);
     for (const card of [...BOARDS.default!.cards, FIXTURES.error!].filter((one) => one.stalled)) expect(card.owner?.status).not.toBe("running");
     expect(BOARDS.default!.cards.some((card) => card.column === "needs-you" && card.decisions.length > 0)).toBe(true);
+  });
+
+  it("draw a plan as a page: a Summary, screens with one present image per state, a choice the user answered", () => {
+    const page = detail("page");
+    expect(page.plan).toContain("## Summary");
+    expect(page.plan).toMatch(/^### /m);
+    expect(page.mockups?.images.map((image) => image.present)).toEqual([true, true, true]);
+    expect(page.mockups?.images.every((image) => image.path.startsWith("data:image/svg+xml;base64,"))).toBe(true);
+    expect(page.plan).toMatch(/ — your answer\.$/m);
+    expect(detail("default").mockups).toBeNull();
   });
 });

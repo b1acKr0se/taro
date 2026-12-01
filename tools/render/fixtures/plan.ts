@@ -1,5 +1,7 @@
 /** Plans for the render harness: the plan card (`plan-card`) and the ticket's own view of it (`ticket-view`, "View plan"). */
-import { TicketDetailSchema, type TicketDetailView } from "../../../shared/contracts";
+import { TicketDetailSchema, type MockupsView, type TicketDetailView } from "../../../shared/contracts";
+import { parseMockups } from "../../../shared/mockups";
+import { parsePlan } from "../../../shared/plan";
 import { StoredDecisionSchema, type StoredDecision } from "../../../shared/state";
 import { AT, PROJECT } from "./ticket-card";
 
@@ -58,10 +60,63 @@ Search the notes as you type, with results in under a second on 10,000 notes.
 ## Size
 High: three children, one independent review each; about 5 hours.`;
 
-export const PLANS: Record<string, { plan: string; previous?: string; complexity?: string }> = {
+// A plan as a page (TR-311): a Summary, What you'll see screen by screen with one image per state, a choice the user answered.
+const PAGE_PLAN = `## Goal
+Find a note as you type
+
+## Summary
+A search box above the notes list narrows it with every letter. Results come back in under a second on 10,000 notes, newest first, and a line says so when nothing matches.
+
+## What you'll see
+### The notes list
+A search box sits above the list; the list narrows as you type and the matched words are bold.
+- mockup-search-before-phone.png — Today: the whole list, no search
+- mockup-search-after-phone.png — After: the box above the list, three notes left
+
+### Nothing found
+When no note matches, the list gives way to one line saying so, with the search kept.
+- mockup-search-empty-phone.png — After: "No notes match" under the box
+
+## Choices I made
+- Index the titles and bodies in the background — a search then never reads every note.
+- Show at most 20 matches, newest first — a longer list is not read — your answer.
+
+## Out of scope
+- Searching inside attachments.
+
+## How I'll prove it
+- A screenshot of the list narrowed to three notes, in light and dark.
+- A test on 10,000 notes that answers in under a second.
+
+## Size
+Medium: one independent review; about 2 hours.`;
+
+/** A drawn stand-in for a phone mockup, as an inline image so the harness needs no file: a list of `rows` notes under a bar labelled `label` (Latin-1 only, for `btoa`). */
+function phoneMockup(label: string, rows: number): string {
+  const lines = Array.from({ length: rows }, (_, index) => `<rect x="24" y="${170 + index * 96}" width="342" height="80" rx="10" fill="#e8e8ea"/><rect x="40" y="${186 + index * 96}" width="${180 + ((index * 37) % 120)}" height="14" rx="4" fill="#9a9aa2"/>`).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844"><rect width="390" height="844" fill="#fafafa"/><rect x="24" y="40" width="342" height="44" rx="8" fill="#ffffff" stroke="#c8c8cc"/><text x="40" y="68" font-family="sans-serif" font-size="16" fill="#555">${label}</text><text x="24" y="140" font-family="sans-serif" font-size="20" font-weight="700" fill="#222">Notes</text>${lines}</svg>`;
+  return `data:image/svg+xml;base64,${btoa(svg)}`;
+}
+
+/** Each fixture image's picture: the states of the search, by file name. */
+const PAGE_IMAGES: Record<string, string> = {
+  "mockup-search-before-phone.png": phoneMockup("", 6),
+  "mockup-search-after-phone.png": phoneMockup("tri", 3),
+  "mockup-search-empty-phone.png": phoneMockup("zzz: No notes match", 0),
+};
+
+/** The plan's mockups as the daemon judges them, each pointing at its drawn stand-in; null for a plan without images. */
+function mockupsOf(plan: string, images: Record<string, string>): MockupsView | null {
+  const section = parseMockups(parsePlan(plan)).section;
+  if (section === null) return null;
+  return { images: section.images.map((image) => ({ ...image, present: images[image.file] !== undefined, path: images[image.file] ?? "" })), none: section.none, missing: [] };
+}
+
+export const PLANS: Record<string, { plan: string; previous?: string; complexity?: string; images?: Record<string, string> }> = {
   default: { plan: PLAN },
   long: { plan: LONG_PLAN, complexity: "high" },
   // A plan asked again after the user asked for changes: what differs from the first is marked.
+  page: { plan: PAGE_PLAN, images: PAGE_IMAGES },
   "changed-since-last": { plan: PLAN, previous: PLAN.replace("at most 20 matches", "at most 50 matches").replace("- Searching inside attachments.", "- Searching inside attachments.\n- Fuzzy matching.") },
 };
 
@@ -100,5 +155,6 @@ export function detail(name: string): TicketDetailView {
     dependencies: [],
     children: [],
     previousPlan: fixture.previous === undefined ? null : { plan: fixture.previous, at: AT, kind: "changes requested" },
+    mockups: mockupsOf(fixture.plan, fixture.images ?? {}),
   });
 }

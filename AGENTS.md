@@ -123,7 +123,7 @@ that pulls in React Native fails to parse).
 
 For a mockup or a screenshot of one of Taro's own components, use `tools/render.mjs` first: it bundles
 the component with `react-native-web`, fakes the host hooks (`useRpc` answers from the fixture) and
-screenshots it in headless Chromium in 3 to 6 seconds (`tools/render/README.md`; mountable: `ticket-card`, `board`, `plan-card`, `ticket-view` = View plan; `--list` names their fixtures):
+screenshots it in headless Chromium in 3 to 6 seconds (`tools/render/README.md`; mountable: `ticket-card`, `board`, `plan-card`, `ticket-view` = View plan, `plan-page` = the plan alone at a wide pane's width; `--list` names their fixtures):
 
     TARO_PLAYWRIGHT=<playwright module dir> node tools/render.mjs ticket-card long-title dark out.png
 
