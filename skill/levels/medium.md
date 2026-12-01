@@ -16,13 +16,11 @@ prove it holds the criteria, so the ticket gets no `--acceptance-criteria`.
   screenshot)", not "the field scrolls above the keyboard". A criterion met to the letter while the
   user would still reject the result is not met. A mechanism goes in Choices I made only when the
   user must check it.
-- **Mockups** are for new UI whose design is undecided, and your call: skip them for a change
-  that is not about UI, a bug fix, a contained tweak to a screen already designed, and any change
-  request after approval. When you do make them, make one side-by-side image of the changed component only (before and after, or the
-  options), drawn by a top-tier subagent when the project allows one (`reference/model-tiers.md`): it suggests better styles. A medium ticket runs no daemon
-  for it; a high ticket renders it instead (`levels/high.md`). Save it as `$TARO_EVIDENCE/<ID>/mockup-<what>-<device>.png` (`reference/images.md`). The
-  Mockups section has a `file — what changes` line per image, for someone who has not seen the
-  screen; leave the section out when there are none. The plugin holds the approval card only while a listed image is missing.
+- **Mockups**: a plan that adds or changes visible UI, a new element or state on an existing screen
+  included, carries one, shown with the plan before approval. How, when to skip and how to make it
+  fast: `reference/images.md`, Plan mockups. The Mockups section has a `file — what changes` line per
+  image, for someone who has not seen the screen; leave it out when the plan shows no new UI. The
+  plugin holds the approval card only while a listed image is missing.
 
 ## The approval
 
