@@ -7,12 +7,10 @@ ticket, branch and owner: no new ticket, no new plan card. Keep it light, the us
 changes no stored data, money, auth or the daemon. Otherwise size it like a new task and use the
 full flow.
 
-1. **Look first only for new UI whose design is undecided.** Then show one side-by-side image of the
-   changed component only (before and after, or the options), made by a top-tier subagent when the
-   project allows one (`reference/model-tiers.md`), named `mockup-<what>-<device>.png`, and build
-   nothing until the user picks. A tweak to a designed screen, or a change that is not about UI, gets
-   no mockup: build it.
-2. **Build the picked change** only. Fix a pre-existing bug only when the user asks; note it in
+1. **No mockup**: a change request after approval gets none, so build it. A follow-up that is really
+   new UI design is not small: size it like a new task, whose plan carries the mockup
+   (`reference/images.md`).
+2. **Build the change** only. Fix a pre-existing bug only when the user asks; note it in
    FINAL as a limitation.
 3. **Run only the checks the diff affects** (the touched tests, typecheck), then the full checks
    once before delivering.
