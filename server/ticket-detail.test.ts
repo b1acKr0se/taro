@@ -73,7 +73,7 @@ describe("loadTicketDetail children", () => {
       ]),
     );
     const notes: Record<string, string> = {
-      "NA-1.01": "EVIDENCE 2026-10-18T07:16Z\ncheck: npm test (notes-api @5605098) — 82 passing\nreview: independent review, 0 open findings\nscreenshots: none — API only",
+      "NA-1.01": "EVIDENCE 2026-10-18T07:16Z\ncheck: npm test (notes-api @5605098) — 82 passing\nreview: independent review, 0 open findings\nscreenshots: none — nothing drawn: API only",
       "NA-1.02": "MILESTONE 2026-10-18T07:00Z — built",
     };
     vi.mocked(childRecords).mockImplementation(async (_tracker, id) => {
@@ -83,7 +83,7 @@ describe("loadTicketDetail children", () => {
     });
     const detail = await loadTicketDetail({} as PaseoApi, "notes", "NA-1");
     const [csv, json, pdf] = detail.children;
-    expect(csv?.evidence).toMatchObject({ checks: [{ command: "npm test (notes-api @5605098)", result: "82 passing" }], review: "independent review, 0 open findings", screenshotsNone: "API only" });
+    expect(csv?.evidence).toMatchObject({ checks: [{ command: "npm test (notes-api @5605098)", result: "82 passing" }], review: "independent review, 0 open findings", screenshotsNone: "nothing drawn: API only" });
     expect(json?.evidence).toBeNull();
     expect(pdf?.evidence).toBeNull();
     expect(detail.evidence).toBeNull();

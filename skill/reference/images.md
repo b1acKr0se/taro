@@ -1,7 +1,6 @@
 # Images
 
-Every image you show the user (evidence screenshots, plan mockups, options) is a file in
-`$TARO_EVIDENCE/<ID>/` (the folder: `reference/tickets.md`, EVIDENCE), shown with a caption:
+Every image you show the user (evidence, plan mockups, options) is a file in `$TARO_EVIDENCE/<ID>/` (`reference/tickets.md`, EVIDENCE) with a caption:
 
 - **The name says what it shows**: which version, view and screen, e.g.
   `option-a-floating-pills-phone.png`, `after-desktop-board.png`, `before-phone-inbox.png`. Never
@@ -25,3 +24,9 @@ Every image you show the user (evidence screenshots, plan mockups, options) is a
         option-a-floating-pills-phone.png — the notes list on a phone
         option-a-floating-pills-desktop.png — the notes list on a desktop
   ```
+
+## One list for evidence screenshots
+
+`shots.json`: `{"ux": "<your user's-eyes result>", "shots": [{"file": "after-dark-board.png", "caption": "…", "covers": "<section>", "url": "…", "clicks": ["…"], "theme": "dark", "width": 390}]}`.
+`node tools/shots.cjs <playwright module> shots.json $TARO_EVIDENCE/<ID>` captures all in one browser;
+`taro evidence <ID> --list shots.json --deliver` writes the `screenshot:`, `coverage:`, `ux:` lines, adds the logged checks and delivers.

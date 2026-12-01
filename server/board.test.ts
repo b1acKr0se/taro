@@ -370,11 +370,11 @@ describe("loadBoard", () => {
   it("judges evidence for Awaiting acceptance cards only", async () => {
     vi.mocked(listTickets).mockResolvedValue([ticket("TR-1", "Awaiting acceptance"), ticket("TR-3", "In Progress")] as unknown as Awaited<ReturnType<typeof listTickets>>);
     vi.mocked(viewTicket).mockResolvedValue({
-      implementationNotes: "EVIDENCE 2026-10-13T14:00Z — x\ncheck: npm test — ok\nreview: self\nscreenshots: none — no visible change",
+      implementationNotes: "EVIDENCE 2026-10-13T14:00Z — x\ncheck: npm test — ok\nreview: self\nscreenshots: none — nothing drawn: no visible change",
       finalSummary: "",
     } as unknown as Awaited<ReturnType<typeof viewTicket>>);
     const board = await loadBoard({} as PaseoApi, state([]), "taro");
-    expect(board.cards[0]?.evidence).toMatchObject({ complete: true, missing: [], screenshotsNone: "no visible change" });
+    expect(board.cards[0]?.evidence).toMatchObject({ complete: true, missing: [], screenshotsNone: "nothing drawn: no visible change" });
     expect(board.cards[1]?.evidence).toBeNull();
   });
 
