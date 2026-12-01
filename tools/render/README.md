@@ -1,0 +1,20 @@
+# Render Taro's own UI without a daemon
+
+    TARO_PLAYWRIGHT=<playwright module dir> node tools/render.mjs <component> <fixture> <light|dark> <out.png>
+    node tools/render.mjs --list
+
+It bundles one component with esbuild, with `react-native` aliased to `react-native-web` and the
+host modules (`@getpaseo/plugin/client*`) replaced by the stubs in `stubs/`, mounts it in headless
+Chromium and screenshots it at 390 px wide, twice the pixel density. A render takes about 3 to 6 seconds.
+
+- `useRpc` answers from the fixture's `rpc` handlers (none needed for a plain card); a call with no
+  handler fails the render with the RPC's name.
+- `Icon` draws the real lucide glyph by name (Paseo draws lucide too).
+- `usePaseo` throws: a component that reads the host's agent or workspace data cannot be mounted
+  here. Use the daemon path (`CLAUDE.md`, "Testing against Paseo") for it, for anything that needs
+  the phone's native modules, keyboard or safe areas, and for a screen drawn inside Paseo's chrome.
+- Colours come from `theme.ts`: Paseo's default light and dark palettes, copied (the package ships
+  only the type). `theme.test.ts` fails when a colour no longer appears in Paseo's web app.
+
+Add a component: a fixtures file in `fixtures/` (the card ones build a `Card` through `CardSchema`, so a
+contract change fails them), its names in `registry.ts` and a `mount` in `components.tsx`.

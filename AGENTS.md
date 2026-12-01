@@ -119,6 +119,19 @@ EVIDENCE, FINAL) are the record of what was built, why and how it was verified.
 Put pure logic in `shared/` or plain `.ts` files so vitest can import it (a test importing a `.tsx`
 that pulls in React Native fails to parse).
 
+## Rendering one component — no daemon (TR-309)
+
+For a mockup or a screenshot of one of Taro's own components, use `tools/render.mjs` first: it bundles
+the component with `react-native-web`, fakes the host hooks (`useRpc` answers from the fixture) and
+screenshots it in headless Chromium in 3 to 6 seconds (`tools/render/README.md`):
+
+    TARO_PLAYWRIGHT=<playwright module dir> node tools/render.mjs ticket-card long-title dark out.png
+
+The daemon path below took about 46 seconds on this host before any card was on screen (daemon start 4 s,
+plugin reload 25 s, screenshot 17 s, with no project or ticket yet). Keep it for what the harness cannot mount: components that
+read the host's agents or workspaces (`usePaseo`), the phone's keyboard, safe areas and native modules,
+and a screen inside Paseo's own chrome. Its fixtures and palettes live in `tools/render/`.
+
 ## Testing against Paseo — never the real daemon
 
 **Never** run `paseo daemon restart`, `paseo plugin reload|install|remove` or anything else against
