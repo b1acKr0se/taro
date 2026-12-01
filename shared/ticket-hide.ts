@@ -14,8 +14,9 @@ interface HideFacts {
   dependsOn: readonly string[];
 }
 
-export function isHidden(ticket: { labels: readonly string[] }): boolean {
-  return ticket.labels.includes(HIDDEN_LABEL);
+/** A ticket is hidden only while it is Cancelled: put back in the queue it shows again, whatever label it kept. */
+export function isHidden(ticket: { labels: readonly string[]; status: string }): boolean {
+  return ticket.status === "Cancelled" && ticket.labels.includes(HIDDEN_LABEL);
 }
 
 /**

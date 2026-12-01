@@ -210,8 +210,7 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
   const paths = await projectPaths(project);
   // Live agents come from their own list, so a long archive can never push a live owner past its page limit.
   const [tickets, problems, agents, archived, decisions, agentStates, headroom] = await Promise.all([
-    // A hidden ticket (TR-277) is off the board and out of its parent's children.
-    listTickets(paths.tracker).then((all) => all.filter((ticket) => !isHidden(ticket))),
+    listTickets(paths.tracker),
     ticketProblems(paths.tracker),
     projectAgents(paseo, project),
     cachedArchivedAgents(paseo, project).catch(() => []),
@@ -239,12 +238,13 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
 
   const childrenOf = new Map<string, { id: string; title: string; status: string }[]>();
   for (const ticket of tickets) {
-    if (ticket.parentTaskId !== null) childrenOf.set(ticket.parentTaskId, [...(childrenOf.get(ticket.parentTaskId) ?? []), { id: ticket.id, title: ticket.title, status: ticket.status }]);
+    if (!isHidden(ticket) && ticket.parentTaskId !== null) childrenOf.set(ticket.parentTaskId, [...(childrenOf.get(ticket.parentTaskId) ?? []), { id: ticket.id, title: ticket.title, status: ticket.status }]);
   }
 
   // Placing a ticket needs only the list, live agents and under-way records; a full card is built only for the page (TR-082).
   const placed = await Promise.all(
-    tickets.map(async (ticket) => {
+    // A hidden ticket is off the board and out of its parent's children, but the queue still sees it as a dependency.
+    tickets.filter((ticket) => !isHidden(ticket)).map(async (ticket) => {
       const { owner, subagents: ownSubagents, childSubagents, columnAgent, askers } = ticketAgents(ticket.id, ticket.parentTaskId, byTicket, ticket.status, (childrenOf.get(ticket.id) ?? []).map((child) => child.id));
       // A parent's detail also lists its children's live subagents (TR-212).
       const liveSubagents = [...ownSubagents, ...childSubagents];

@@ -104,6 +104,25 @@ describe("taro ticket hide and unhide", () => {
   });
 });
 
+describe("a hidden ticket that changes", () => {
+  it("shows again once it leaves Cancelled (F1)", async () => {
+    await taro("hide", "NA-002");
+    await taro("edit", "NA-002", "-s", "Queued");
+    expect((await taro("list", "--json")).stdout).toContain("NA-002");
+  });
+
+  it("takes no new child or dependent until unhidden (F2, F4)", async () => {
+    await taro("hide", "NA-002");
+    for (const args of [["create", "Late child", "-p", "NA-002"], ["create", "Late", "--dep", "NA-002"], ["edit", "NA-001", "--dep", "NA-002"]]) {
+      const result = await taro(...args);
+      expect(result.code).not.toBe(0);
+      expect(result.stderr).toMatch(/NA-002 is hidden: unhide it first/);
+    }
+    await taro("unhide", "NA-002");
+    expect((await taro("edit", "NA-001", "--dep", "NA-002")).code).toBe(0);
+  });
+});
+
 describe("the board with a hidden ticket", () => {
   const board = async () => {
     invalidateBoards();
@@ -120,5 +139,14 @@ describe("the board with a hidden ticket", () => {
     await taro("unhide", "NA-001.1");
     expect((await board()).cards.map((card) => card.id)).toContain("NA-001.1");
     expect((await loadTicketDetail({} as PaseoApi, "notes", "NA-001")).children.map((child) => child.id)).toEqual(["NA-001.1"]);
+  });
+
+  it("still counts a hidden Cancelled dependency against a queued ticket (F2)", async () => {
+    // Written straight to the file: the commands now refuse a dependency on a hidden ticket.
+    write(ticket("NA-003", { status: "Queued", dependsOn: ["NA-002"] }));
+    const waits = (cards: Awaited<ReturnType<typeof board>>["cards"]) => JSON.stringify(cards.find((card) => card.id === "NA-003"));
+    const before = waits((await board()).cards);
+    write(ticket("NA-002", { status: "Cancelled", labels: ["hidden"] }));
+    expect(waits((await board()).cards)).toBe(before);
   });
 });

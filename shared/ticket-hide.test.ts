@@ -30,7 +30,11 @@ describe("hideRefusal", () => {
 
 describe("isHidden", () => {
   it("reads the hidden label", () => {
-    expect(isHidden({ labels: ["x", "hidden"] })).toBe(true);
-    expect(isHidden({ labels: ["x"] })).toBe(false);
+    expect(isHidden({ labels: ["x", "hidden"], status: "Cancelled" })).toBe(true);
+    expect(isHidden({ labels: ["x"], status: "Cancelled" })).toBe(false);
+  });
+
+  it("is false once the ticket leaves Cancelled, whatever label it kept", () => {
+    expect(isHidden({ labels: ["hidden"], status: "Queued" })).toBe(false);
   });
 });
