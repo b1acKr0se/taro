@@ -184,6 +184,48 @@ describe("pull request", () => {
     expect(calls.some((call) => call[1] === "merge")).toBe(false);
   });
 
+  /** The reviewed head is main's tip; the PR's head is a commit pushed on top of it (a follow-up) or a rewrite beside it. */
+  async function pushedBranch(from: string, name: string): Promise<string> {
+    const clone = join(root, name);
+    await runChecked("git", ["clone", "-q", origin, clone]);
+    await git(clone, "checkout", "-q", "-b", name, from);
+    const sha = await commit(clone, `${name}.md`, `${name}\n`);
+    await git(clone, "push", "-q", "origin", name);
+    return sha;
+  }
+
+  it("merges a head built on the reviewed one when the owner recorded a follow-up", async () => {
+    const reviewed = await git(repo, "rev-parse", "HEAD");
+    prHead = await pushedBranch(reviewed, "follow");
+    const outcome = await acceptPullRequest({ ...input(reviewed), followUpHeads: [prHead.slice(0, 9)] });
+    expect(calls).toContainEqual(["pr", "merge", url, "--squash", "--match-head-commit", prHead]);
+    expect(outcome.kind === "done" && outcome.acceptance).toContain(`Accepted ${prHead} (follow-up commits after review head ${reviewed.slice(0, 12)})`);
+  });
+
+  it("still stops on a moved head with no recorded follow-up", async () => {
+    const reviewed = await git(repo, "rev-parse", "HEAD");
+    prHead = await pushedBranch(reviewed, "follow");
+    expect((await acceptPullRequest(input(reviewed))).kind).toBe("surprise");
+    expect(calls.some((call) => call[1] === "merge")).toBe(false);
+  });
+
+  it("stops at a later commit the follow-up record does not name", async () => {
+    const reviewed = await git(repo, "rev-parse", "HEAD");
+    const named = await pushedBranch(reviewed, "follow");
+    prHead = await pushedBranch(named, "more");
+    expect((await acceptPullRequest({ ...input(reviewed), followUpHeads: [named] })).kind).toBe("surprise");
+    expect(calls.some((call) => call[1] === "merge")).toBe(false);
+  });
+
+  it("still stops on a rewritten head that does not build on the reviewed one", async () => {
+    const reviewed = await git(repo, "rev-parse", "HEAD");
+    const sibling = await commit(repo, "later.md", "later\n");
+    await git(repo, "push", "-q", "origin", "main");
+    prHead = await pushedBranch(reviewed, "rewrite");
+    expect((await acceptPullRequest({ ...input(sibling), followUpHeads: [prHead] })).kind).toBe("surprise");
+    expect(calls.some((call) => call[1] === "merge")).toBe(false);
+  });
+
   it("hands over a closed pull request", async () => {
     state = "CLOSED";
     expect(await acceptPullRequest(input(prHead))).toEqual({ kind: "surprise", found: `the pull request ${url} is closed, not open` });
