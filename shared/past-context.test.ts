@@ -63,4 +63,13 @@ describe("withSavedContext (TR-156)", () => {
     expect(withSavedContext(input, [])).toBe(input);
     expect(withSavedContext(board([]), []).cards).toEqual([]);
   });
+
+  it("gives a live owner and subagent the saved pair too, so the ring stays on an agent Paseo forgot", () => {
+    const live = (id: string) => ({ id, contextUsedTokens: null, contextMaxTokens: null });
+    const input = { project: "notes-app", cards: [{ id: "NA-1", owner: live("owner-1"), subagents: [live("sub-1")], pastAgents: [] }] } as unknown as Board;
+    const saved1 = saved("NA-1", { "owner-1": { contextTokens: 86_000, contextMaxTokens: 200_000 }, "sub-1": { contextTokens: 12_000, contextMaxTokens: 200_000 } });
+    const card = withSavedContext(input, [saved1]).cards[0] as unknown as { owner: { contextUsedTokens: number }; subagents: { contextUsedTokens: number }[] };
+    expect(card.owner.contextUsedTokens).toBe(86_000);
+    expect(card.subagents[0]?.contextUsedTokens).toBe(12_000);
+  });
 });

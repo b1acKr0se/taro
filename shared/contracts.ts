@@ -6,6 +6,7 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
 import { ActivitySchema } from "./activity";
+import { AgentCacheSchema } from "./prompt-cache";
 import { OutgoingAttachmentsSchema, OutgoingFileSchema, OutgoingImageSchema } from "./attachments";
 import { ChatMessageIdSchema } from "./pending-sends";
 import { ColumnIdSchema } from "./board";
@@ -55,6 +56,8 @@ export const AgentBriefSchema = z.object({
   createdAt: z.string().nullable().default(null),
   /** When its current turn started, while one runs (TR-080): what it said before is the previous turn's. */
   turnStartedAt: z.string().nullable().default(null),
+  /** What its newest request said about its prompt cache; null when unknown (another provider, no transcript yet). */
+  cache: AgentCacheSchema.nullable().optional(),
 });
 export type AgentBrief = z.infer<typeof AgentBriefSchema>;
 

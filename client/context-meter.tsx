@@ -12,7 +12,7 @@
  * fills the first 180°, the left clip the rest.
  */
 import type { PluginTheme } from "@getpaseo/plugin";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 
 import { Pressable } from "./focus";
@@ -21,6 +21,17 @@ import { COMPOSER_CONTROL_SIZE } from "./composer-height";
 import { useOnPaneHidden } from "./pane-visibility";
 import { FONT_SIZE } from "./type-scale";
 import { useBackStep } from "./use-back";
+import { cacheLines, cacheState, type AgentCache } from "../shared/prompt-cache";
+
+/** How often the dot and the countdown are refreshed: the cache lasts minutes, so seconds are fine. */
+const CACHE_TICK_MS = 1000;
+
+/** The cache facts of the agent the ring belongs to, with what the state needs of the agent itself. */
+export interface CacheView {
+  cache: AgentCache;
+  running: boolean;
+  agentModel: string | null;
+}
 
 /** Paseo's ring stroke; its size is the composer's (`composerMetrics`, TR-039). */
 const RING_STROKE = 2;
@@ -102,8 +113,17 @@ export function ProgressRing({
   );
 }
 
-/** Wide enough for "84k / 200k tokens" on one line; an absolute box would otherwise wrap to the ring's width. */
-const TIP_WIDTH = 150;
+/** Wide enough for "Cold · expired 12m ago" on one line; an absolute box would otherwise wrap to the ring's width. */
+const TIP_WIDTH = 190;
+
+/** The small dot in the ring's middle: filled while the cache is warm, an outline once it is cold. */
+function CacheDot({ warm, theme, ringSize }: { warm: boolean; theme: PluginTheme; ringSize: number }) {
+  const size = Math.max(5, Math.round(ringSize / 4));
+  const colour = warm ? theme.colors.statusSuccess : theme.colors.foregroundMuted;
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: colour, backgroundColor: warm ? colour : "transparent" }} />
+  );
+}
 
 /**
  * The ring alone, as in Paseo's composer. Its numbers are in a tooltip:
@@ -117,8 +137,11 @@ export function ContextMeter({
   used,
   max,
   ringSize,
+  cache,
 }: {
   theme: PluginTheme;
+  /** What its newest request said about the prompt cache: a dot inside the ring and lines in its tooltip. */
+  cache?: CacheView | null | undefined;
   used: number | null | undefined;
   max: number | null | undefined;
   /** The ring's diameter, as Paseo's composer sizes its own (`composerMetrics`). */
@@ -129,7 +152,19 @@ export function ContextMeter({
   // Closed when its pane hides, as it was when the pane unmounted, so Back is not spent on it unseen.
   useOnPaneHidden(() => setOpen(false));
   const hovering = useRef(false);
-  const percent = contextPercent(used, max);
+  // The clock only runs while a cache is shown: a ring of an archived agent has no timer.
+  const [now, setNow] = useState(() => Date.now());
+  const watching = cache !== undefined && cache !== null;
+  useEffect(() => {
+    if (!watching) return undefined;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), CACHE_TICK_MS);
+    return () => clearInterval(timer);
+  }, [watching]);
+  const state = watching ? cacheState(cache.cache, { now, running: cache.running, agentModel: cache.agentModel }) : null;
+  const lines = watching && state !== null ? cacheLines(cache.cache, state) : null;
+  // Without a context reading the ring is drawn empty, so the cache is still there to read.
+  const percent = contextPercent(used, max) ?? (watching ? 0 : null);
   const tone = contextTone(theme, percent ?? 0);
   const styles = useMemo(() => {
     const { colors } = theme;
@@ -154,14 +189,16 @@ export function ContextMeter({
     };
   }, [theme, tone]);
 
-  if (percent === null || typeof used !== "number" || typeof max !== "number") return null;
+  if (percent === null) return null;
+  const known = typeof used === "number" && typeof max === "number";
   const rounded = Math.round(percent);
-  const tokens = `${formatTokenCount(used)} / ${formatTokenCount(max)} tokens`;
+  const tokens = known ? `${formatTokenCount(used)} / ${formatTokenCount(max)} tokens` : null;
+  const warm = state !== null && state.kind !== "cold";
   return (
     <Pressable
       style={styles.meter}
       accessibilityRole="progressbar"
-      accessibilityLabel={`Context window ${rounded}% used, ${tokens}`}
+      accessibilityLabel={`${known ? `Context window ${rounded}% used, ${tokens}` : "Context window unknown"}${lines === null ? "" : `. Prompt cache ${lines.headline}`}`}
       accessibilityValue={{ min: 0, max: 100, now: Math.min(100, rounded) }}
       onHoverIn={() => {
         hovering.current = true;
@@ -176,17 +213,37 @@ export function ContextMeter({
       }}
     >
       <ProgressRing percent={percent} color={tone} track={theme.colors.foregroundMuted} size={ringSize} />
+      {state === null ? null : <CacheDot warm={warm} theme={theme} ringSize={ringSize} />}
       {open ? (
         <View style={styles.tip} pointerEvents="none">
-          <Text style={styles.title} numberOfLines={1}>
-            Context window
-          </Text>
-          <Text style={styles.share} numberOfLines={1}>
-            {rounded}% used
-          </Text>
-          <Text style={styles.detail} numberOfLines={1}>
-            {tokens}
-          </Text>
+          {known ? (
+            <>
+              <Text style={styles.title} numberOfLines={1}>
+                Context window
+              </Text>
+              <Text style={styles.share} numberOfLines={1}>
+                {rounded}% used
+              </Text>
+              <Text style={styles.detail} numberOfLines={1}>
+                {tokens}
+              </Text>
+            </>
+          ) : null}
+          {lines === null ? null : (
+            <>
+              <Text style={[styles.title, known ? { marginTop: 4 } : null]} numberOfLines={1}>
+                Prompt cache
+              </Text>
+              <Text style={[styles.share, { color: warm ? theme.colors.statusSuccess : theme.colors.foregroundMuted }]} numberOfLines={2}>
+                {lines.headline}
+              </Text>
+              {lines.detail.map((line) => (
+                <Text key={line} style={styles.detail} numberOfLines={2}>
+                  {line}
+                </Text>
+              ))}
+            </>
+          )}
         </View>
       ) : null}
     </Pressable>

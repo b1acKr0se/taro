@@ -35,6 +35,7 @@ import { DecisionCard } from "./decision-card";
 import { OptionChips } from "./option-chips";
 import { KeyboardScrollView } from "./keyboard";
 import { PaneHeader } from "./pane-header";
+import { cacheViewOf } from "./cache-view";
 import { useTicketRecords } from "./plan-card";
 import { polled } from "./polling";
 import { SpecChangeBox } from "./spec-change-box";
@@ -354,7 +355,7 @@ export function OwnerPane({
                       }
                     : undefined
                 }
-                context={{ used: shown.brief.contextUsedTokens, max: shown.brief.contextMaxTokens }}
+                context={{ used: shown.brief.contextUsedTokens, max: shown.brief.contextMaxTokens, cache: cacheViewOf(shown.brief) }}
                 identity={shown.brief}
                 actions={
                   elsewhere === null && closeRoundLine === null ? undefined : (

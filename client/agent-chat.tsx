@@ -22,7 +22,7 @@ import { AttachButton, AttachmentPreviews, DropBackdrop } from "./composer-attac
 import type { StoredDecision } from "../shared/state";
 import { WRITING_A_QUESTION } from "../shared/streaming-text";
 import { AgentControlsBar, type AgentIdentity } from "./agent-controls-bar";
-import { ContextMeter } from "./context-meter";
+import { ContextMeter, type CacheView } from "./context-meter";
 import { PaneVisibilityContext, useOnPaneHidden } from "./pane-visibility";
 import { DecisionCard } from "./decision-card";
 import { drafts } from "./draft";
@@ -120,7 +120,7 @@ type ChatComposer =
       /** Buttons above the composer (Catch up, Compact, …), first in one sideways-scrolling line with the suggestions. */
       actions?: ReactNode;
       /** The agent's context window, drawn as a ring inside the composer beside the send button. */
-      context?: { used: number | null | undefined; max: number | null | undefined };
+      context?: { used: number | null | undefined; max: number | null | undefined; cache?: CacheView | null };
       /** The agent's model and effort, read-only beside the + button as in Paseo's composer. */
       identity?: AgentIdentity;
       /** A tooltip over the buttons' line, open while one of them is hovered or held (Replace manager's, TR-128). */
@@ -137,7 +137,7 @@ type ChatComposer =
       beforeSend?: undefined;
       actions?: undefined;
       /** How full its context window was, drawn at the footer's end (TR-156). */
-      context?: { used: number | null | undefined; max: number | null | undefined };
+      context?: { used: number | null | undefined; max: number | null | undefined; cache?: CacheView | null };
       actionsTip?: undefined;
       identity?: undefined;
       picks?: undefined;
@@ -1144,7 +1144,7 @@ export function AgentChat({
               <Text style={styles.readOnlyText}>{readOnly.note}</Text>
               {context === undefined ? null : (
                 <View style={styles.readOnlyMeter}>
-                  <ContextMeter theme={theme} used={context.used} max={context.max} ringSize={metrics.ringSize} />
+                  <ContextMeter theme={theme} used={context.used} max={context.max} cache={context.cache} ringSize={metrics.ringSize} />
                 </View>
               )}
             </View>
@@ -1238,7 +1238,7 @@ export function AgentChat({
                     </View>
                   )
                 }
-                trailing={context === undefined ? null : <ContextMeter theme={theme} used={context.used} max={context.max} ringSize={metrics.ringSize} />}
+                trailing={context === undefined ? null : <ContextMeter theme={theme} used={context.used} max={context.max} cache={context.cache} ringSize={metrics.ringSize} />}
               />
             </View>
           </View>

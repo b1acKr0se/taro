@@ -8,6 +8,7 @@
  * approval (TR-061) opens its ticket's Ticket tab, and Back returns to where it was pressed.
  * Params: `project`, `view` ("setup" | "settings" | "inbox").
  */
+import { cacheViewOf } from "./cache-view";
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -848,7 +849,7 @@ function ManagerPane({
             />
           </>
         }
-        context={{ used: manager.contextUsedTokens, max: manager.contextMaxTokens }}
+        context={{ used: manager.contextUsedTokens, max: manager.contextMaxTokens, cache: cacheViewOf(manager) }}
         identity={manager}
         actionsTip={replaceTip !== null && tipOpen ? replaceTip : null}
       />
