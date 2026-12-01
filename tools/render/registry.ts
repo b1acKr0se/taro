@@ -1,0 +1,11 @@
+/** Component and fixture names with no React in them, so `tools/render.mjs --list` and its checks run in plain Node. */
+import { FIXTURES as BOARD_FIXTURES } from "./fixtures/board";
+import { PLANS } from "./fixtures/plan";
+import { FIXTURES as TICKET_CARD_FIXTURES } from "./fixtures/ticket-card";
+
+export const FIXTURE_NAMES: Record<string, string[]> = {
+  "ticket-card": Object.keys(TICKET_CARD_FIXTURES),
+  board: Object.keys(BOARD_FIXTURES),
+  "plan-card": Object.keys(PLANS),
+  "ticket-view": Object.keys(PLANS),
+};
