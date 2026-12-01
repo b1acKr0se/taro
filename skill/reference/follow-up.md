@@ -8,9 +8,8 @@ changes no stored data, money, auth or the daemon. Otherwise size it like a new 
 full flow.
 
 1. **Look first when the change adds or changes visible UI.** Then show one side-by-side image of the
-   changed component only (before and after, or the options), made by a top-tier subagent when the
-   project allows one (`reference/model-tiers.md`), named `mockup-<what>-<device>.png`, and build
-   nothing until the user picks. A change that is not about UI gets no mockup: build it.
+   changed component only (before and after, or the options), rendered as `reference/images.md`
+   (Plan mockups) says, named `mockup-<what>-<device>.png`, and build nothing until the user picks. A change that is not about UI gets no mockup: build it.
 2. **Build the picked change** only. Fix a pre-existing bug only when the user asks; note it in
    FINAL as a limitation.
 3. **Run only the checks the diff affects** (the touched tests, typecheck), then the full checks

@@ -19,7 +19,7 @@ prove it holds the criteria, so the ticket gets no `--acceptance-criteria`.
 - **Mockups**: a plan that adds or changes visible UI, a new element or state on an existing screen
   included, carries one, shown with the plan before approval. How, when to skip and how to make it
   fast: `reference/images.md`, Plan mockups. The Mockups section has a `file — what changes` line per
-  image, for someone who has not seen the screen; leave it out when the plan shows no new UI. The
+  image, for someone who has not seen the screen; leave it out only when the plan adds or changes no visible UI. The
   plugin holds the approval card only while a listed image is missing.
 
 ## The approval
