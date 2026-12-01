@@ -25,7 +25,7 @@ const DIALOG_MAX_WIDTH = 480;
 
 export function ReplaceFirstDialog({
   asked,
-  tokens,
+  notice,
   theme,
   onReplace,
   onGoAhead,
@@ -34,7 +34,8 @@ export function ReplaceFirstDialog({
   /** The press waiting on an answer; null while closed. */
   asked: ReplaceFirstAction | null;
   /** The context as the meter writes it ("142k"). */
-  tokens: string;
+  /** The Replace manager notice: why the pane offers it. */
+  notice: string;
   theme: PluginTheme;
   onReplace: () => void;
   onGoAhead: () => void;
@@ -79,7 +80,7 @@ export function ReplaceFirstDialog({
     page?.addEventListener("keydown", onKey);
     return () => page?.removeEventListener("keydown", onKey);
   }, [open]);
-  const words = asked === null ? null : replaceFirstDialog(asked, tokens);
+  const words = asked === null ? null : replaceFirstDialog(asked, notice);
   const dialog =
     words === null ? null : (
       <Pressable accessibilityLabel="Dismiss" style={styles.backdrop} onPress={onClose}>

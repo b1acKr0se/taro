@@ -87,7 +87,6 @@ import { projectFindings } from "./server/review-findings";
 import { Stats, turnMayStillEnd } from "./server/stats";
 import { withSavedContext } from "./shared/past-context";
 import { summarize, waitingTickets } from "./shared/stats";
-import { idleCompactAfterMs } from "./shared/idle-compaction";
 import { Supervisor, identityFromLabels } from "./server/supervision";
 import { forgetCallTimes, readCallTimes, resumeToolTimes, toolTimePollers } from "./server/tool-times";
 import { nextStepAnswer } from "./server/next-step";
@@ -264,15 +263,14 @@ export default function contribute(server: PluginServerContext) {
       });
   }, 15_000);
 
-  // Idle compaction (TR-015): once a minute, so an agent is caught inside its 55–60 minute window.
-  const idleAfterMs = idleCompactAfterMs(process.env.TARO_IDLE_COMPACT_AFTER_SECONDS);
+  // Idle compaction (TR-015): every 15 seconds, so an agent is caught inside the last minute of its cache (TR-145).
   let checkingIdle = false;
   const idleTimer = setInterval(() => {
     if (kept === null || checkingIdle || isStopping()) return;
     const paseo = kept;
     checkingIdle = true;
     void listProjectConfigs()
-      .then((configs) => supervisor.compactIdleAgents(paseo, configs.map((config) => config.project), Date.now(), idleAfterMs))
+      .then((configs) => supervisor.compactIdleAgents(paseo, configs.map((config) => config.project), Date.now()))
       .then((started) => {
         if (started > 0) {
           console.log(`[taro] started idle compaction for ${started} agents`);
@@ -283,7 +281,7 @@ export default function contribute(server: PluginServerContext) {
       .finally(() => {
         checkingIdle = false;
       });
-  }, 60_000);
+  }, 15_000);
 
   server.handle(listProjects, async (_input, { paseo }) => {
     keep(paseo);
@@ -295,10 +293,9 @@ export default function contribute(server: PluginServerContext) {
         const board = await loadBoard(paseo, state, config.project, alertsFor(config.project)).catch(() => null);
         const trackerSyncProblem = config.trackerSync === "remote" ? trackers.syncProblem(config.project) : null;
         const needsYou = inboxCount(board, trackerSyncProblem !== null);
-        const managerLastTurnEndedAt = manager === null ? null : ((await state.agent(manager.id))?.lastTurnEndedAt ?? null);
         const askStart = await asksStart(config);
         const newProjectPending = await newProjectPendingFor(config);
-        return { config, manager: manager === null ? null : agentBrief(manager), managerLastTurnEndedAt, trackerSyncProblem, needsYou, askStart, newProjectPending };
+        return { config, manager: manager === null ? null : agentBrief(manager), trackerSyncProblem, needsYou, askStart, newProjectPending };
       }),
     );
     return { taroHome: await taroHome(), projects };

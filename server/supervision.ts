@@ -32,6 +32,7 @@ import type { HookAgent, PaseoAgent, PaseoApi, TimelineItem, TimelinePage, TurnO
 import { mockupsMissing, ticketEvidence, ticketEvidenceDirectory } from "./evidence";
 import { TEMPLATES, message, skillDirectory } from "./package-files";
 import { projectPaths, readProjectConfig } from "./projects";
+import { freshCacheOf } from "./prompt-cache";
 import { appendTicketNote, endDelivery, viewTicket } from "./tickets";
 import { isPluginMessageId, sendCommand, sendFromPlugin } from "./send";
 import type { ChatQueue } from "./chat-queue";
@@ -1149,10 +1150,11 @@ export class Supervisor {
   }
 
   /**
-   * Idle compaction (TR-015): starts the pipeline for each owner and manager left idle
-   * about an hour above the project's idle threshold. Run by a timer; returns how many it started.
+   * Idle compaction (TR-015): starts the pipeline for each owner and manager left idle above the
+   * project's idle threshold in the last minute of its own prompt cache (TR-145). Run by a timer;
+   * returns how many it started.
    */
-  async compactIdleAgents(paseo: PaseoApi, projects: readonly string[], now: number, afterMs: number): Promise<number> {
+  async compactIdleAgents(paseo: PaseoApi, projects: readonly string[], now: number): Promise<number> {
     let started = 0;
     for (const project of projects) {
       const config = await readProjectConfig(project);
@@ -1168,12 +1170,12 @@ export class Supervisor {
             pendingPermissions: agent.pendingPermissions.length,
             stage: known?.compaction ?? "none",
             idle: known?.idleCompaction ?? "none",
-            lastTurnEndedAt: known?.lastTurnEndedAt ?? null,
+            cache: await freshCacheOf(agent),
+            model: agent.model ?? null,
             usedTokens: agent.lastUsage?.contextWindowUsedTokens,
           },
           config.idleCompactThresholdTokens,
           now,
-          afterMs,
         );
         if (!due) continue;
         await this.state.updateAgent(agent.id, () => freshState(identity), (record) => {
