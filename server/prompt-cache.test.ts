@@ -2,9 +2,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { readCacheFacts } from "./prompt-cache";
+import { cacheOf, freshCacheOf, readCacheFacts } from "./prompt-cache";
+import { findTranscript } from "./session-cost";
+
+vi.mock("./session-cost", () => ({ claudeConfigDirectory: () => "/config", findTranscript: vi.fn() }));
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -30,5 +33,28 @@ describe("readCacheFacts", () => {
     const path = join(root, "empty.jsonl");
     await writeFile(path, '{"type":"summary"}\n');
     expect(await readCacheFacts(path)).toBeNull();
+  });
+});
+
+describe("freshCacheOf (TR-145)", () => {
+  it("reads the transcript again, where cacheOf answers with what the call before read", async () => {
+    const root = await mkdtemp(join(tmpdir(), "prompt-cache-"));
+    roots.push(root);
+    const path = join(root, "session.jsonl");
+    vi.mocked(findTranscript).mockResolvedValue(path);
+    const agent = { id: "agent-fresh", provider: "claude", cwd: "/work", persistence: { sessionId: "session" } } as unknown as Parameters<typeof cacheOf>[0];
+
+    await writeFile(path, `${entry("2026-01-01T10:00:00Z", "first")}\n`);
+    expect((await freshCacheOf(agent))?.lastRequestAt).toBe("2026-01-01T10:00:00Z");
+
+    // A short turn renewed the cache: the polled answer is one read behind, the fresh one is not.
+    await writeFile(path, `${entry("2026-01-01T10:00:00Z", "first")}\n${entry("2026-01-01T10:03:30Z", "second", 200)}\n`);
+    expect(cacheOf(agent)?.lastRequestAt).toBe("2026-01-01T10:00:00Z");
+    expect((await freshCacheOf(agent))?.lastRequestAt).toBe("2026-01-01T10:03:30Z");
+  });
+
+  it("is null for an agent that is not Claude's or has no session yet", async () => {
+    const other = { id: "agent-codex", provider: "codex", cwd: "/work", persistence: { sessionId: "s" } } as unknown as Parameters<typeof cacheOf>[0];
+    expect(await freshCacheOf(other)).toBeNull();
   });
 });

@@ -26,7 +26,7 @@ vi.mock("./package-files", () => ({
   message: async (path: string, values: Record<string, string> = {}) => `${path}:${values.ticket ?? values.handoff ?? ""}:${values.usedTokens ?? ""}`,
 }));
 const caches: Record<string, { lifetimeMs: number; lastRequestAt: string; cachedTokens: number | null; model: string | null }> = {};
-vi.mock("./prompt-cache", () => ({ cacheOf: (found: { id: string }) => caches[found.id] ?? null }));
+vi.mock("./prompt-cache", () => ({ freshCacheOf: async (found: { id: string }) => caches[found.id] ?? null }));
 vi.mock("./projects", () => ({
   readProjectConfig: async () => ({ project: "taro", compactThresholdTokens: 250_000, idleCompactThresholdTokens: 200_000 }),
   projectPaths: async () => ({ home: "/taro/projects/taro" }),

@@ -32,7 +32,7 @@ import type { HookAgent, PaseoAgent, PaseoApi, TimelineItem, TimelinePage, TurnO
 import { mockupsMissing, ticketEvidence, ticketEvidenceDirectory } from "./evidence";
 import { TEMPLATES, message, skillDirectory } from "./package-files";
 import { projectPaths, readProjectConfig } from "./projects";
-import { cacheOf } from "./prompt-cache";
+import { freshCacheOf } from "./prompt-cache";
 import { appendTicketNote, endDelivery, viewTicket } from "./tickets";
 import { isPluginMessageId, sendCommand, sendFromPlugin } from "./send";
 import type { ChatQueue } from "./chat-queue";
@@ -1170,7 +1170,7 @@ export class Supervisor {
             pendingPermissions: agent.pendingPermissions.length,
             stage: known?.compaction ?? "none",
             idle: known?.idleCompaction ?? "none",
-            cache: cacheOf(agent),
+            cache: await freshCacheOf(agent),
             model: agent.model ?? null,
             usedTokens: agent.lastUsage?.contextWindowUsedTokens,
           },

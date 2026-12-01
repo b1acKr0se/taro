@@ -46,23 +46,30 @@ export const REPLACE_OFFER_TOKENS = 100_000;
 
 export const REPLACE_MANAGER_LABEL = "Replace manager";
 
+/** Why a manager's prompt cache is cold, and for how long. */
+export interface ColdCache {
+  reason: "expired" | "model";
+  agoMs: number;
+}
+
 /**
  * Whether the manager pane offers Replace manager above the composer (TR-128): idle, its prompt
- * cache expired (so the next message rereads the whole context uncached) and over 100k tokens of
- * context. The expiry is the manager's own (TR-145), from its newest request; an unknown cache
- * offers nothing. Returns how long ago the cache expired, or null when it is not offered.
+ * cache cold (so the next message rereads the whole context uncached) and over 100k tokens of
+ * context. The cache is the manager's own (TR-145), from its newest request; an unknown cache
+ * offers nothing. Returns why and for how long the cache has been cold, or null when not offered.
  */
-export function replaceManagerOfferedAgo(manager: { status: string; contextUsedTokens: number | null; model: string | null; cache?: AgentCache | null | undefined } | null, now: number): number | null {
+export function replaceManagerOffered(manager: { status: string; contextUsedTokens: number | null; model: string | null; cache?: AgentCache | null | undefined } | null, now: number): ColdCache | null {
   if (manager === null || manager.status !== "idle") return null;
   if (manager.contextUsedTokens === null || manager.contextUsedTokens <= REPLACE_OFFER_TOKENS) return null;
   if (manager.cache === null || manager.cache === undefined) return null;
   const state = cacheState(manager.cache, { now, running: false, agentModel: manager.model });
-  return state.kind === "cold" ? state.agoMs : null;
+  return state.kind === "cold" ? { reason: state.reason, agoMs: state.agoMs } : null;
 }
 
-/** The notice's words; `tokens` is the context as the meter writes it ("142k"), `agoMs` how long the cache has been cold. */
-export function replaceManagerNotice(tokens: string, agoMs: number): string {
-  return `Its prompt cache expired ${durationText(agoMs)} ago with ${tokens} tokens of context: your next message rereads all of it uncached. A fresh manager starts small; tickets are kept and this conversation is archived.`;
+/** The notice's words; `tokens` is the context as the meter writes it ("142k"). */
+export function replaceManagerNotice(tokens: string, cold: ColdCache): string {
+  const why = cold.reason === "model" ? "Its model changed, so its prompt cache is cold" : `Its prompt cache expired ${durationText(cold.agoMs)} ago`;
+  return `${why} with ${tokens} tokens of context: your next message rereads all of it uncached. A fresh manager starts small; tickets are kept and this conversation is archived.`;
 }
 
 /** The presses that, while Replace manager is offered, first ask to replace (TR-161). */

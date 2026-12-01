@@ -15,7 +15,8 @@ const TAIL_BYTES = 512 * 1024;
 interface Entry {
   facts: AgentCache | null;
   signature: string;
-  refreshing: boolean;
+  /** The read in flight, if any. */
+  pending: Promise<void> | null;
 }
 const entries = new Map<string, Entry>();
 
@@ -46,20 +47,35 @@ async function refresh(agent: Pick<PaseoAgent, "id" | "provider" | "cwd" | "pers
   } catch {
     // a transcript that cannot be read leaves what was known: the ring just shows no cache
   } finally {
-    entry.refreshing = false;
+    entry.pending = null;
   }
+}
+
+function entryOf(agent: Pick<PaseoAgent, "id">): Entry {
+  let entry = entries.get(agent.id);
+  if (entry === undefined) {
+    entry = { facts: null, signature: "", pending: null };
+    entries.set(agent.id, entry);
+  }
+  return entry;
 }
 
 /** What is known of the agent's cache now (null the first time: its transcript is being read). */
 export function cacheOf(agent: Pick<PaseoAgent, "id" | "provider" | "cwd" | "persistence">): AgentCache | null {
-  let entry = entries.get(agent.id);
-  if (entry === undefined) {
-    entry = { facts: null, signature: "", refreshing: false };
-    entries.set(agent.id, entry);
-  }
-  if (!entry.refreshing) {
-    entry.refreshing = true;
-    void refresh(agent, entry);
-  }
+  const entry = entryOf(agent);
+  if (entry.pending === null) entry.pending = refresh(agent, entry);
+  return entry.facts;
+}
+
+/**
+ * The agent's cache after reading its transcript again: the idle timer needs this, as facts one
+ * poll old can predate a short turn that has just renewed the cache (TR-145).
+ */
+export async function freshCacheOf(agent: Pick<PaseoAgent, "id" | "provider" | "cwd" | "persistence">): Promise<AgentCache | null> {
+  const entry = entryOf(agent);
+  // A read already in flight may have started before the newest request: wait it out, then read once more.
+  if (entry.pending !== null) await entry.pending;
+  entry.pending = refresh(agent, entry);
+  await entry.pending;
   return entry.facts;
 }
