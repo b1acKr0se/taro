@@ -62,6 +62,15 @@ describe("backgroundWorkFromTimeline", () => {
     expect(backgroundWorkFromTimeline(entries).map((work) => work.id)).toEqual(["b2"]);
   });
 
+  // The text a Monitor's result carries was not observed; it is assumed to name its task ID as a command's does.
+  it("shows a monitor whose result names a background ID, by its description", () => {
+    const monitor: TimelineEntryLike = { item: { type: "tool_call", name: "Monitor", detail: { type: "unknown", input: { description: "daemon log shows idle compaction" }, output: "Monitor running in background with ID: m1" } }, timestamp: "2026-01-01T11:00:00Z" };
+    const [work] = backgroundWorkFromTimeline([monitor]);
+    expect(work).toMatchObject({ id: "m1", kind: "monitor", description: "daemon log shows idle compaction" });
+    expect(backgroundWait(backgroundWorkFromTimeline([monitor]))).toMatchObject({ kind: "monitor", what: "daemon log shows idle compaction" });
+    expect(backgroundWorkFromTimeline([monitor, ended("m1", "2026-01-01T11:05:00Z")])).toEqual([]);
+  });
+
   it("ignores an ordinary command", () => {
     expect(backgroundWorkFromTimeline([shell("ls", "a\nb", "2026-01-01T11:00:00Z")])).toEqual([]);
   });

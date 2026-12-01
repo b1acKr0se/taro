@@ -373,6 +373,22 @@ describe("loadBoard", () => {
       expect(refetch).not.toHaveBeenCalled();
     });
 
+    it("asks nothing of the daemon for an owner Paseo counts no background work for", async () => {
+      vi.mocked(projectAgents).mockResolvedValue([{ ...agent("owner-live", "owner", "TR-1", "2026-10-13T14:50:00Z"), backgroundWork: { count: 0 } } as PaseoAgent]);
+      vi.mocked(readBackgroundWork).mockClear();
+      refetch.mockClear();
+      expect(await waitOf(paseo)).toBeNull();
+      expect(readBackgroundWork).not.toHaveBeenCalled();
+      expect(refetch).not.toHaveBeenCalled();
+    });
+
+    it("asks the daemon when the count is positive or missing", async () => {
+      vi.mocked(projectAgents).mockResolvedValue([{ ...agent("owner-live", "owner", "TR-1", "2026-10-13T14:50:00Z"), backgroundWork: { count: 1 } } as PaseoAgent]);
+      vi.mocked(readBackgroundWork).mockClear();
+      await waitOf(paseo);
+      expect(readBackgroundWork).toHaveBeenCalledTimes(1);
+    });
+
     it("is none when the daemon lists nothing", async () => {
       live();
       expect(await waitOf(paseo)).toBeNull();

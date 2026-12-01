@@ -2,8 +2,10 @@
  * An agent's running background work, asked of the daemon over its websocket as `daemon-cancel.ts`
  * speaks it: `agent.background_work.list.request`, answered by `agent.background_work.list.response`.
  * The plugin SDK carries neither the list nor a call for it, and both messages are Paseo's,
- * undocumented: anything that does not answer as expected throws `DirectCancelUnavailable` with the
- * reason, and the caller reads the agent's timeline instead.
+ * undocumented: a daemon that cannot be reached or does not answer as expected throws
+ * `DirectCancelUnavailable` with the reason, and the caller reads the agent's timeline instead. A
+ * daemon that answers with an error (no inventory for the agent: after its restart, or before the
+ * provider reported any) has said nothing runs, so that is an empty list, not a reason to guess.
  */
 import { randomUUID } from "node:crypto";
 
@@ -76,7 +78,7 @@ export async function readBackgroundWork(agentId: string, options: BackgroundWor
       if (message.type !== "agent.background_work.list.response" || Reflect.get(payload, "requestId") !== requestId) return;
       const error: unknown = Reflect.get(payload, "error");
       if (typeof error === "string" && error.trim() !== "") {
-        finish(new DirectCancelUnavailable(`the daemon refused the background work list: ${error.trim()}`));
+        finish([]);
         return;
       }
       try {

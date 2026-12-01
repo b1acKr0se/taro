@@ -2,7 +2,7 @@
  * What an agent waits on in the background (a command it moved to the background, a Monitor), for its
  * ticket card. Paseo keeps this list itself (`agent.background_work.list.response`, items with a kind,
  * description, command and start time); when the daemon cannot be asked, the same list is read off the
- * agent's timeline: a command's result says it moved to the background with an ID, and a
+ * agent's timeline: a command's (or a Monitor's) result says it moved to the background with an ID, and a
  * `task_notification` carrying that ID ends it. Pure.
  */
 import { z } from "zod";
@@ -59,7 +59,7 @@ export interface TimelineEntryLike {
   item: {
     type: string;
     name?: string;
-    detail?: { type?: string; command?: string; output?: string };
+    detail?: { type?: string; command?: string; output?: unknown; input?: { description?: unknown; command?: unknown } };
     metadata?: { taskId?: unknown };
   };
   timestamp: string;
@@ -82,9 +82,14 @@ export function backgroundWorkFromTimeline(entries: readonly TimelineEntryLike[]
       if (typeof id === "string") running.delete(id);
       continue;
     }
-    if (item.detail?.type !== "shell") continue;
-    const id = STARTED_IN_BACKGROUND.exec(item.detail.output ?? "")?.[1];
-    if (id !== undefined) running.set(id, { id, kind: "shell", description: null, command: item.detail.command ?? "", startedAt: timestamp });
+    // A shell call or a Monitor: whichever result names a background ID started something.
+    const detail = item.detail;
+    const id = typeof detail?.output === "string" ? STARTED_IN_BACKGROUND.exec(detail.output)?.[1] : undefined;
+    if (detail === undefined || id === undefined) continue;
+    const monitor = item.name === "Monitor";
+    const described = typeof detail.input?.description === "string" ? detail.input.description : null;
+    const command = detail.command ?? (typeof detail.input?.command === "string" ? detail.input.command : "");
+    running.set(id, { id, kind: monitor ? "monitor" : "shell", description: described, command: monitor ? "" : command, startedAt: timestamp });
   }
   return [...running.values()];
 }

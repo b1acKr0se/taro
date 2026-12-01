@@ -69,9 +69,10 @@ describe("readBackgroundWork", () => {
     expect((await readBackgroundWork(AGENT, { home, open: fake.open })).map((item) => item.id)).toEqual(["b2"]);
   });
 
-  it("is unavailable when the daemon refuses", async () => {
+  // The daemon answered: it has no list for the agent (after its restart), so nothing it knows of runs.
+  it("is an empty list when the daemon answers that it has no inventory", async () => {
     const fake = daemon((requestId) => answer(requestId, [], "Background work inventory is unavailable"));
-    await expect(readBackgroundWork(AGENT, { home, open: fake.open })).rejects.toThrow(DirectCancelUnavailable);
+    expect(await readBackgroundWork(AGENT, { home, open: fake.open })).toEqual([]);
   });
 
   it("is unavailable when the daemon never answers", async () => {
