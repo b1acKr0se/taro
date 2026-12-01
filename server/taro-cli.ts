@@ -32,6 +32,7 @@ import {
   daemonStart,
   daemonStop,
   deliverCommand,
+  evidenceCommand,
   type CommandIo,
 } from "./owner-commands.ts";
 import { escapeLimit, escapesCommand, EscapesUsage } from "./escapes-command.ts";
@@ -101,6 +102,7 @@ The owner's mechanical steps (they need $TARO_PROJECT; threads are checked first
                    [--task <doing what>] [--worktree] [--mode <id>] [--wait <seconds>] [--json]
   taro agent stop <agent id> [--force]   also archives a --worktree child's workspace once its branch is merged into yours
   taro check [--ticket <ID>] [--timeout <minutes>] [--again] -- <command>...   runs it and logs exit code and summary line; a pass at this commit is not rerun
+  taro evidence <ID> --list <file|-> [--deliver]   one shot list ({ux, review?, shots:[{file, caption, covers}]}) becomes the screenshot, coverage and ux lines; --deliver also records the logged checks and delivers
   taro deliver <ID> [--evidence-from-checks]   records review-head, PR and FINAL's revision line, then Awaiting acceptance
   taro daemon start <ID> [--plugin <path>] [--home /tmp/paseo-…] [--port <n>] [--wait <seconds>] [--json]
   taro daemon stop <ID> [--home <path>]    taro daemon list <ID>
@@ -846,6 +848,24 @@ async function checkVerbCommand(args: readonly string[], io: CliIo): Promise<num
   return checkCommand(words, { ticket: single(parsed, "ticket"), timeoutMinutes: timeout === 0 ? DEFAULT_CHECK_TIMEOUT_MINUTES : timeout, again: has(parsed, "again") }, projectIo);
 }
 
+const EVIDENCE_OPTIONS: OptionTable = {
+  "--list": { key: "list", value: true },
+  "--deliver": { key: "deliver", value: false },
+};
+
+async function evidenceVerbCommand(args: readonly string[], io: CliIo): Promise<number> {
+  const parsed = parseArguments(args, EVIDENCE_OPTIONS);
+  expectPositionals(parsed, 1, "one ticket id");
+  const listPath = single(parsed, "list");
+  if (listPath === undefined) throw new UsageError("taro evidence <ID> --list <file|-> [--deliver]");
+  if (listPath === "-" && io.readStdin === undefined) throw new UsageError("--list - needs standard input.");
+  const listText = listPath === "-" ? await (io.readStdin as () => Promise<string>)() : await readFile(listPath, "utf8").catch(() => { throw new UsageError(`cannot read ${listPath}`); });
+  const opened = await openTracker(trackerArguments(parsed), io.env);
+  const project = requiredProject(opened, "evidence");
+  const projectIo = { ...commandIo(io), env: { ...io.env, TARO_PROJECT: project } };
+  return evidenceCommand({ ticket: parsed.positionals[0] as string, listText, deliver: has(parsed, "deliver"), store: opened.store, trackerPath: opened.trackerPath }, projectIo);
+}
+
 const DELIVER_OPTIONS: OptionTable = {
   "--evidence-from-checks": { key: "evidenceFromChecks", value: false },
 };
@@ -1046,6 +1066,7 @@ const commands: Record<string, (args: readonly string[], io: CliIo) => Promise<n
   board: boardVerbCommand,
   check: checkVerbCommand,
   deliver: deliverVerbCommand,
+  evidence: evidenceVerbCommand,
   daemon: daemonCommand,
   escapes: async (args, io) => {
     const parsed = parseArguments(args, ESCAPES_OPTIONS);

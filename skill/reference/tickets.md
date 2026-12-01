@@ -126,8 +126,8 @@ rather than exceed it.
   screenshots: `phases/delivery.md`),
   `screenshot: <file name> — <caption>` (a bare name; the file is in `$TARO_EVIDENCE/<ID>/`; a name
   that says what it shows and a caption are required: `reference/images.md`), or
-  `screenshots: none — <reason>`. A change needs a check, a review line and screenshots with a `ux:`
-  line (or none with a reason); an investigation needs a check. Accept is refused until it is complete.
+  `screenshots: none — nothing drawn: <why>` (nothing drawn). A change needs a check, a review line and screenshots with a `ux:`
+  line; an investigation needs a check. Accept is refused until it is complete.
 
       EVIDENCE 2026-01-05T10:00Z — before FINAL
       check: npm test — 37 files, 360 passed

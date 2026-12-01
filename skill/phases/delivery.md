@@ -24,12 +24,12 @@ page lists what the ticket still lacks for Accept; each item below says how to s
 
 ## Show it as the user will see it
 
-Any visible change, at every level:
+Any visible change, at every level, has screenshots; a reason never replaces them (`screenshots: none — nothing drawn: <why>` is for server, test or docs changes). One list captures, records and delivers: `reference/images.md`.
 
 - Capture only the surfaces the diff touches, cropped to the changed part, with **realistic
   content** (real length and markup, neutral names): one shot per distinct visual change, in one
   theme and viewport. Add a second theme or viewport only where the change differs there, and a
-  stress case (longest, most, emptiest) only where the change could break; no sweep of every screen.
+  stress case (longest, most, emptiest) only where the change could break.
 - **Themes:** drawn changes (an element, style, colour, icon) show one shot in dark and one in
   light; wording alone needs one theme.
 - **Coverage map:** list each screen section or state the diff renders, changes, moves or re-wraps
@@ -42,7 +42,7 @@ Any visible change, at every level:
   and any fallback or placeholder text (Unknown, undefined, null, NaN, `{}`, `[object Object]`, an
   empty label). Reject those and also: mismatched sibling controls; clipped, overlapping or covered
   UI (a keyboard over a button); see-through layers; raw markup or escaped HTML; wrong case; leftover
-  debug text. Fix and re-capture, or name it in FINAL as a limitation. Minutes, not a round.
+  debug text. Fix and re-capture, or name it in FINAL as a limitation.
 - Record the result as the EVIDENCE `ux:` line, per changed screen; a reviewer's visual verdict goes
   on it too; with screenshots, Accept is refused without it. Images: `reference/images.md`.
 
@@ -52,7 +52,7 @@ Any visible change, at every level:
    it no longer applies. One you went on with by default after approval is a RULING; delivery closes
    it. The plugin takes a delivery with an open question back to In Progress.
 2. **EVIDENCE** (`reference/tickets.md`): the checks with results, the review outcome, the `ux:`
-   line and coverage map, the screenshots in `$TARO_EVIDENCE/<ID>/` (the ones the coverage map names), or `screenshots: none` with a reason. An investigation needs at least one `check:` line.
+   line and coverage map, the screenshots in `$TARO_EVIDENCE/<ID>/` (the ones the coverage map names), or, when nothing is drawn, `screenshots: none — nothing drawn: <why>`. An investigation needs at least one `check:` line.
    Run the final checks as `taro check -- <command>` on a clean tree (a pass at this commit is not rerun): `taro deliver` offers their results as
    `check:` lines, recorded when you pass `--evidence-from-checks`.
 3. **FINAL** (`--final-summary`, `templates/final.md`: What changed ≤5 bullets, How it was verified

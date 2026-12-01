@@ -10,6 +10,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { checkEvidenceLine, checkLogLine, checksAtHead, parseCheckLog, reusableCheck, strayChanges, strayWarning, summaryLine, ticketFromBranch, type CheckEntry } from "../shared/check-log.ts";
+import { evidenceRecordFromList, parseEvidenceList } from "../shared/evidence-list.ts";
+import { parseEvidence } from "../shared/evidence.ts";
 import { isInvestigation, planDelivery, type DeliveryFacts } from "../shared/delivery-record.ts";
 import { executionBranch, executionOwners } from "../shared/execution.ts";
 import { EXTERNAL_HOST_LABEL, isExternalHostTicket } from "../shared/external-host.ts";
@@ -422,6 +424,33 @@ async function evidenceFiles(env: CommandIo["env"], project: string, ticket: str
   const folder = join(env.TARO_EVIDENCE ?? join(taroDataDirectory(env), "evidence", project), ticket);
   const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
   return new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
+}
+
+/**
+ * `taro evidence <ID> --list <file>`: one shot list becomes the EVIDENCE record's screenshot, coverage
+ * and ux lines (hand-written they took several refused deliveries); `--deliver` then records the logged
+ * checks and delivers in the same command. Writes nothing when a file is missing from the evidence folder.
+ */
+export async function evidenceCommand(options: { ticket: string; listText: string; deliver: boolean; store: TicketStore; trackerPath: string }, io: CommandIo): Promise<number> {
+  const project = requireProject(io.env);
+  const agent = io.env.PASEO_AGENT_ID ?? "";
+  const view = await options.store.view(options.ticket.toUpperCase());
+  const ticket = view.ticket;
+  const outside = agent === "" && isExternalHostTicket(ticket);
+  if (agent === "" && !outside) throw new CommandRefused(`taro evidence is the ticket owner's: run it from the owner's session (outside Paseo, only a ticket labelled ${EXTERNAL_HOST_LABEL}).`);
+  if (!outside && !(await isOwner(options.store, ticket.id, agent))) throw new CommandRefused(`taro evidence is the owner's, and no EXECUTION record of ${ticket.id} or its parent names ${agent} as owner.`);
+  const { list, problems } = parseEvidenceList(options.listText);
+  if (list === null) throw new CommandRefused(`The shot list needs:\n${problems.map((item) => `- ${item}`).join("\n")}`);
+  const files = await evidenceFiles(io.env, project, ticket.id);
+  const absent = list.shots.filter((shot) => !files.has(shot.file)).map((shot) => shot.file);
+  if (absent.length > 0) throw new CommandRefused(`Not in the evidence folder for ${ticket.id}, nothing written: ${absent.join(", ")}`);
+  // The review outcome the record before carries stays unless the list gives a new one.
+  const carried = parseEvidence(ticket.notes)?.review ?? null;
+  const record = evidenceRecordFromList({ ...list, review: list.review ?? carried }, recordTime());
+  await options.store.edit(ticket.id, { appendNotes: [record] }, { revision: view.revision });
+  io.stdout(`Recorded EVIDENCE for ${ticket.id}: ${list.shots.length} screenshot${list.shots.length === 1 ? "" : "s"}, ${new Set(list.shots.map((shot) => shot.covers)).size} coverage line${new Set(list.shots.map((shot) => shot.covers)).size === 1 ? "" : "s"}, ux.\n`);
+  if (!options.deliver) return EXIT_OK;
+  return deliverCommand({ ticket: ticket.id, evidenceFromChecks: true, store: options.store, trackerPath: options.trackerPath }, io);
 }
 
 export async function deliverCommand(options: { ticket: string; evidenceFromChecks: boolean; store: TicketStore; trackerPath: string }, io: CommandIo): Promise<number> {
