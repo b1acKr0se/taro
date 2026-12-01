@@ -21,6 +21,6 @@ full flow.
    range, the follow-up's screenshot paths, the PR's URL and the next review and finding numbers; it
    writes a first review (`templates/review-comment.md`), and you answer it with a verdict
    (`phases/review.md`). A second look only when the first found a High finding.
-6. **Record briefly**: a REVIEW record and one EVIDENCE record for the follow-up (checks, review, `ux:` line, its
+6. **Record briefly**: a FOLLOW-UP record naming the pushed head (`reference/tickets.md`), a REVIEW record and one EVIDENCE record for the follow-up (checks, review, `ux:` line, its
    screenshots), and a short "Follow-up change" section in the PR body (`gh pr edit`). Do not
    redraft FINAL or the first EVIDENCE: add one FINAL bullet for the follow-up. Deliver again right after the push, so the card shows the new head.

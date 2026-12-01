@@ -197,7 +197,7 @@ describe("pull request", () => {
   it("merges a head built on the reviewed one when the owner recorded a follow-up", async () => {
     const reviewed = await git(repo, "rev-parse", "HEAD");
     prHead = await pushedBranch(reviewed, "follow");
-    const outcome = await acceptPullRequest({ ...input(reviewed), followUp: true });
+    const outcome = await acceptPullRequest({ ...input(reviewed), followUpHeads: [prHead.slice(0, 9)] });
     expect(calls).toContainEqual(["pr", "merge", url, "--squash", "--match-head-commit", prHead]);
     expect(outcome.kind === "done" && outcome.acceptance).toContain(`Accepted ${prHead} (follow-up commits after review head ${reviewed.slice(0, 12)})`);
   });
@@ -209,12 +209,20 @@ describe("pull request", () => {
     expect(calls.some((call) => call[1] === "merge")).toBe(false);
   });
 
+  it("stops at a later commit the follow-up record does not name", async () => {
+    const reviewed = await git(repo, "rev-parse", "HEAD");
+    const named = await pushedBranch(reviewed, "follow");
+    prHead = await pushedBranch(named, "more");
+    expect((await acceptPullRequest({ ...input(reviewed), followUpHeads: [named] })).kind).toBe("surprise");
+    expect(calls.some((call) => call[1] === "merge")).toBe(false);
+  });
+
   it("still stops on a rewritten head that does not build on the reviewed one", async () => {
     const reviewed = await git(repo, "rev-parse", "HEAD");
     const sibling = await commit(repo, "later.md", "later\n");
     await git(repo, "push", "-q", "origin", "main");
     prHead = await pushedBranch(reviewed, "rewrite");
-    expect((await acceptPullRequest({ ...input(sibling), followUp: true })).kind).toBe("surprise");
+    expect((await acceptPullRequest({ ...input(sibling), followUpHeads: [prHead] })).kind).toBe("surprise");
     expect(calls.some((call) => call[1] === "merge")).toBe(false);
   });
 

@@ -38,6 +38,7 @@ export const RECORD_KINDS: ReadonlySet<string> = new Set([
   "TOOL-MISS",
   "CONTEXT",
   "PR-TEMPLATE",
+  "FOLLOW-UP",
   "ESCAPE",
   "CORRECTION",
 ]);
@@ -120,16 +121,18 @@ export function reviewHead(notes: string | null): string | null {
 }
 
 /**
- * Whether the owner recorded a FOLLOW-UP (a change the user asked for after delivery) after the
- * newest delivery, so a pull request head past the reviewed one is the user's own follow-up and
- * their Accept still covers it.
+ * The commits the owner named in FOLLOW-UP records written after the newest delivery
+ * (`FOLLOW-UP <time> — head <sha>: <what>`): changes the user asked for, which their Accept covers.
+ * Abbreviated shas count from seven characters; the record's own time and prose never match.
  */
-export function followUpAfterDelivery(notes: string | null): boolean {
-  if (notes === null) return false;
+export function followUpHeads(notes: string | null): string[] {
+  if (notes === null) return [];
   const deliveries = [...notes.matchAll(new RegExp(REVIEW_HEAD.source, "gi"))];
   const last = deliveries[deliveries.length - 1];
-  if (last === undefined) return false;
-  return /^FOLLOW-UP /m.test(notes.slice(last.index));
+  if (last === undefined) return [];
+  const heads: string[] = [];
+  for (const record of notes.slice(last.index).matchAll(/^FOLLOW-UP [^\n]*?\bhead[ :=`*"']*([0-9a-f]{7,40})(?![0-9a-z])/gim)) heads.push((record[1] ?? "").toLowerCase());
+  return heads;
 }
 
 /** `review-head: <full sha>` as owners write it; one pattern, so presenting again and merging agree. */

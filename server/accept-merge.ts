@@ -25,8 +25,8 @@ export interface PullRequestAccept extends Common {
   url: string;
   head: string;
   method: MergeMethod;
-  /** The owner recorded a FOLLOW-UP after delivering: a head built on the reviewed one is the user's own follow-up. */
-  followUp?: boolean;
+  /** Commits the owner named in FOLLOW-UP records after delivering (full or abbreviated): only a head they name, built on the reviewed one, keeps the user's Accept. */
+  followUpHeads?: readonly string[];
 }
 
 export interface LocalAccept extends Common {
@@ -109,7 +109,7 @@ export async function acceptPullRequest(input: PullRequestAccept): Promise<Accep
     if (view.state !== "OPEN") return { kind: "surprise", found: `the pull request ${url} is ${view.state.toLowerCase()}, not open` };
     if (view.headRefOid !== head) {
       // The user's Accept covers a follow-up they asked for: the head builds on the reviewed one and the owner recorded it.
-      const builtOn = input.followUp === true && (await builtOnReviewed(input, head, view.headRefOid));
+      const builtOn = (input.followUpHeads ?? []).some((named) => view.headRefOid.startsWith(named)) && (await builtOnReviewed(input, head, view.headRefOid));
       if (!builtOn) return { kind: "surprise", found: `the pull request's head moved to ${view.headRefOid} since the review head ${head}; present it again` };
       mergeHead = view.headRefOid;
       followUpNote = ` (follow-up commits after review head ${shortSha(head)})`;
