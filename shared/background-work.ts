@@ -50,7 +50,8 @@ export function backgroundWait(items: readonly BackgroundWorkItem[]): Background
     .sort((left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt));
   const newest = running[0];
   if (newest === undefined) return null;
-  const what = oneLine(newest.command || newest.description || "");
+  // A Monitor's command is a polling loop; what it waits for is in its description.
+  const what = oneLine(newest.kind === "monitor" ? newest.description || newest.command || "" : newest.command || newest.description || "");
   return { kind: waitKind(newest.kind), what, since: newest.startedAt, more: running.length - 1 };
 }
 

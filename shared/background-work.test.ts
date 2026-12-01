@@ -18,6 +18,10 @@ describe("backgroundWait", () => {
     expect(backgroundWait([item({ kind: "monitor", description: "daemon log shows idle compaction" })])).toMatchObject({ kind: "monitor", what: "daemon log shows idle compaction" });
   });
 
+  it("says what a monitor waits for, not its polling loop", () => {
+    expect(backgroundWait([item({ kind: "monitor", command: "until [ -f /tmp/x ]; do sleep 5; done", description: "Wait for marker file" })])).toMatchObject({ what: "Wait for marker file" });
+  });
+
   it("calls any other kind a task", () => {
     expect(backgroundWait([item({ kind: "other", description: "remote job" })])).toMatchObject({ kind: "task", what: "remote job" });
   });
