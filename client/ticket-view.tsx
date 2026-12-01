@@ -21,7 +21,9 @@ import { ticketMilestones, type Milestone } from "../shared/milestones";
 import type { PauseView } from "../shared/pause";
 import { parsePlan } from "../shared/plan";
 import { markedAgainst } from "../shared/plan-changes";
+import { planEyebrow } from "../shared/plan-layout";
 import type { StoredDecision } from "../shared/state";
+import { ticketLevel } from "../shared/ticket-level";
 import { goBack, openChild, startTrail, trailFor, trailView } from "../shared/ticket-trail";
 import { foldList, ticketSections, ticketSummary, type TicketSectionKey, type TicketSummary } from "../shared/ticket-summary";
 import { PhaseBadge } from "./badges";
@@ -31,7 +33,8 @@ import { Pressable } from "./focus";
 import { errorText } from "./format";
 import { KeyboardScrollView } from "./keyboard";
 import { Markdown, MarkdownInline } from "./markdown";
-import { PlanActions, PlanBody, usePlanMarks, type PlanCardOptions } from "./plan-card";
+import { PlanBody } from "./plan-body";
+import { PlanActions, usePlanMarks, type PlanCardOptions } from "./plan-card";
 import { SpecChangeBox } from "./spec-change-box";
 import { TIPS, TicketActions } from "./ticket-actions";
 import { TipAnchor, TipBounds } from "./tip-anchor";
@@ -218,7 +221,7 @@ function TicketDetail({
         return (
           <View style={{ gap: SPACE.sm }}>
             {plan !== null ? (
-              <PlanBody plan={plan} marks={planMarks} theme={theme} proof={criteria} mockups={detail.data?.mockups ?? null} />
+              <PlanBody plan={plan} marks={planMarks} theme={theme} proof={criteria} mockups={detail.data?.mockups ?? null} eyebrow={planEyebrow(data.id, ticketLevel(data.labels))} />
             ) : (
               <View style={{ gap: SPACE.md }}>
                 {/* A plan in no template shape stays Markdown, as written. */}

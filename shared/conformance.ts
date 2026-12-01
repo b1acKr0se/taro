@@ -22,16 +22,22 @@ export interface ConformanceOptions {
   transitions?: { from?: string | null; to: string; at: string }[];
 }
 
-/** The plan template's sections in order, each with its limit (lines for Goal and Size; the bullet sections have no limit). */
-export const PLAN_HEADINGS: readonly { heading: string; limit: number; optional?: boolean }[] = [
-  { heading: "Goal", limit: 1 },
-  { heading: "Choices I made", limit: Infinity },
-  { heading: "What you'll see", limit: Infinity },
-  // Only for new UI whose design is undecided, so a plan without it conforms.
-  { heading: "Mockups", limit: Infinity, optional: true },
-  { heading: "Out of scope", limit: Infinity },
-  { heading: "How I'll prove it", limit: Infinity },
-  { heading: "Size", limit: 1 },
+/**
+ * The plan template's sections in order, each with its limit (lines for Goal and Size; the bullet
+ * sections have no limit) and its place: sections of one `rank` may come in either order, as plans
+ * before TR-311 put Choices I made before What you'll see and later ones put it after.
+ */
+export const PLAN_HEADINGS: readonly { heading: string; limit: number; rank: number; optional?: boolean }[] = [
+  { heading: "Goal", limit: 1, rank: 0 },
+  // Added by TR-311, so an older plan without it conforms.
+  { heading: "Summary", limit: Infinity, rank: 1, optional: true },
+  { heading: "What you'll see", limit: Infinity, rank: 2 },
+  { heading: "Choices I made", limit: Infinity, rank: 2 },
+  // An older plan's list of mockups: a plan now puts each image under its screen in What you'll see.
+  { heading: "Mockups", limit: Infinity, rank: 3, optional: true },
+  { heading: "Out of scope", limit: Infinity, rank: 4 },
+  { heading: "How I'll prove it", limit: Infinity, rank: 5 },
+  { heading: "Size", limit: 1, rank: 6 },
 ];
 
 /** The FINAL template's sections in order, each with its bullet limit. */
@@ -97,8 +103,12 @@ function planViolations(plan: string): ConformanceViolation[] {
     const size = sizeOf(section.lines);
     if (size > limit) found.push({ kind: "plan-over-limit", detail: `"${heading}" has ${size} (limit ${limit})` });
   });
-  const order = PLAN_HEADINGS.map(({ heading }) => sections.findIndex((section) => section.heading.toLowerCase() === heading.toLowerCase())).filter((index) => index >= 0);
-  if (order.some((index, position) => position > 0 && index < (order[position - 1] ?? 0))) {
+  // The template sections present, in the order written: their ranks never go down.
+  const ranks = sections.flatMap((section) => {
+    const known = PLAN_HEADINGS.find(({ heading }) => heading.toLowerCase() === section.heading.toLowerCase());
+    return known === undefined ? [] : [known.rank];
+  });
+  if (ranks.some((rank, position) => position > 0 && rank < (ranks[position - 1] ?? 0))) {
     found.push({ kind: "plan-section-order", detail: "the plan's sections are not in the template's order" });
   }
   return found;
