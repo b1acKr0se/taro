@@ -182,6 +182,9 @@ export function ContextMeter({
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.surface2,
+        // Above the composer's suggestion chip, which paints later and would show over it.
+        zIndex: 1000,
+        elevation: 1000,
       },
       title: { color: colors.foreground, fontSize: FONT_SIZE.small, fontWeight: "600" as const },
       share: { color: tone, fontSize: FONT_SIZE.small },
@@ -196,7 +199,7 @@ export function ContextMeter({
   const warm = state !== null && state.kind !== "cold";
   return (
     <Pressable
-      style={styles.meter}
+      style={open ? [styles.meter, { zIndex: 1000, elevation: 1000 }] : styles.meter}
       accessibilityRole="progressbar"
       accessibilityLabel={`${known ? `Context window ${rounded}% used, ${tokens}` : "Context window unknown"}${lines === null ? "" : `. Prompt cache ${lines.headline}`}`}
       accessibilityValue={{ min: 0, max: 100, now: Math.min(100, rounded) }}
