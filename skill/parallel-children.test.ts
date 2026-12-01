@@ -5,10 +5,16 @@ import { describe, expect, it } from "vitest";
 const read = (page: string) => readFileSync(join(import.meta.dirname, page), "utf8").replace(/\s+/g, " ");
 
 describe("parallel children in the skill pages", () => {
-  it("lets children run at once only with no dependency, disjoint Owns and example interfaces", () => {
+  it("runs children at once by default, waiting only for one a child uses or shares a file with", () => {
     const build = read("phases/build.md");
-    expect(build).toContain("unless Parts shows no dependency between them, their Owns are disjoint and each interface has an example");
-    expect(read("levels/high.md")).toContain("no dependency between them, disjoint Owns and example interfaces run at once");
+    expect(build).toContain("Children run at once by default");
+    expect(build).toContain("A child waits only for a child it uses, or shares a file with");
+    expect(read("levels/high.md")).toContain("Parallel is the default");
+  });
+
+  it("lets children change different parts of one file by marking it shared", () => {
+    expect(read("phases/build.md")).toContain("(shared: …)");
+    expect(read("templates/definition-of-done.md")).toContain("(shared: <the part only this child changes>)");
   });
 
   it("starts each with the worktree option on the child's branch, within the thread check", () => {
@@ -18,9 +24,9 @@ describe("parallel children in the skill pages", () => {
     expect(build).toContain("only as many as the thread check allows");
   });
 
-  it("makes a child whose tests run another child's code wait, and merges verified children in Parts order", () => {
+  it("merges verified children in Parts order and leaves a same-line conflict to the owner", () => {
     const build = read("phases/build.md");
-    expect(build).toContain("A child whose tests run another child's code waits for it");
+    expect(build).toContain("a merge conflict on the same lines is yours to resolve");
     expect(build).toContain("Merge each into your branch once verified, in Parts order");
   });
 });

@@ -23,6 +23,7 @@ Out: <what not to touch, including other children's areas>. Anything else you no
 
 ## Owns
 - `<exact path of each file this child creates or changes>`
+- `<a file another child also changes>` (shared: <the part only this child changes>)
 
 ## Interfaces
 - Provide: `<signature / endpoint / event, exactly>`

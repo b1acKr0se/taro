@@ -125,6 +125,10 @@ describe("conformanceViolations", () => {
     expect(conformanceViolations(ticket({ plan: PLAN.replace("Notes can be exported.", "Notes can be exported.\nAnd imported.") }))).toEqual([{ kind: "plan-over-limit", detail: '"Goal" has 2 (limit 1)' }]);
   });
 
+  it("accepts a plan with no Mockups section, since mockups are optional", () => {
+    expect(conformanceViolations(ticket({ plan: PLAN.replace("## Mockups\n- none — no screen changes\n\n", "") }))).toEqual([]);
+  });
+
   it("flags a plan whose sections are out of order", () => {
     const plan = PLAN.replace("## Size\nMedium: one independent review; about 1 hour.", "").replace("## Goal", "## Size\nMedium: one review.\n\n## Goal");
     expect(kinds(ticket({ plan }))).toEqual(["plan-section-order"]);

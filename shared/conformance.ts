@@ -23,11 +23,12 @@ export interface ConformanceOptions {
 }
 
 /** The plan template's sections in order, each with its limit (lines for Goal and Size; the bullet sections have no limit). */
-export const PLAN_HEADINGS: readonly { heading: string; limit: number }[] = [
+export const PLAN_HEADINGS: readonly { heading: string; limit: number; optional?: boolean }[] = [
   { heading: "Goal", limit: 1 },
   { heading: "Choices I made", limit: Infinity },
   { heading: "What you'll see", limit: Infinity },
-  { heading: "Mockups", limit: Infinity },
+  // Only for new UI whose design is undecided, so a plan without it conforms.
+  { heading: "Mockups", limit: Infinity, optional: true },
   { heading: "Out of scope", limit: Infinity },
   { heading: "How I'll prove it", limit: Infinity },
   { heading: "Size", limit: 1 },
@@ -86,9 +87,10 @@ function sizeOf(lines: string[]): number {
 function planViolations(plan: string): ConformanceViolation[] {
   const found: ConformanceViolation[] = [];
   const sections = sectionsOf(plan);
-  PLAN_HEADINGS.forEach(({ heading, limit }) => {
+  PLAN_HEADINGS.forEach(({ heading, limit, optional }) => {
     const section = sections.find((candidate) => candidate.heading.toLowerCase() === heading.toLowerCase());
     if (section === undefined) {
+      if (optional === true) return;
       found.push({ kind: "plan-section-missing", detail: `the plan has no "${heading}" section` });
       return;
     }

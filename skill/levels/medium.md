@@ -16,13 +16,13 @@ prove it holds the criteria, so the ticket gets no `--acceptance-criteria`.
   screenshot)", not "the field scrolls above the keyboard". A criterion met to the letter while the
   user would still reject the result is not met. A mechanism goes in Choices I made only when the
   user must check it.
-- **Mockups**: a plan that adds or changes UI shows the user what would change before they approve.
-  Make one side-by-side image of the changed component only (before and after, or the
+- **Mockups** are for new UI whose design is undecided, and your call: skip them for a change
+  that is not about UI, a bug fix, a contained tweak to a screen already designed, and any change
+  request after approval. When you do make them, make one side-by-side image of the changed component only (before and after, or the
   options), drawn by a top-tier subagent when the project allows one (`reference/model-tiers.md`): it suggests better styles. A medium ticket runs no daemon
   for it; a high ticket renders it instead (`levels/high.md`). Save it as `$TARO_EVIDENCE/<ID>/mockup-<what>-<device>.png` (`reference/images.md`). The
   Mockups section has a `file — what changes` line per image, for someone who has not seen the
-  screen; with no UI change it says `- none — <why>`. The plugin holds the approval card while the
-  section is incomplete.
+  screen; leave the section out when there are none. The plugin holds the approval card only while a listed image is missing.
 
 ## The approval
 

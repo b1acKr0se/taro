@@ -83,7 +83,6 @@ function card(parts: Partial<Card>): Card {
     pause: null,
     pausable: false,
     queuedWait: null,
-    hideable: false,
     childrenWorking: 0,
     ...parts,
   };
@@ -136,6 +135,12 @@ describe("cardCalls", () => {
     const permission = { title: "Allow Bash?", detail: "npm install", id: "p1", agentId: null, role: null, workspaceId: null, count: 1 };
     const asking = card({ status: "Awaiting acceptance", column: "needs-you", owner: { ...owner, status: "running", pendingPermissions: 1 }, permission });
     expect(cardCalls(asking).map((call) => call.kind)).toEqual(["permission"]);
+  });
+
+  it("offers no acceptance while the ticket is parked", () => {
+    const pause = { state: "paused" as const, since: null, withoutHandoff: false, notStarted: false, awaiting: true };
+    expect(offersAcceptance(card({ status: "Awaiting acceptance", pause }))).toBe(false);
+    expect(cardCalls(card({ status: "Awaiting acceptance", pause }))).toEqual([]);
   });
 
   it("offers acceptance in the chat by the card's own test (TR-153)", () => {

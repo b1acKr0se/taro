@@ -537,14 +537,13 @@ describe("Supervisor.onTurnEnded reads only the current turn", () => {
       vi.mocked(viewTicket).mockReset();
     });
 
-    it("holds a scope-approval whose plan has no Mockups section, and tells the owner what is missing", async () => {
+    it("shows a scope-approval whose plan has no Mockups section", async () => {
       withPlan("## Goal\nG\n## Size\nS");
       const { state, decisions } = fakeState();
       const taro = new Supervisor(state, { turnEnded: async () => undefined, count: async () => undefined } as unknown as Stats, recovery);
       await run(taro, human("start"), ask("scope-approval", "Approve the plan for TR-9?"));
-      expect(decisions.map((decision) => [decision.id, decision.status, decision.held])).toEqual([["scope-approval", "withdrawn", true]]);
-      expect(told()).toHaveLength(1);
-      expect(told()[0]).toContain("a Mockups section");
+      expect(decisions.map((decision) => [decision.id, decision.status])).toEqual([["scope-approval", "open"]]);
+      expect(told()).toEqual([]);
     });
 
     it("holds one that names a mockup file that is not in the evidence folder", async () => {
@@ -571,7 +570,7 @@ describe("Supervisor.onTurnEnded reads only the current turn", () => {
     });
 
     it("opens the approval asked again in a later turn once the plan is complete, with no second message; the held turn read again says nothing more", async () => {
-      withPlan("## Goal\nG\n## Size\nS");
+      withPlan("## Goal\nG\n## Mockups\n- mockup-x.png — a badge\n## Size\nS");
       const { state, decisions } = fakeState();
       const taro = new Supervisor(state, { turnEnded: async () => undefined, count: async () => undefined } as unknown as Stats, recovery);
       const first = [human("start"), ask("scope-approval", "Approve the plan for TR-9?")];

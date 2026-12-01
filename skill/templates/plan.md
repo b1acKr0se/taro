@@ -12,7 +12,7 @@
 
 ## Mockups
 - <mockup-what-device.png> — <what changes on that screen>
-<one line per side-by-side image of the changed component (before and after, or the options), saved in `$TARO_EVIDENCE/<ID>/` and described in the user's terms: what is new or different. A plan with no UI change writes `- none — <why>`. The plugin does not show the approval card until this section is complete>
+<optional: leave it out unless the plan adds new UI, design undecided. One line per side-by-side image of the changed component (before and after, or the options), saved in `$TARO_EVIDENCE/<ID>/` and described in the user's terms: what is new or different. The plugin does not show the approval card while a listed image is missing>
 
 ## Out of scope
 - <what this does not do>
@@ -20,7 +20,7 @@
 
 ## Parts
 - <child id> — <what it does> — <S|M|L> — depends on: <ids or none>
-<high only: one line per child, in build order; over L is two children. `depends on: none` lets children run in parallel, so they never own one file. The plugin holds the card until each child exists with Owns, Interfaces and Tests>
+<high only: one line per child, in build order; over L is two children. `depends on: none` runs children in parallel, the default: depend only on a child whose interface you use or whose file you change; a file two of them change is marked `(shared: <part>)` in both Owns. The plugin holds the card until each child exists with Owns, Interfaces and Tests>
 
 ## Risks
 - <what could go wrong> — <how the plan meets it>
