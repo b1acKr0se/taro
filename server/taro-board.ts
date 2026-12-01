@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { boardText, buildBoard, type Board, type StateFile } from "../shared/board-text.ts";
+import { parseTicket } from "../shared/ticket-format.ts";
 import { readAgents, readCards } from "../shared/tracker-cards.ts";
 import type { TicketStore } from "./ticket-store.ts";
 
@@ -84,7 +85,8 @@ async function snapshot(options: BoardOptions, io: BoardIo): Promise<Snapshot> {
       const cards = readCards(text);
       const agents = readAgents(text);
       for (const problem of [...cards.problems, ...agents.problems]) problems.push(`${summary.file}:${problem.line}: ${problem.message} (${summary.id})`);
-      return { id: summary.id, title: summary.title, status: summary.status, cards: cards.items, agents: agents.items };
+      const parsed = parseTicket(text, summary.file);
+      return { id: summary.id, title: summary.title, status: summary.status, parent: summary.parent, notes: parsed.ok ? parsed.ticket.notes : null, cards: cards.items, agents: agents.items };
     }),
   );
   const directory = paseoStateDirectory(io.env);

@@ -190,6 +190,36 @@ describe("taro board", () => {
     expect((await board()).stdout).not.toContain("card colour");
   });
 
+  describe("parked tickets", () => {
+    const parkedNotes = "HOLD 2026-11-01T10:00Z — parked by the user; resume from the latest HANDOFF";
+    const oldWordsNotes = "HANDOFF 2026-11-01T09:00Z\n- Paused by the user mid-investigation.\n\nHOLD 2026-11-01T10:00Z — paused by the user to unblock the cutover; resume with a fresh owner";
+
+    it("lists them in a Parked group after the live work, and marks them in the JSON", async () => {
+      writeTicket({ id: "NA-001", title: "Live plan", status: "Planning" });
+      writeTicket({ id: "NA-002", title: "Parked plan", status: "Planning", notes: parkedNotes });
+      writeTicket({ id: "NA-003", title: "Old words", status: "Planning", notes: oldWordsNotes });
+      writeTicket({ id: "NA-004", title: "Resumed", status: "Planning", notes: `${parkedNotes}\n\nRELEASE 2026-11-01T11:00Z — resumed by the user` });
+      const text = (await board()).stdout;
+      expect(text).toContain("Planning (2)\n  NA-001 Live plan\n  NA-004 Resumed");
+      expect(text).toContain("Parked (2)");
+      expect(text.indexOf("Parked (2)")).toBeGreaterThan(text.indexOf("NA-004 Resumed"));
+      expect(text).toContain("  NA-002 Parked plan [Planning]");
+      expect(text).toContain("  NA-003 Old words [Planning]");
+      const value = JSON.parse((await board(["--json"])).stdout);
+      expect(value.tickets.map((ticket: { id: string; parked: boolean }) => [ticket.id, ticket.parked])).toEqual([["NA-001", false], ["NA-002", true], ["NA-003", true], ["NA-004", false]]);
+    });
+
+    it("treats a ticket with a live owner, a child and a finished ticket as Paseo's board does", async () => {
+      writeTicket({ id: "NA-001", title: "Owner back", status: "In Progress", notes: parkedNotes });
+      writeTicket({ id: "NA-002", title: "Child", status: "In Progress", parent: "NA-001", notes: parkedNotes });
+      writeTicket({ id: "NA-003", title: "Done", status: "Done", notes: parkedNotes });
+      writeTicket({ id: "NA-004", title: "Asked to park", status: "Planning", notes: `PAUSE-REQUESTED 2026-11-01T09:00Z\n\n${parkedNotes}\n\nPAUSE-REQUESTED 2026-11-01T12:00Z` });
+      writeLive([{ id: "owner-1", role: "owner", ticket: "NA-001" }], []);
+      const value = JSON.parse((await board(["--json"])).stdout);
+      expect(value.tickets.map((ticket: { id: string; parked: boolean }) => [ticket.id, ticket.parked])).toEqual([["NA-001", false], ["NA-002", false], ["NA-003", false], ["NA-004", false]]);
+    });
+  });
+
   it("json output has the documented shape", async () => {
     writeTicket({ id: "NA-001", title: "Login", status: "In Progress", cards: card("colour", 1), agents: agent("impl", 30) });
     writeState("decisions.json", { decisions: [decision({})] });
@@ -201,6 +231,7 @@ describe("taro board", () => {
         id: "NA-001",
         title: "Login",
         status: "In Progress",
+        parked: false,
         cards: [expect.objectContaining({ id: "colour", key: "tracker:notes-app/NA-001:colour", stale: false, answerCommand: "taro card answer NA-001 colour --label <option> [--text <words>]" })],
         agents: [expect.objectContaining({ name: "impl", stale: true })],
       },
@@ -393,7 +424,8 @@ describe("taro board", () => {
       if (seen.has(file)) continue;
       seen.add(file);
       const source = readFileSync(join(ROOT, file), "utf8");
-      for (const match of source.matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s+["']([^"']+)["']/gm)) {
+      // A type-only import is erased by type stripping, so nothing loads from it.
+      for (const match of source.matchAll(/^\s*(?:import|export)\b(?!\s+type\b)[^;]*?\bfrom\s+["']([^"']+)["']/gm)) {
         const specifier = match[1] as string;
         const allowed = specifier.startsWith("node:") || (specifier.startsWith(".") && specifier.endsWith(".ts") && !specifier.includes("host-types"));
         expect(allowed, `${file} imports ${specifier}`).toBe(true);

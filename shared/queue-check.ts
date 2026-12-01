@@ -7,6 +7,9 @@
  * lifted by a later RELEASE record; a held ticket is never woken for. Pure.
  */
 import { roundRecords } from "./execution";
+import { holdReason } from "./park-state";
+
+export { holdReason };
 import { isExternalHostTicket } from "./external-host";
 import { dependsOn, ticketsCountingTowardsCap, type CapOwner, type CapTicket } from "./owner-cap";
 import { TARO_LABELS } from "./project";
@@ -44,19 +47,6 @@ export interface Recount {
   held: { id: string; reason: string }[];
   /** Queued tickets that already have a live owner (paused back to Queued, or an owner not yet past it): they count, and are not startable. */
   owned: string[];
-}
-
-/**
- * The newest HOLD record's reason when no RELEASE record follows it, else null. A record reads
- * `HOLD <time> — <reason>`; the reason is what follows the first dash, or the whole record.
- */
-export function holdReason(notes: string | null): string | null {
-  const records = roundRecords(notes).filter((record) => /^(?:HOLD|RELEASE)\b/.test(record));
-  const last = records[records.length - 1];
-  if (last === undefined || !last.startsWith("HOLD")) return null;
-  const body = last.replace(/^HOLD\b\s*/, "");
-  const reason = /\s(?:—|--|-)\s+([\s\S]+)$/.exec(body)?.[1] ?? body;
-  return reason.replace(/\s+/g, " ").trim() || "no reason given";
 }
 
 /** The ids this ticket depends on whose tickets are not Done; a dependency the tracker does not list cannot hold it up. */
