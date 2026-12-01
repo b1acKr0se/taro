@@ -117,6 +117,12 @@ export const PLANS: Record<string, { plan: string; previous?: string; complexity
   long: { plan: LONG_PLAN, complexity: "high" },
   // A plan asked again after the user asked for changes: what differs from the first is marked.
   page: { plan: PAGE_PLAN, images: PAGE_IMAGES },
+  // A page plan asked again: its Summary and the Nothing found screen are new or changed since the first.
+  "page-changed": {
+    plan: PAGE_PLAN,
+    images: PAGE_IMAGES,
+    previous: PAGE_PLAN.replace(", and a line says so when nothing matches", "").replace(/\n### Nothing found\n[^#]*/, "\n"),
+  },
   "changed-since-last": { plan: PLAN, previous: PLAN.replace("at most 20 matches", "at most 50 matches").replace("- Searching inside attachments.", "- Searching inside attachments.\n- Fuzzy matching.") },
 };
 
@@ -137,6 +143,20 @@ export function decision(): StoredDecision {
     askedAt: AT,
     status: "open",
   });
+}
+
+/** A finished delivery's summary, for the Accept card. */
+const FINAL = `FINAL ${AT} — Search box above the notes list; results in under a second on 10,000 notes.
+
+## What changed
+- A search box narrows the notes list as you type.`;
+
+/**
+ * The ticket at delivery, for the Accept card: a low ticket built before its plan was asked, so the card
+ * shows the plan under the delivery summary.
+ */
+export function delivered(name: string): TicketDetailView {
+  return { ...detail(name), status: "Awaiting acceptance", labels: ["complexity-low"], finalSummary: FINAL };
 }
 
 export function detail(name: string): TicketDetailView {
