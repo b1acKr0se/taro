@@ -1,9 +1,10 @@
 /** Boards for the render harness: `node tools/render.mjs board <name> <theme> <out.png>`. Cards come from the ticket-card builder. */
 import { BoardSchema, type Board } from "../../../shared/contracts";
 import { ProjectConfigSchema } from "../../../shared/project";
-import { AT, card, owner } from "./ticket-card";
+import { decision } from "./plan";
+import { AT, PROJECT, card, owner } from "./ticket-card";
 
-export const PROJECT = "notes-app";
+export { PROJECT };
 
 export const SUMMARY = {
   config: ProjectConfigSchema.parse({
@@ -33,9 +34,10 @@ function board(cards: ReturnType<typeof card>[]): Board {
 
 export const FIXTURES: Record<string, Board> = {
   default: board([
-    card({ id: "NA-031", title: "Speed up the notes search", column: "working", owner: { ...owner, status: "idle" }, backgroundWait: { kind: "command", what: "npm run build -- --watch", since: ago(12), more: 0 } }),
+    card({ id: "NA-031", title: "Speed up the notes search", status: "Planning", column: "needs-you", labels: ["complexity-medium"], decisions: [decision()] }),
+    card({ id: "NA-036", title: "Speed up the notes index", column: "working", owner: { ...owner, status: "idle" }, backgroundWait: { kind: "command", what: "npm run build -- --watch", since: ago(12), more: 0 } }),
     card({ id: "NA-032", title: "Export notes as Markdown", column: "working", activity: { text: "running tests", at: ago(0) } }),
-    card({ id: "NA-033", title: "Rename the notes folder setting", column: "stalled", stalled: true, stalledReason: "The owner crashed twice in an hour; the plugin stopped restarting it." }),
+    card({ id: "NA-033", title: "Rename the notes folder setting", column: "stalled", owner: { ...owner, status: "closed" }, stalled: true, stalledReason: "The owner crashed twice in an hour; the plugin stopped restarting it." }),
     card({ id: "NA-034", title: "Add a dark theme to the editor", status: "Queued", column: "queued", owner: null, lastStatus: null }),
     card({ id: "NA-035", title: "Fix the crash when a note has no title", status: "Queued", column: "queued", owner: null, lastStatus: null }),
     card({ id: "NA-030", title: "Sync notes between the phone and the desktop", status: "Done", column: "done", owner: null, lastStatus: null }),

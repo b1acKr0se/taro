@@ -39,4 +39,20 @@ describe("render fixtures", () => {
     expect(detail("changed-since-last").previousPlan).not.toBeNull();
     expect(decision().id).toBe("scope-approval");
   });
+
+  it("draw a plan card as Taro does: one Approve option, a high plan's own form, no running owner on a stalled card", () => {
+    expect(decision().options.map((option) => option.label)).toEqual(["Approve"]);
+    const medium = PLANS.default!.plan;
+    expect(medium).not.toContain("## Parts");
+    expect(medium).not.toMatch(/ — default: /);
+    const high = PLANS.long!.plan;
+    expect(high).toContain("## Parts");
+    expect(high.match(/^- .* — default: /gm)).toHaveLength(4);
+    expect(detail("long").labels).toContain("complexity-high");
+    // Every "What you'll see" bullet is a change, not a choice with its why.
+    const seen = high.split("## What you'll see")[1]!.split("\n## ")[0]!;
+    expect(seen).not.toMatch(/ — default: /);
+    for (const card of [...BOARDS.default!.cards, FIXTURES.error!].filter((one) => one.stalled)) expect(card.owner?.status).not.toBe("running");
+    expect(BOARDS.default!.cards.some((card) => card.column === "needs-you" && card.decisions.length > 0)).toBe(true);
+  });
 });

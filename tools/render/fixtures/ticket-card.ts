@@ -1,6 +1,8 @@
 /** Ticket cards for the render harness: each name is a fixture for `node tools/render.mjs ticket-card <name> <theme> <out.png>`. */
 import { CardSchema, type Card } from "../../../shared/contracts";
 
+export const PROJECT = "notes-app";
+
 // Minutes before now, so the card's "running 5m" lines read the same whenever it is drawn.
 export const AT = new Date(Date.now() - 5 * 60_000).toISOString();
 export const owner = {
@@ -73,5 +75,5 @@ export const FIXTURES: Record<string, Card> = {
     backgroundWait: { kind: "monitor", what: "until the index rebuild reports done", since: new Date(Date.now() - 12 * 60_000).toISOString(), more: 1 },
   }),
   empty: card({ title: "Untitled idea", status: "Queued", column: "queued", labels: [], complexity: null, owner: null, lastStatus: null, updatedAt: null }),
-  error: card({ column: "stalled", title: "Rename the notes folder setting", stalled: true, stalledReason: "The owner crashed twice in an hour; the plugin stopped restarting it.", lastStatus: { state: "failed", text: "could not read the tracker", at: AT } }),
+  error: card({ column: "stalled", owner: { ...owner, status: "closed" }, title: "Rename the notes folder setting", stalled: true, stalledReason: "The owner crashed twice in an hour; the plugin stopped restarting it.", lastStatus: { state: "failed", text: "could not read the tracker", at: AT } }),
 };
