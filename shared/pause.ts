@@ -13,73 +13,27 @@ import { z } from "zod";
 
 import { roundRecords } from "./execution";
 import { TICKET_STATUSES } from "./project";
-import { holdReason } from "./queue-check";
+import {
+  AWAITING_STATUS,
+  BEFORE_IT_STARTED,
+  holdReason,
+  isParkReason,
+  lastHoldOrRelease,
+  pauseRequestedAt,
+  PARKED_REASON,
+  parkedWhileAwaiting,
+  pausedHold,
+  recordTime,
+  WHILE_AWAITING,
+} from "./park-state";
+
+export { isParkReason, PARKED_REASON, PAUSED_REASON, pausedHold, parkedWhileAwaiting, pauseRequestedAt, type PausedHold } from "./park-state";
 
 /** How long Pause waits for the owner's HANDOFF before pausing without one. */
 export const PAUSE_HANDOFF_TIMEOUT_MS = 10 * 60_000;
 
-/** A HOLD whose reason starts with this is a park; the manager's own holds never do. */
-export const PARKED_REASON = "parked by the user";
-/** What a park's HOLD said before TR-166: still read as one, so no ticket needs rewriting. */
-export const PAUSED_REASON = "paused by the user";
-/** The HOLD of a Queued ticket parked before anyone started it: its Resume returns it to the queue. */
-const BEFORE_IT_STARTED = "before it started";
 const QUEUED_TO_RESUME = "queued to resume";
-
 const QUEUED_STATUS = TICKET_STATUSES[0];
-
-/** What a park of a ticket awaiting acceptance says: no handoff, its owner and PR untouched; Resume lifts it. */
-const WHILE_AWAITING = "while awaiting acceptance";
-const AWAITING_STATUS = "Awaiting acceptance";
-
-export interface PausedHold {
-  /** The HOLD record's time as written, or null when it has none. */
-  at: string | null;
-  /** The pause went ahead without a HANDOFF (the owner did not answer, or had already gone). */
-  withoutHandoff: boolean;
-  /** Parked while Queued with no owner: nothing to hand off, and Resume returns it to the queue. */
-  notStarted: boolean;
-  /** Parked while Awaiting acceptance: nothing stopped, and Resume brings the Accept card back. */
-  awaiting?: boolean;
-}
-
-/** Whether a HOLD's reason is the user's park, in its current or its pre-TR-166 words. */
-export function isParkReason(reason: string): boolean {
-  const lower = reason.toLowerCase();
-  return lower.startsWith(PARKED_REASON) || lower.startsWith(PAUSED_REASON);
-}
-
-function recordTime(record: string): string | null {
-  return /^[A-Z][A-Z-]+\s+(\d{4}-\d{2}-\d{2}T[\d:.]+Z)/.exec(record)?.[1] ?? null;
-}
-
-function lastHoldOrRelease(notes: string | null): string | null {
-  const records = roundRecords(notes).filter((record) => /^(?:HOLD|RELEASE)\b/.test(record));
-  return records[records.length - 1] ?? null;
-}
-
-/**
- * The pause in force: the newest HOLD or RELEASE record is a HOLD paused by the user. A park made
- * while awaiting acceptance ends with its delivery: a CHANGES-REQUESTED or DELIVERY-ENDED record after
- * it means the ticket went back to work, so a ticket delivered again shows its Accept card, not that park.
- */
-export function pausedHold(notes: string | null): PausedHold | null {
-  const reason = holdReason(notes);
-  if (reason === null || !isParkReason(reason)) return null;
-  const record = lastHoldOrRelease(notes) ?? "";
-  const notStarted = reason.toLowerCase().includes(BEFORE_IT_STARTED);
-  const awaiting = reason.toLowerCase().includes(WHILE_AWAITING);
-  if (awaiting) {
-    const records = roundRecords(notes);
-    if (records.slice(records.lastIndexOf(record) + 1).some((later) => /^(?:CHANGES-REQUESTED|DELIVERY-ENDED)\b/.test(later))) return null;
-  }
-  return { at: recordTime(record), withoutHandoff: !notStarted && !awaiting && /\bno handoff\b/i.test(reason), notStarted, ...(awaiting ? { awaiting } : {}) };
-}
-
-/** Whether a park of a ticket awaiting acceptance is in force (see `pausedHold`). */
-export function parkedWhileAwaiting(notes: string | null): boolean {
-  return pausedHold(notes)?.awaiting === true;
-}
 
 /** The HOLD that parks a ticket awaiting acceptance at once: its owner and PR stay as they are. */
 export function parkedAwaitingHoldText(at: string): string {
@@ -124,17 +78,6 @@ export function queuedToResume(notes: string | null): boolean {
     if (/^RELEASE\b/.test(record)) return record.includes(QUEUED_TO_RESUME);
   }
   return false;
-}
-
-/** The newest PAUSE-REQUESTED record's time, unless a HOLD or RELEASE since ended that pause. */
-export function pauseRequestedAt(notes: string | null): string | null {
-  const records = roundRecords(notes);
-  for (let index = records.length - 1; index >= 0; index--) {
-    const record = records[index] ?? "";
-    if (/^(?:HOLD|RELEASE)\b/.test(record)) return null;
-    if (/^PAUSE-REQUESTED\b/.test(record)) return recordTime(record);
-  }
-  return null;
 }
 
 /** Whether a HANDOFF record follows the newest PAUSE-REQUESTED record. */

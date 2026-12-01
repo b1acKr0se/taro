@@ -9,6 +9,7 @@
  * Pure and import-free beyond its siblings, for the `taro` command under plain Node type stripping:
  * erasable TypeScript only, `.ts` import extensions.
  */
+import { isTicketParked } from "./park-state.ts";
 import { TICKET_STATUSES, type TicketStatus } from "./ticket-format.ts";
 import type { TrackerAgent, TrackerCard } from "./tracker-cards.ts";
 
@@ -30,6 +31,8 @@ export interface BoardTicket {
   id: string;
   title: string;
   status: TicketStatus;
+  /** Parked by the user, as Paseo's board shows it: left alone until Resume, not a stalled ticket. */
+  parked: boolean;
   cards: BoardCard[];
   agents: BoardAgent[];
 }
@@ -158,7 +161,7 @@ export function liveEntryOf(value: unknown, project: string): { writtenAt: strin
 
 export interface BoardInput {
   project: string | null;
-  tickets: Array<{ id: string; title: string; status: TicketStatus; cards: TrackerCard[]; agents: TrackerAgent[] }>;
+  tickets: Array<{ id: string; title: string; status: TicketStatus; parent: string | null; notes: string | null; cards: TrackerCard[]; agents: TrackerAgent[] }>;
   decisions: StateFile;
   /** The plugin's live list, `live.json`. */
   live: StateFile;
@@ -169,19 +172,21 @@ const NO_LIVE_LIST = "Paseo has not written a live list yet (the plugin's live.j
 
 /** The board, and one line about Paseo's state when it is absent or could not be read. */
 export function buildBoard(input: BoardInput): { board: Board; paseoNote: string | null } {
+  const live = input.live;
+  // Without the live list nothing of Paseo's is shown: the other files keep what archived agents left.
+  const entry = live.kind === "read" && input.project !== null ? liveEntryOf(live.value, input.project) : null;
   const tickets: BoardTicket[] = input.tickets.map((ticket) => ({
     id: ticket.id,
     title: ticket.title,
     status: ticket.status,
+    // A live owner means it was started again: the same rule as Paseo's board, which reads its owner from the daemon.
+    parked: isTicketParked(ticket, (entry?.agents ?? []).some((agent) => agent.ticket === ticket.id && agent.role === "owner")),
     cards: ticket.cards
       .filter((card) => card.status === "open")
       .map((card) => ({ ...card, key: trackerCardKey(input.project, ticket.id, card.id), answerCommand: trackerAnswerCommand(ticket.id, card), stale: olderThan(card.askedAt, input.now) })),
     agents: ticket.agents.map((agent) => ({ ...agent, stale: agent.state === "running" && olderThan(agent.startedAt, input.now) })),
   }));
   const unreadable = [input.live, input.decisions].flatMap((file) => (file.kind === "unreadable" ? [file.reason] : []));
-  const live = input.live;
-  // Without the live list nothing of Paseo's is shown: the other files keep what archived agents left.
-  const entry = live.kind === "read" && input.project !== null ? liveEntryOf(live.value, input.project) : null;
   let paseoNote: string | null = null;
   if (unreadable.length > 0) paseoNote = `Paseo state could not be read (${unreadable.join("; ")}): ${live.kind === "read" ? "showing what could" : "showing the tracker only"}.`;
   else if (live.kind === "absent") paseoNote = NO_LIVE_LIST;
@@ -210,7 +215,7 @@ function stale(flag: boolean): string {
   return flag ? " [stale]" : "";
 }
 
-/** The board as plain text. Done and Cancelled list only tickets that still carry something open. */
+/** The board as plain text: live tickets by status, then the Parked group. Done and Cancelled list only tickets that still carry something open. */
 export function boardText(board: Board, options: BoardTextOptions): string {
   const lines = [`Board of ${options.project ?? "the tracker"} at ${options.trackerPath}, ${new Date(options.now).toISOString()}`];
   if (options.paseoNote !== null) lines.push(options.paseoNote);
@@ -231,7 +236,7 @@ export function boardText(board: Board, options: BoardTextOptions): string {
   if (board.tickets.length === 0) lines.push("", "No tickets.");
   const known = new Set(board.tickets.map((ticket) => ticket.id));
   for (const status of TICKET_STATUSES) {
-    const inStatus = board.tickets.filter((ticket) => ticket.status === status);
+    const inStatus = board.tickets.filter((ticket) => ticket.status === status && !ticket.parked);
     if (inStatus.length === 0) continue;
     lines.push("", `${status} (${inStatus.length})`);
     const closed = status === "Done" || status === "Cancelled";
@@ -241,6 +246,14 @@ export function boardText(board: Board, options: BoardTextOptions): string {
       const running = ticket.agents.filter((agent) => agent.state === "running");
       if (closed && ticket.cards.length === 0 && running.length === 0 && ticketPaseoCards.length === 0) continue;
       lines.push(`  ${ticket.id} ${ticket.title}`, ...cardLines("    ", ticket.cards, ticketPaseoCards), ...agentLines("    ", closed ? running : ticket.agents, closed ? [] : ticketPaseoAgents));
+    }
+  }
+  // Parked tickets come last, apart from the live ones: the user left them on purpose, so none of them is a stalled ticket to tidy.
+  const parked = board.tickets.filter((ticket) => ticket.parked);
+  if (parked.length > 0) {
+    lines.push("", `Parked (${parked.length}): parked by the user, left alone until Resume`);
+    for (const ticket of parked) {
+      lines.push(`  ${ticket.id} ${ticket.title} [${ticket.status}]`, ...cardLines("    ", ticket.cards, paseoCards.filter((card) => card.ticket === ticket.id)), ...agentLines("    ", ticket.agents, paseoAgents.filter((agent) => agent.ticket === ticket.id)));
     }
   }
   const elsewhereCards = paseoCards.filter((card) => card.ticket === null || !known.has(card.ticket));
