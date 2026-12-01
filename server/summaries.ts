@@ -1,6 +1,7 @@
 /** What the screen needs of an agent, and the model list for settings. */
 import type { AgentBrief } from "../shared/contracts";
 import type { PaseoAgent, PaseoApi } from "./host-types";
+import { cacheOf } from "./prompt-cache";
 
 export function agentBrief(agent: PaseoAgent): AgentBrief {
   const usage = agent.lastUsage ?? null;
@@ -18,6 +19,7 @@ export function agentBrief(agent: PaseoAgent): AgentBrief {
     contextMaxTokens: usage?.contextWindowMaxTokens ?? null,
     createdAt: agent.createdAt ?? null,
     turnStartedAt: agent.activeTurn?.startedAt ?? null,
+    cache: cacheOf(agent),
   };
 }
 
