@@ -154,6 +154,8 @@ daemon with its own home and port, unique to your ticket:
   find one with `find / -path '*/node_modules/playwright/package.json' 2>/dev/null` and pass its
   directory. A text field with a phone keyboard open (simulated): `node tools/keyboard.cjs
   <playwright module> http://127.0.0.1:$PORT/ out "<placeholder>" [click text…]` (usage in its header).
+  Only a part of a long view (a plan, a card): `node tools/clip-shot.cjs <playwright module> <url> out.png
+  "<from text>" "<to text>" [click text…]` clips from one text to another in a tall window (`PHONE=1` for a phone).
   `COLOR_SCHEME=dark` draws Paseo's dark theme with `shot.cjs` and `phone.cjs`: a change that adds
   or restyles something drawn shows each screen it touches in dark and in light (TR-170).
 - Onboard a scratch git repository (not this one) with cheap models (Sonnet/Haiku) for end-to-end
