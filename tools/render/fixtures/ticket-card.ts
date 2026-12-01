@@ -59,7 +59,7 @@ export const FIXTURES: Record<string, Card> = {
     title: "Fix the crash when a note has no title",
     activity: { text: "running tests", at: new Date().toISOString() },
     latestMilestone: { kind: "MILESTONE", time: AT, text: "reproduced the crash, writing the fix" },
-    subagents: [{ ...owner, id: "impl-1", title: "implementer NA-027.1", role: "implementer", createdAt: AT, turnStartedAt: AT }],
+    subagents: [{ ...owner, id: "impl-1", title: "handle notes without a title", role: "implementer", createdAt: AT, turnStartedAt: AT }],
   }),
   empty: card({ title: "Untitled idea", status: "Queued", column: "queued", labels: [], complexity: null, owner: null, lastStatus: null, updatedAt: null }),
   error: card({ column: "stalled", title: "Rename the notes folder setting", stalled: true, stalledReason: "The owner crashed twice in an hour; the plugin stopped restarting it.", lastStatus: { state: "failed", text: "could not read the tracker", at: AT } }),
