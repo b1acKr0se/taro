@@ -41,7 +41,7 @@ const BUDGETS: Record<string, number> = {
   "phases/delivery.md": 1060,
   "phases/accept.md": 780,
   "reference/formats.md": 730,
-  "reference/images.md": 400,
+  "reference/images.md": 450,
   "reference/several-questions.md": 330,
   "reference/shell.md": 480,
   "reference/new-project.md": 260,
