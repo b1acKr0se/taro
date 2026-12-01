@@ -14,7 +14,8 @@ import { isHigh } from "../shared/recovery";
 import { questionsOf, type StatusState } from "../shared/reports";
 import type { StoredDecision } from "../shared/state";
 import { callAction, cardCalls, readinessText, waitingOnPermissions, type CardCall } from "./card-calls";
-import { formatTokenCount, pullRequestNumberLabel, relativeTime } from "./format";
+import type { BackgroundWait } from "../shared/background-work";
+import { formatDuration, formatTokenCount, pullRequestNumberLabel, relativeTime } from "./format";
 import { waitingOn } from "./pane-agents";
 
 interface Lines {
@@ -31,6 +32,7 @@ export type NowLine =
   | ({ kind: "accepted" } & Lines)
   | ({ kind: "elsewhere" } & Lines)
   | ({ kind: "subagent" } & Lines)
+  | ({ kind: "background" } & Lines)
   | ({ kind: "parent-owner" } & Lines)
   | ({ kind: "working" } & Lines)
   | ({ kind: "milestone" } & Lines)
@@ -62,8 +64,28 @@ export function cardNowLine(card: Card, now: number): NowLine | null {
   }
   // A child has no owner of its own (decision 32): the owner's turn and status line are its parent card's (TR-178).
   if (card.parent !== null) return childLine(card, now);
-  if (owner !== null && (owner.status === "running" || owner.status === "initializing")) return { kind: "working", ...workingLines(card, owner.turnStartedAt, now) };
+  const running = owner !== null && (owner.status === "running" || owner.status === "initializing");
+  // A mid-turn owner is doing something newer than the wait, which then only joins its detail; an idle one is waiting on it (TR-306).
+  if (card.backgroundWait !== null && !running) return { kind: "background", ...backgroundLines(card.backgroundWait, now) };
+  if (running) {
+    const lines = workingLines(card, owner.turnStartedAt, now);
+    return { kind: "working", headline: lines.headline, detail: joined([lines.detail, card.backgroundWait === null ? null : `${backgroundTitle(card.backgroundWait).toLowerCase()} ${backgroundRunning(card.backgroundWait, now)}`]) };
+  }
   return restingLine(card, now);
+}
+
+function backgroundTitle(wait: BackgroundWait): string {
+  return wait.kind === "command" ? "Waiting on a background command" : wait.kind === "monitor" ? "Waiting on a monitor" : "Waiting on a background task";
+}
+
+function backgroundRunning(wait: BackgroundWait, now: number): string {
+  const started = Date.parse(wait.since);
+  return Number.isFinite(started) ? `running ${formatDuration(Math.max(0, now - started))}` : "running";
+}
+
+/** The owner waits on its own background command or Monitor (TR-306): what it is, how long it has run, how many more. */
+function backgroundLines(wait: BackgroundWait, now: number): Lines {
+  return { headline: backgroundTitle(wait), detail: joined([wait.what, backgroundRunning(wait, now), wait.more > 0 ? `${wait.more} more running` : null]) };
 }
 
 /**

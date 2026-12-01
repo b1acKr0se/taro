@@ -75,6 +75,7 @@ function card(parts: Partial<Card>): Card {
     pastAgents: [],
     latestMilestone: null,
     activity: null,
+    backgroundWait: null,
     evidence: null,
     accepted: null,
     notMerged: null,

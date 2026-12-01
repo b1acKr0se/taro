@@ -6,6 +6,7 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
 import { ActivitySchema } from "./activity";
+import { BackgroundWaitSchema } from "./background-work";
 import { AgentCacheSchema } from "./prompt-cache";
 import { OutgoingAttachmentsSchema, OutgoingFileSchema, OutgoingImageSchema } from "./attachments";
 import { ChatMessageIdSchema } from "./pending-sends";
@@ -272,6 +273,8 @@ export const CardSchema = z.object({
   latestMilestone: MilestoneSchema.nullable().default(null),
   /** The running owner's latest tool call in a few words (TR-080); null while it is idle. */
   activity: ActivitySchema.nullable().default(null),
+  /** What the owner waits on in the background, a command or a Monitor (TR-306); null when nothing runs. */
+  backgroundWait: BackgroundWaitSchema.nullable().default(null),
   /** The judged evidence, set only while the ticket is Awaiting acceptance. */
   evidence: EvidenceViewSchema.nullable().default(null),
   /** Set from the ACCEPTED record while the ticket is still Awaiting acceptance: the ticket is merging (TR-031, the plugin merges since TR-141). */
