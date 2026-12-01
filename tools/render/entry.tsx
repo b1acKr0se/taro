@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 /** Runs in the browser: mounts the component named by `window.__render` with the fixture's RPC answers. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";

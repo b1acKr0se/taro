@@ -1,6 +1,8 @@
 # Render Taro's own UI without a daemon
 
-    TARO_PLAYWRIGHT=<playwright module dir> node tools/render.mjs <component> <fixture> <light|dark> <out.png>
+    TARO_PLAYWRIGHT=<playwright module dir> node tools/render.mjs <component> <fixture> <light|dark> <out.png> [click text…]
+
+A state a fixture cannot start in is reached by pressing text, as `tools/shot.cjs` does: `… many-children dark out.png "children done"` draws the card with its children list open.
     node tools/render.mjs --list
 
 It bundles one component with esbuild, with `react-native` aliased to `react-native-web` and the

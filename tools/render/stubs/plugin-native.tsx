@@ -12,7 +12,7 @@ export function Icon({ name, size = 16, color }: { name: string; size?: number; 
     console.log(`render harness: no lucide icon named ${name}`);
     return <View style={{ width: size, height: size, borderWidth: 1, borderColor: "#e11d48" }} />;
   }
-  return createElement(glyph, { size, color });
+  return createElement(glyph, color === undefined ? { size } : { size, color });
 }
 
 export function useToast() {

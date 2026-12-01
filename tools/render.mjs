@@ -39,11 +39,11 @@ async function registry() {
   return (await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`)).FIXTURE_NAMES;
 }
 
-const [, , first, fixture, themeName = "light", out] = process.argv;
+const [, , first, fixture, themeName = "light", out, ...clicks] = process.argv;
 const names = await registry();
 if (first === "--list" || first === undefined) {
   for (const [component, fixtures] of Object.entries(names)) console.log(`${component}: ${fixtures.join(", ")}`);
-  console.log("usage: node tools/render.mjs <component> <fixture> <light|dark> <out.png>");
+  console.log("usage: node tools/render.mjs <component> <fixture> <light|dark> <out.png> [click text…]");
   process.exit(first === undefined ? 1 : 0);
 }
 if (!names[first] || (fixture && !names[first].includes(fixture))) {
@@ -51,7 +51,7 @@ if (!names[first] || (fixture && !names[first].includes(fixture))) {
   process.exit(1);
 }
 if (!fixture || !out || !["light", "dark"].includes(themeName)) {
-  console.error("usage: node tools/render.mjs <component> <fixture> <light|dark> <out.png>");
+  console.error("usage: node tools/render.mjs <component> <fixture> <light|dark> <out.png> [click text…]");
   process.exit(1);
 }
 
@@ -77,6 +77,11 @@ try {
   await page.addScriptTag({ content: code });
   await page.waitForFunction(() => window.__rendered === true, null, { timeout: 10_000 }).catch(() => {});
   await page.waitForTimeout(300);
+  // Texts to press, in order, for a state a fixture cannot start in (an opened list): `many-children` then `"children done"`.
+  for (const text of clicks) {
+    await page.getByText(text).first().click({ timeout: 5_000 }).catch(() => problems.push(`render harness: nothing to press with the text "${text}"`));
+    await page.waitForTimeout(200);
+  }
   if (problems.length > 0 || !(await page.evaluate(() => window.__rendered === true))) {
     console.error(`render failed:\n${problems.slice(0, 8).join("\n")}\nThis component may need the daemon path (see tools/render/README.md).`);
     process.exit(1);
