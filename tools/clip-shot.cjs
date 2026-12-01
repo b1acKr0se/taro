@@ -4,11 +4,14 @@
 // common box. The viewport is tall (HEIGHT, 6000 by default) so a long view such as a plan draws whole
 // without scrolling. WIDTH sets the width (1440); PHONE=1 is a 390 px phone that opens the menu, then Taro,
 // before the clicks; COLOR_SCHEME=dark draws Paseo's dark theme. "Skip setup" is pressed when it shows.
-// A click text `2:View plan` presses the second visible match.
+// A click text `2:View plan` presses the second visible match, `@<label>` an element by its accessibility
+// label (an image). A <from text> of `-` screenshots the whole window instead (with HEIGHT, e.g. 844 on a phone).
 const [, , playwrightPath, url, out, fromText, toText, ...clicks] = process.argv;
 const { chromium } = require(playwrightPath);
 
 function locate(page, text) {
+  // `@<words>`: an element labelled with them (an image's accessibility label), not its text.
+  if (text.startsWith("@")) return page.getByLabel(text.slice(1)).filter({ visible: true });
   const exact = text.startsWith("=");
   return page.getByText(exact ? text.slice(1) : text, { exact }).filter({ visible: true });
 }
@@ -46,6 +49,13 @@ function pick(page, spec, last = false) {
   }
   // Images load lazily: give them a moment once the view is open.
   await page.waitForTimeout(2000);
+  if (fromText === "-") {
+    // The whole window, for a view that covers it (the image viewer).
+    await page.screenshot({ path: out });
+    console.log(errors.slice(0, 15).join("\n"));
+    await browser.close();
+    return;
+  }
   const from = pick(page, fromText);
   const to = pick(page, toText, true);
   const ends = await Promise.all([from.elementHandle({ timeout: 8000 }), to.elementHandle({ timeout: 8000 })]).catch((error) => {
