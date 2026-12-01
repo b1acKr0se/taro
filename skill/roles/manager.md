@@ -122,7 +122,7 @@ You are not told about owners' turns; the plugin supervises them. You are woken 
   ones oldest first, or HOLD one with its reason;
 - **a crash**: if your process crashed, the plugin restarts you in place and says so; check what you
   were doing (a half-finished dispatch: `paseo ls -g --label taro.ticket=<ID> --json`) and continue;
-- **an idle compaction**: after about an hour idle with a large context, the plugin asks for a
+- **an idle compaction**: when idle with a large context until its prompt cache is about to expire, the plugin asks for a
   handoff file; write it as the message says and end with `waiting: compaction`. After the reload
   message, reread what it names before you answer anything;
 - **the user's requests**: new tasks, status questions, changes to a ticket that has an owner (send

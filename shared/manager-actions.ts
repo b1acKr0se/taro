@@ -3,6 +3,8 @@
  * resume the same agent and conversation, or start a fresh one. Pure.
  */
 
+import { cacheState, durationText, type AgentCache } from "./prompt-cache";
+
 export type ManagerActionKind = "launch" | "resume" | "fresh";
 
 export const MANAGER_ACTION_LABELS: Readonly<Record<ManagerActionKind, string>> = {
@@ -39,28 +41,28 @@ export function managerPaneNotice(manager: { status: string } | null): string | 
   return manager !== null && manager.status === "error" ? "The manager stopped with an error. Resume manager brings it back with its conversation." : null;
 }
 
-/** Over this much context a manager idle past the prompt cache offers Replace manager (TR-128). */
+/** Over this much context a manager whose prompt cache has expired offers Replace manager (TR-128). */
 export const REPLACE_OFFER_TOKENS = 100_000;
-/** The provider's prompt cache: the hour idle compaction (TR-015) is timed against. */
-export const PROMPT_CACHE_MS = 60 * 60_000;
 
 export const REPLACE_MANAGER_LABEL = "Replace manager";
 
 /**
- * Whether the manager pane offers Replace manager above the composer (TR-128): idle, its last turn
- * ended over an hour ago (so the cache is cold and the next message rereads the whole context
- * uncached), and over 100k tokens of context. An unknown turn end offers nothing.
+ * Whether the manager pane offers Replace manager above the composer (TR-128): idle, its prompt
+ * cache expired (so the next message rereads the whole context uncached) and over 100k tokens of
+ * context. The expiry is the manager's own (TR-145), from its newest request; an unknown cache
+ * offers nothing. Returns how long ago the cache expired, or null when it is not offered.
  */
-export function offersReplaceManager(manager: { status: string; contextUsedTokens: number | null } | null, lastTurnEndedAt: string | null, now: number): boolean {
-  if (manager === null || manager.status !== "idle") return false;
-  if (manager.contextUsedTokens === null || manager.contextUsedTokens <= REPLACE_OFFER_TOKENS) return false;
-  const endedAt = lastTurnEndedAt === null ? Number.NaN : Date.parse(lastTurnEndedAt);
-  return !Number.isNaN(endedAt) && now - endedAt >= PROMPT_CACHE_MS;
+export function replaceManagerOfferedAgo(manager: { status: string; contextUsedTokens: number | null; model: string | null; cache?: AgentCache | null | undefined } | null, now: number): number | null {
+  if (manager === null || manager.status !== "idle") return null;
+  if (manager.contextUsedTokens === null || manager.contextUsedTokens <= REPLACE_OFFER_TOKENS) return null;
+  if (manager.cache === null || manager.cache === undefined) return null;
+  const state = cacheState(manager.cache, { now, running: false, agentModel: manager.model });
+  return state.kind === "cold" ? state.agoMs : null;
 }
 
-/** The notice's words; `tokens` is the context as the meter writes it ("142k"). */
-export function replaceManagerNotice(tokens: string): string {
-  return `Idle for over an hour with ${tokens} tokens of context: your next message rereads all of it uncached. A fresh manager starts small; tickets are kept and this conversation is archived.`;
+/** The notice's words; `tokens` is the context as the meter writes it ("142k"), `agoMs` how long the cache has been cold. */
+export function replaceManagerNotice(tokens: string, agoMs: number): string {
+  return `Its prompt cache expired ${durationText(agoMs)} ago with ${tokens} tokens of context: your next message rereads all of it uncached. A fresh manager starts small; tickets are kept and this conversation is archived.`;
 }
 
 /** The presses that, while Replace manager is offered, first ask to replace (TR-161). */
@@ -74,10 +76,10 @@ const GO_AHEAD_LABELS: Readonly<Record<ReplaceFirstAction, string>> = {
 };
 
 /** The dialog a press opens while Replace manager is offered: why, and the label of going ahead with it. */
-export function replaceFirstDialog(action: ReplaceFirstAction, tokens: string): { title: string; body: string; goAhead: string } {
+export function replaceFirstDialog(action: ReplaceFirstAction, notice: string): { title: string; body: string; goAhead: string } {
   return {
     title: "Replace the manager first?",
-    body: `${replaceManagerNotice(tokens)} Replacing it first is recommended.`,
+    body: `${notice} Replacing it first is recommended.`,
     goAhead: GO_AHEAD_LABELS[action],
   };
 }

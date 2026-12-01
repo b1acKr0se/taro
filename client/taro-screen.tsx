@@ -18,7 +18,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
 import { catchUp, compactManager, reorderProjects, restartManager, resumeManager, tellManager, type Card, type ProjectSummary } from "../shared/contracts";
-import { MANAGER_ACTION_LABELS, MANAGER_ACTION_SUCCESS, managerPaneNotice, offersReplaceManager, REPLACE_MANAGER_LABEL, replaceManagerNotice, type ReplaceFirstAction } from "../shared/manager-actions";
+import { MANAGER_ACTION_LABELS, MANAGER_ACTION_SUCCESS, managerPaneNotice, replaceManagerOfferedAgo, REPLACE_MANAGER_LABEL, replaceManagerNotice, type ReplaceFirstAction } from "../shared/manager-actions";
 import { withoutDecisionBlocks } from "../shared/reports";
 import type { StoredDecision } from "../shared/state";
 import type { Suggestion } from "../shared/suggestions";
@@ -733,7 +733,8 @@ function ManagerPane({
   const running = manager.status === "running" || manager.status === "initializing";
   const notice = managerPaneNotice(manager);
   const tokens = manager.contextUsedTokens === null ? null : formatTokenCount(manager.contextUsedTokens);
-  const replaceTip = tokens !== null && offersReplaceManager(manager, summary.managerLastTurnEndedAt, now) ? replaceManagerNotice(tokens) : null;
+  const coldFor = tokens === null ? null : replaceManagerOfferedAgo(manager, now);
+  const replaceTip = tokens !== null && coldFor !== null ? replaceManagerNotice(tokens, coldFor) : null;
   const managerId = manager.id;
   /** While Replace manager is offered, a press first asks to replace (TR-161); otherwise it goes ahead. */
   function replaceFirst(action: ReplaceFirstAction, goAhead: () => void): void {
@@ -855,7 +856,7 @@ function ManagerPane({
       />
       <ReplaceFirstDialog
         asked={asked?.action ?? null}
-        tokens={tokens ?? ""}
+        notice={replaceTip ?? ""}
         theme={theme}
         onReplace={() => {
           setAsked(null);
