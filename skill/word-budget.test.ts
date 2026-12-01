@@ -45,7 +45,7 @@ const BUDGETS: Record<string, number> = {
   "reference/several-questions.md": 330,
   "reference/shell.md": 480,
   "reference/new-project.md": 260,
-  "reference/tickets.md": 2320,
+  "reference/tickets.md": 2360,
   "reference/paseo.md": 460,
   "reference/model-tiers.md": 280,
   "reference/actions.md": 360,

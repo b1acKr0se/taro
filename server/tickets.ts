@@ -32,7 +32,7 @@ export interface TicketDetail extends TicketSummary {
   implementationPlan: string | null;
   implementationNotes: string | null;
   finalSummary: string | null;
-  subtasks: { id: string; title: string; status: string }[];
+  subtasks: { id: string; title: string; status: string; labels: string[] }[];
   /** When the plan text last changed; null when the ticket predates that record. */
   planUpdatedAt?: string | null;
   /** The cards and agents kept in the ticket file (asked or recorded outside Paseo), from the same parse; malformed lines left out. */
@@ -99,7 +99,7 @@ export async function viewTicket(trackerPath: string, ticketId: string): Promise
     implementationPlan: textOrNull(ticket.plan),
     implementationNotes: textOrNull(ticket.notes),
     finalSummary: textOrNull(ticket.finalSummary),
-    subtasks: subtasks.map((child) => ({ id: child.id, title: child.title, status: child.status })),
+    subtasks: subtasks.map((child) => ({ id: child.id, title: child.title, status: child.status, labels: child.labels })),
     planUpdatedAt: typeof ticket.extra[PLAN_UPDATED] === "string" ? ticket.extra[PLAN_UPDATED] : null,
     trackerCards: cardsOf(ticket.cards).items,
     trackerAgents: agentsOf(ticket.agents).items,

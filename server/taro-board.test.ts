@@ -158,6 +158,17 @@ describe("taro board", () => {
     expect(JSON.parse((await board(["--json"])).stdout)).toEqual({ tickets: [], paseo: null });
   });
 
+  it("leaves a hidden ticket off unless --hidden is given (TR-277)", async () => {
+    writeTicket({ id: "NA-001", title: "Login", status: "Queued" });
+    writeTicket({ id: "NA-002", title: "Dropped", status: "Cancelled", labels: ["hidden"] });
+    writeTicket({ id: "NA-003", title: "Dropped too", status: "Cancelled" });
+    const ids = async (args: string[]) => (JSON.parse((await board(["--json", ...args])).stdout).tickets as { id: string }[]).map((ticket) => ticket.id).sort();
+    expect(await ids([])).toEqual(["NA-001", "NA-003"]);
+    expect(await ids(["--hidden"])).toEqual(["NA-001", "NA-002", "NA-003"]);
+    expect((await board()).stdout).toContain("Cancelled (1)");
+    expect((await board(["--hidden"])).stdout).toContain("Cancelled (2)");
+  });
+
   it("groups by status", async () => {
     writeTicket({ id: "NA-001", title: "Login", status: "In Progress", cards: card("colour", 1), agents: agent("impl", 1) });
     writeTicket({ id: "NA-002", title: "Signup", status: "Queued" });

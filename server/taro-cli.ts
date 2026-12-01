@@ -22,6 +22,7 @@ import {
   type TicketSummary,
 } from "../shared/ticket-format.ts";
 import { acceptRefusal } from "../shared/accept-guard.ts";
+import { HIDDEN_LABEL, hideRefusal, isHidden } from "../shared/ticket-hide.ts";
 import {
   agentStart,
   agentStop,
@@ -73,9 +74,9 @@ const EXIT_WAIT_TIMED_OUT = 5;
 const EXIT_WITHDRAWN = 6;
 
 const USAGE = `Usage:
-  taro ticket list [-s <status>] [-l <label>] [-p <parent>] [--plain|--json]
+  taro ticket list [-s <status>] [-l <label>] [-p <parent>] [--hidden] [--plain|--json]
   taro ticket view <ID> [--plain|--json]
-  taro ticket search <query> [-s <status>] [--plain|--json]
+  taro ticket search <query> [-s <status>] [--hidden] [--plain|--json]
   taro ticket create <title> [-d <text>] [-l <label>]... [-p <parent>] [--dep <ID>]...
                      [--priority high|medium|low] [-s <status>] [--paseo]
                      without $PASEO_AGENT_ID it adds the label external-host, which Paseo's manager and
@@ -85,6 +86,7 @@ const USAGE = `Usage:
                    [--priority <p>]
                    [--append-notes <text>]... [--check-ac <n>]... [--uncheck-ac <n>]...
                    [--revision <rev>] [--plain]
+  taro ticket hide|unhide <ID>   hide a Cancelled ticket (label \`hidden\`; the file stays) from the board and lists; unhide brings it back
   taro ticket check [--json]
 The buttons, from a script (they call the running daemon, with the button's own checks; --project or $TARO_PROJECT,
 --home or $PASEO_HOME, --json prints the daemon's answer; \`--note -\` and \`--text -\` read standard input):
@@ -114,7 +116,7 @@ Cards and agents kept in the ticket file, for any session (in Paseo or not; noth
   taro card show <ID> [<cardId>] [--json] [--wait <seconds>]   with --wait: exit 0 answered, 6 withdrawn, 5 still open
   taro agent record <ID> implementer|reviewer|researcher|other --name <name> [--task <doing what>] [--host <name>]
   taro agent finish <ID> <name> --state done|failed
-  taro board [--project <name>] [--json] [--watch]   tickets by status with open cards (and the command answering each) and
+  taro board [--project <name>] [--json] [--watch] [--hidden]   tickets by status with open cards (and the command answering each) and
                    agents, and Paseo's live agents and their open cards as its plugin last listed them in live.json
                    (via paseo, as of <when that list changed>); an open card or running agent
                    older than a day reads [stale]; --watch reprints on a change until Ctrl-C; --json prints
@@ -297,11 +299,13 @@ const LIST_OPTIONS: OptionTable = {
   "--label": { key: "label", value: true },
   "-p": { key: "parent", value: true },
   "--parent": { key: "parent", value: true },
+  "--hidden": { key: "hidden", value: false },
 };
 
 const SEARCH_OPTIONS: OptionTable = {
   "-s": { key: "status", value: true },
   "--status": { key: "status", value: true },
+  "--hidden": { key: "hidden", value: false },
 };
 
 const CREATE_OPTIONS: OptionTable = {
@@ -342,8 +346,11 @@ function filterSummaries(summaries: readonly TicketSummary[], parsed: Parsed): T
   const status = single(parsed, "status");
   const labels = commaList(parsed, "label");
   const parent = single(parsed, "parent");
+  // Hidden tickets (TR-277) show only when asked for, by --hidden or by their label.
+  const showHidden = has(parsed, "hidden") || (labels?.includes(HIDDEN_LABEL) ?? false);
   return summaries.filter(
     (summary) =>
+      (showHidden || !isHidden(summary)) &&
       (status === undefined || sameText(summary.status, status)) &&
       (labels === undefined || labels.every((label) => summary.labels.includes(label))) &&
       (parent === undefined || summary.parent === parent),
@@ -376,8 +383,50 @@ async function searchVerb({ store, io, parsed }: VerbContext): Promise<number> {
   return EXIT_OK;
 }
 
+async function hideVerb({ store, io, parsed }: VerbContext): Promise<number> {
+  expectPositionals(parsed, 1, "one ticket id");
+  const id = parsed.positionals[0] as string;
+  const current = (await store.view(id)).ticket;
+  if (isHidden(current)) {
+    io.stdout(`${id} is already hidden.\n`);
+    return EXIT_OK;
+  }
+  const refusal = hideRefusal(current, (await store.list()).tickets);
+  if (refusal !== null) throw new UsageError(refusal);
+  await store.edit(id, { addLabels: [HIDDEN_LABEL] });
+  // A child or dependent made between the check and the label is found now, and the hide undone.
+  const late = hideRefusal({ ...current, labels: [] }, (await store.list()).tickets);
+  if (late !== null) {
+    await store.edit(id, { removeLabels: [HIDDEN_LABEL] });
+    throw new UsageError(late);
+  }
+  io.stdout(`Hid ${id}\n`);
+  return EXIT_OK;
+}
+
+async function unhideVerb({ store, io, parsed }: VerbContext): Promise<number> {
+  expectPositionals(parsed, 1, "one ticket id");
+  const id = parsed.positionals[0] as string;
+  if (!(await store.view(id)).ticket.labels.includes(HIDDEN_LABEL)) {
+    io.stdout(`${id} is not hidden.\n`);
+    return EXIT_OK;
+  }
+  await store.edit(id, { removeLabels: [HIDDEN_LABEL] });
+  io.stdout(`Unhid ${id}\n`);
+  return EXIT_OK;
+}
+
+/** A hidden ticket takes no new child or dependent: they would show on a board that hides their target. */
+async function refuseHiddenTargets(store: TicketStore, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const { tickets } = await store.list();
+  const hidden = ids.filter((id) => tickets.some((ticket) => ticket.id === id && isHidden(ticket)));
+  if (hidden.length > 0) throw new UsageError(`${hidden.join(", ")} is hidden: unhide it first.`);
+}
+
 async function createVerb({ store, io, parsed }: VerbContext): Promise<number> {
   expectPositionals(parsed, 1, "one title");
+  await refuseHiddenTargets(store, [single(parsed, "parent") ?? "", ...(commaList(parsed, "dep") ?? [])].filter((id) => id !== ""));
   const priority = single(parsed, "priority");
   const status = single(parsed, "status");
   // Made outside Paseo (no Paseo agent runs this), it is worked there: Paseo's automation must leave it alone.
@@ -432,6 +481,7 @@ async function editVerb({ store, io, parsed }: VerbContext): Promise<number> {
   const id = parsed.positionals[0] as string;
   const changes = changesOf(parsed);
   if (Object.keys(changes).length === 0) throw new UsageError("Nothing to change: give at least one edit option.");
+  await refuseHiddenTargets(store, changes.addDependencies ?? []);
   const revision = single(parsed, "revision");
   // The agent's command only; the plugin closes a ticket on Accept through the store itself (TR-237).
   const current = (await store.view(id)).ticket;
@@ -526,6 +576,8 @@ const TICKET_VERBS: Record<string, Verb> = {
   search: { options: SEARCH_OPTIONS, run: searchVerb },
   create: { options: CREATE_OPTIONS, run: createVerb },
   edit: { options: EDIT_OPTIONS, run: editVerb },
+  hide: { options: {}, run: hideVerb },
+  unhide: { options: {}, run: unhideVerb },
   check: { options: {}, run: checkVerb },
 };
 
@@ -997,6 +1049,7 @@ async function cardCommand(args: readonly string[], io: CliIo): Promise<number> 
 
 const BOARD_OPTIONS: OptionTable = {
   "--watch": { key: "watch", value: false },
+  "--hidden": { key: "hidden", value: false },
 };
 
 async function boardVerbCommand(args: readonly string[], io: CliIo): Promise<number> {
@@ -1009,7 +1062,7 @@ async function boardVerbCommand(args: readonly string[], io: CliIo): Promise<num
   if (watch) process.once("SIGINT", onInterrupt);
   try {
     return await boardCommand(
-      { store: opened.store, trackerPath: opened.trackerPath, project: opened.project, json: has(parsed, "json"), watch, clear: watch && process.stdout.isTTY === true, signal: stop.signal },
+      { store: opened.store, trackerPath: opened.trackerPath, project: opened.project, json: has(parsed, "json"), watch, hidden: has(parsed, "hidden"), clear: watch && process.stdout.isTTY === true, signal: stop.signal },
       io,
     );
   } finally {

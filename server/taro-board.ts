@@ -7,6 +7,7 @@
  * Runs under plain `node` type stripping (the `taro` command): erasable TypeScript only, `.ts` import
  * extensions, Node builtins only, nothing of Paseo's or zod.
  */
+import { isHidden } from "../shared/ticket-hide.ts";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -32,6 +33,8 @@ export interface BoardOptions {
   project: string | null;
   json: boolean;
   watch: boolean;
+  /** Also list hidden tickets (a Cancelled one with the `hidden` label). */
+  hidden?: boolean;
   /** Clears the terminal before each reprint (a terminal, not a pipe). */
   clear?: boolean;
   /** How often `--watch` looks again with no file changed (tests shorten it). */
@@ -76,7 +79,7 @@ async function snapshot(options: BoardOptions, io: BoardIo): Promise<Snapshot> {
   const listed = await options.store.list();
   const problems = listed.problems.map((problem) => `${problem.file}:${problem.line}: ${problem.message}`);
   const tickets = await Promise.all(
-    listed.tickets.map(async (summary) => {
+    listed.tickets.filter((summary) => options.hidden === true || !isHidden(summary)).map(async (summary) => {
       const text = await readFile(join(options.trackerPath, summary.file), "utf8").catch(() => "");
       const cards = readCards(text);
       const agents = readAgents(text);
