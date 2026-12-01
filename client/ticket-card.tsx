@@ -236,6 +236,8 @@ export function TicketCard({
         return { icon: "GitMerge", color: colors.statusSuccess, headline: styles.strong };
       case "subagent":
         return { icon: "Hourglass", color: colors.statusSuccess, headline: { color: colors.foreground } };
+      case "background":
+        return { icon: "SquareTerminal", color: colors.statusSuccess, headline: { color: colors.foreground } };
       case "working":
         return { icon: "Activity", color: colors.statusSuccess, headline: { color: colors.foreground } };
       case "parent-owner":

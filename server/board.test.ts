@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoredDecision } from "../shared/state";
 import { projectAgents, projectArchivedAgents } from "./agents";
 import { invalidateBoards, loadBoard } from "./board";
+import { DirectCancelUnavailable } from "./daemon-cancel";
+import { readBackgroundWork } from "./daemon-background-work";
 import type { PaseoAgent, PaseoApi } from "./host-types";
 import type { PluginState } from "./state";
 import { readHeadroom } from "./headroom";
@@ -17,6 +19,7 @@ import { listTickets, viewTicket } from "./tickets";
 
 vi.mock("./agents", () => ({ projectAgents: vi.fn(), projectArchivedAgents: vi.fn() }));
 vi.mock("./projects", () => ({ projectPaths: async () => ({ tracker: "/tracker", suggestions: "/nonexistent/taro-suggestions.md" }), readProjectConfig: vi.fn() }));
+vi.mock("./daemon-background-work", () => ({ readBackgroundWork: vi.fn() }));
 vi.mock("./headroom", () => ({ readHeadroom: vi.fn() }));
 vi.mock("./process", () => ({ runCommand: vi.fn(async () => ({ code: 1, stdout: "", stderr: "gh: not logged in" })) }));
 vi.mock("./tickets", () => ({ listTickets: vi.fn(), viewTicket: vi.fn(), ticketProblems: async () => [] }));
@@ -65,6 +68,7 @@ beforeEach(() => {
   vi.spyOn(Date, "now").mockImplementation(() => now);
   vi.mocked(readProjectConfig).mockReset().mockResolvedValue(null);
   vi.mocked(readHeadroom).mockReset().mockResolvedValue(null);
+  vi.mocked(readBackgroundWork).mockReset().mockResolvedValue([]);
   vi.mocked(viewTicket).mockReset().mockResolvedValue({ implementationNotes: notes, finalSummary: "" } as unknown as Awaited<ReturnType<typeof viewTicket>>);
   vi.mocked(listTickets).mockReset().mockResolvedValue([ticket("TR-1", "In Progress"), ticket("TR-2", "Done")] as unknown as Awaited<ReturnType<typeof listTickets>>);
   vi.mocked(projectAgents).mockReset().mockResolvedValue([agent("owner-live", "owner", "TR-1", "2026-10-13T14:50:00Z"), agent("reviewer-live", "reviewer", "TR-1", "2026-10-13T14:55:00Z"), agent("legacy-live", "helper", "TR-1", "2026-10-13T14:56:00Z"), agent("researcher-live", "researcher", "TR-1", "2026-10-13T14:57:00Z")]);
@@ -348,6 +352,49 @@ describe("loadBoard", () => {
     invalidateBoards();
     expect((await loadBoard(paseo, state([]), "taro")).cards[0]?.activity).toBeNull();
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  // TR-306: what the owner waits on in the background, from Paseo's own list.
+  describe("a background wait", () => {
+    const live = () => vi.mocked(projectAgents).mockResolvedValue([agent("owner-live", "owner", "TR-1", "2026-10-13T14:50:00Z")]);
+    const waitOf = async (paseo: PaseoApi) => {
+      now += 20_000;
+      invalidateBoards();
+      return (await loadBoard(paseo, state([]), "taro")).cards[0]?.backgroundWait;
+    };
+    const refetch = vi.fn(async () => ({ entries: [] as unknown[] }));
+    const paseo = { agents: { ref: () => ({ timeline: { refetch } }) } } as unknown as PaseoApi;
+
+    it("is the daemon's newest item for the owner, not read from the timeline", async () => {
+      live();
+      vi.mocked(readBackgroundWork).mockResolvedValue([{ id: "b1", kind: "shell", description: null, command: "npm test", startedAt: "2026-10-13T14:58:00Z" }]);
+      refetch.mockClear();
+      expect(await waitOf(paseo)).toEqual({ kind: "command", what: "npm test", since: "2026-10-13T14:58:00Z", more: 0 });
+      expect(refetch).not.toHaveBeenCalled();
+    });
+
+    it("is none when the daemon lists nothing", async () => {
+      live();
+      expect(await waitOf(paseo)).toBeNull();
+    });
+
+    it("reads the owner's timeline when the daemon cannot be asked, and says why once", async () => {
+      live();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.mocked(readBackgroundWork).mockRejectedValue(new DirectCancelUnavailable("the websocket failed"));
+      const entries = [{ item: { type: "tool_call", name: "Bash", detail: { type: "shell", command: "sleep 60", output: "Command running in background with ID: b9" } }, timestamp: "2026-10-13T14:59:00Z" }];
+      refetch.mockResolvedValue({ entries });
+      expect(await waitOf(paseo)).toMatchObject({ kind: "command", what: "sleep 60", since: "2026-10-13T14:59:00Z" });
+      await waitOf(paseo);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toContain("the websocket failed");
+    });
+
+    it("is none for an owner whose read fails altogether", async () => {
+      live();
+      vi.mocked(readBackgroundWork).mockRejectedValue(new Error("boom"));
+      expect(await waitOf(paseo)).toBeNull();
+    });
   });
 
   it("reads a running owner's timeline once per ten seconds, and takes an empty or failed read as no activity", async () => {
