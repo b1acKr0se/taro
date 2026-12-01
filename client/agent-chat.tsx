@@ -1210,7 +1210,8 @@ export function AgentChat({
               </View>
             )}
             {/* Measured for the pick list, which sits right above it. */}
-            <View ref={pickBox} style={{ flexShrink: 1 }} onLayout={measurePickAnchor}>
+            {/* Above the chip row (zIndex 1), so the context ring's tooltip is not drawn under a chip. */}
+            <View ref={pickBox} style={{ flexShrink: 1, zIndex: 2 }} onLayout={measurePickAnchor}>
               <ReplyBox
                 theme={theme}
                 compact={compact}
