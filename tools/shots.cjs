@@ -1,9 +1,10 @@
-// node shots.cjs <playwright module> <list.json> <out dir> — captures every shot of a list in ONE browser.
+// node shots.cjs <playwright module> <list.json> <out dir> — captures every shot of a list in one browser, groups at the same time.
 // The list is the one `taro evidence <ID> --list` reads: {ux, review?, shots:[{file, caption, covers,
 // url, clicks?, theme?, width?, height?, selector?}]}. Per shot: url (required), clicks (texts, "=" prefix for
 // an exact match), theme "dark"|"light" (default light), width/height (default 1440x900), selector (crop to it).
-// Opens the app once and switches theme and viewport in place; waits for the page to settle instead of fixed
-// sleeps: a shot after the first takes well under a second where shot.cjs starts a browser and sleeps 4 s plus 2.5 s per click for each image.
+// Each group of shots (same viewport, theme and address, no clicks between) shares one fresh browser context, and the
+// groups run at the same time; the page settles instead of fixed sleeps, where shot.cjs starts a browser and sleeps
+// 4 s plus 2.5 s per click for each image. The first-run welcome is dismissed. A phone width (500 or less) is a touch device.
 const fs = require("fs");
 const path = require("path");
 const [, , playwrightPath, listPath, outDir] = process.argv;
@@ -33,12 +34,12 @@ async function settle(page, maxMs) {
   const browser = await chromium.launch();
   const problems = [];
   // A fresh context (so a phone is loaded as a phone is, and no earlier click's state carries over) starts a group
-  // when the viewport or address changes or the shot before clicked; a theme change alone is applied in place.
+  // when the viewport, theme or address changes or the shot before clicked (the theme is set when the context is created: switched in place, one sidebar stayed light).
   // The groups share nothing, so they run at the same time: the list takes about as long as its slowest group.
   const groups = [];
   let previous = null;
   for (const shot of list.shots) {
-    const size = `${shot.width || 1440}x${shot.height || 900}`;
+    const size = `${shot.width || 1440}x${shot.height || 900}/${shot.theme === "dark" ? "dark" : "light"}`;
     const continues = previous !== null && previous.size === size && previous.shot.url === shot.url && (previous.shot.clicks || []).length === 0;
     if (continues) groups[groups.length - 1].push(shot);
     else groups.push([shot]);
@@ -46,20 +47,21 @@ async function settle(page, maxMs) {
   }
   async function capture(group) {
     const width = group[0].width || 1440;
-    const context = await browser.newContext({ viewport: { width, height: group[0].height || 900 }, hasTouch: width <= 500, isMobile: width <= 500 });
+    const context = await browser.newContext({ viewport: { width, height: group[0].height || 900 }, hasTouch: width <= 500, isMobile: width <= 500, colorScheme: group[0].theme === "dark" ? "dark" : "light" });
     const page = await context.newPage();
     page.on("pageerror", (error) => problems.push(`${error}`));
-    await page.emulateMedia({ colorScheme: group[0].theme === "dark" ? "dark" : "light" });
     await page.goto(group[0].url, { waitUntil: "domcontentloaded" }).catch((error) => problems.push(`${group[0].file}: goto ${error.message.split("\n")[0]}`));
     await settle(page, 8000);
     // Paseo's first-run welcome covers a fresh browser's page; it is not what the shot shows.
     const skip = page.getByText("Skip setup", { exact: true }).filter({ visible: true }).first();
     if (await skip.count().catch(() => 0)) {
       await skip.click({ timeout: 3000 }).catch(() => {});
+      // The sheet slides away: wait until it is gone, not just clicked.
+      await skip.waitFor({ state: "hidden", timeout: 4000 }).catch(() => {});
+      await page.getByText("Welcome to Paseo").first().waitFor({ state: "hidden", timeout: 4000 }).catch(() => {});
       await settle(page, 3000);
     }
     for (const shot of group) {
-      await page.emulateMedia({ colorScheme: shot.theme === "dark" ? "dark" : "light" });
       for (const text of shot.clicks || []) {
         const exact = text.startsWith("=");
         const target = page.getByText(exact ? text.slice(1) : text, { exact }).filter({ visible: true }).first();
