@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { FIXTURES as BOARDS } from "./fixtures/board";
+import { PLANS, decision, detail } from "./fixtures/plan";
 import { FIXTURES } from "./fixtures/ticket-card";
 import { FIXTURE_NAMES } from "./registry";
 
@@ -19,5 +21,22 @@ describe("render fixtures", () => {
     expect(FIXTURES["running-task"]!.activity).not.toBeNull();
     expect(FIXTURES.empty!.owner).toBeNull();
     expect(FIXTURES.error!.stalledReason).not.toBeNull();
+  });
+
+  it("show the owner waiting on its own background command and monitor", () => {
+    expect(FIXTURES["waiting-command"]!.backgroundWait?.kind).toBe("command");
+    expect(FIXTURES["waiting-monitor"]!.backgroundWait).toMatchObject({ kind: "monitor", more: 1 });
+    expect(FIXTURES["waiting-command"]!.owner?.status).toBe("idle");
+  });
+
+  it("list the board, plan card and View plan fixtures, each valid through its contract", () => {
+    expect(FIXTURE_NAMES.board).toEqual(Object.keys(BOARDS));
+    expect(FIXTURE_NAMES["plan-card"]).toEqual(Object.keys(PLANS));
+    expect(FIXTURE_NAMES["ticket-view"]).toEqual(Object.keys(PLANS));
+    expect(BOARDS.empty!.cards).toEqual([]);
+    expect(BOARDS.default!.cards.map((card) => card.column)).toEqual(expect.arrayContaining(["working", "stalled", "queued", "done"]));
+    for (const name of Object.keys(PLANS)) expect(detail(name).plan).toContain("## Goal");
+    expect(detail("changed-since-last").previousPlan).not.toBeNull();
+    expect(decision().id).toBe("scope-approval");
   });
 });

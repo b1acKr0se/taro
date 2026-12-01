@@ -18,5 +18,7 @@ Chromium and screenshots it at 390 px wide, twice the pixel density. A render ta
 - Colours come from `theme.ts`: Paseo's default light and dark palettes, copied (the package ships
   only the type). `theme.test.ts` fails when a colour no longer appears in Paseo's web app.
 
+Mountable now: `ticket-card` (with its waiting-on-background fixtures), `board`, `plan-card` (the plan as a card with its buttons) and `ticket-view` (View plan). All four read only `useRpc`, `Icon` and `useToast`, which the harness fakes; a component that calls `usePaseo` cannot be mounted.
+
 Add a component: a fixtures file in `fixtures/` (the card ones build a `Card` through `CardSchema`, so a
 contract change fails them), its names in `registry.ts` and a `mount` in `components.tsx`.
