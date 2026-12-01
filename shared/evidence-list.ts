@@ -54,12 +54,13 @@ export function parseEvidenceList(text: string): { list: EvidenceList | null; pr
 }
 
 /** The EVIDENCE record for a list; its check lines come from `taro deliver --evidence-from-checks`. */
-export function evidenceRecordFromList(list: EvidenceList, at: string): string {
+export function evidenceRecordFromList(list: EvidenceList, at: string, carriedChecks: { command: string; result: string }[] = []): string {
   const sections = new Map<string, string[]>();
   for (const shot of list.shots) sections.set(shot.covers, [...(sections.get(shot.covers) ?? []), shot.file]);
   return [
     `EVIDENCE ${at} — before FINAL (from the shot list)`,
     ...(list.review === null ? [] : [`review: ${list.review}`]),
+    ...carriedChecks.map((check) => `check: ${check.command} — ${check.result}`),
     `ux: ${list.ux}`,
     ...[...sections].map(([section, files]) => `coverage: ${section} — ${files.join(", ")}`),
     ...list.shots.map((shot) => `screenshot: ${shot.file} — ${shot.caption}`),

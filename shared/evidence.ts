@@ -47,7 +47,7 @@ export function splitAtSeparator(text: string): [string, string] {
 const EVIDENCE_LINE = /^(checks?|review|ux|coverage|screenshots?)\s*:/i;
 
 /** The EVIDENCE records of the round in progress (TR-229), each with the capitalised evidence lines `noteRecords` split off it. */
-function evidenceRecords(notes: string | null): string[] {
+export function evidenceRecords(notes: string | null): string[] {
   const records: string[] = [];
   let open = false;
   for (const record of roundRecords(notes)) {

@@ -13,5 +13,5 @@
 <at most 4 bullets; the review's outcome is one of them>
 
 ## Evidence
-- <screenshot file name — caption>, or "Screenshots: none — <why>"
+- <screenshot file name — caption>, or, only when nothing is drawn, "Screenshots: none — nothing drawn: <why>"
 <at most 4 bullets>

@@ -32,33 +32,48 @@ async function settle(page, maxMs) {
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch();
   const problems = [];
-  // One page for the whole list: a theme or viewport change is applied in place, and the page reloads only
-  // when the address changes or the shot before clicked (the app takes about 3 s to draw from cold).
-  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-  page.on("pageerror", (error) => problems.push(`${error}`));
-  let current = null;
-  let dirty = false;
+  // A fresh context (so a phone is loaded as a phone is, and no earlier click's state carries over) starts a group
+  // when the viewport or address changes or the shot before clicked; a theme change alone is applied in place.
+  // The groups share nothing, so they run at the same time: the list takes about as long as its slowest group.
+  const groups = [];
+  let previous = null;
   for (const shot of list.shots) {
-    await page.emulateMedia({ colorScheme: shot.theme === "dark" ? "dark" : "light" });
-    await page.setViewportSize({ width: shot.width || 1440, height: shot.height || 900 });
-    if (current !== shot.url || dirty) {
-      await page.goto(shot.url, { waitUntil: "domcontentloaded" }).catch((error) => problems.push(`${shot.file}: goto ${error.message.split("\n")[0]}`));
-      current = shot.url;
-      dirty = false;
-    }
+    const size = `${shot.width || 1440}x${shot.height || 900}`;
+    const continues = previous !== null && previous.size === size && previous.shot.url === shot.url && (previous.shot.clicks || []).length === 0;
+    if (continues) groups[groups.length - 1].push(shot);
+    else groups.push([shot]);
+    previous = { size, shot };
+  }
+  async function capture(group) {
+    const width = group[0].width || 1440;
+    const context = await browser.newContext({ viewport: { width, height: group[0].height || 900 }, hasTouch: width <= 500, isMobile: width <= 500 });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => problems.push(`${error}`));
+    await page.emulateMedia({ colorScheme: group[0].theme === "dark" ? "dark" : "light" });
+    await page.goto(group[0].url, { waitUntil: "domcontentloaded" }).catch((error) => problems.push(`${group[0].file}: goto ${error.message.split("\n")[0]}`));
     await settle(page, 8000);
-    for (const text of shot.clicks || []) {
-      const exact = text.startsWith("=");
-      const target = page.getByText(exact ? text.slice(1) : text, { exact }).filter({ visible: true }).first();
-      await target.click({ timeout: 8000 }).catch((error) => problems.push(`${shot.file}: click ${text}: ${error.message.split("\n")[0]}`));
-      dirty = true;
+    // Paseo's first-run welcome covers a fresh browser's page; it is not what the shot shows.
+    const skip = page.getByText("Skip setup", { exact: true }).filter({ visible: true }).first();
+    if (await skip.count().catch(() => 0)) {
+      await skip.click({ timeout: 3000 }).catch(() => {});
       await settle(page, 3000);
     }
-    const target = path.join(outDir, shot.file);
-    if (shot.selector) await page.locator(shot.selector).first().screenshot({ path: target }).catch((error) => problems.push(`${shot.file}: ${error.message.split("\n")[0]}`));
-    else await page.screenshot({ path: target });
-    console.log(`captured ${shot.file}`);
+    for (const shot of group) {
+      await page.emulateMedia({ colorScheme: shot.theme === "dark" ? "dark" : "light" });
+      for (const text of shot.clicks || []) {
+        const exact = text.startsWith("=");
+        const target = page.getByText(exact ? text.slice(1) : text, { exact }).filter({ visible: true }).first();
+        await target.click({ timeout: 8000 }).catch((error) => problems.push(`${shot.file}: click ${text}: ${error.message.split("\n")[0]}`));
+        await settle(page, 3000);
+      }
+      const target = path.join(outDir, shot.file);
+      if (shot.selector) await page.locator(shot.selector).first().screenshot({ path: target }).catch((error) => problems.push(`${shot.file}: ${error.message.split("\n")[0]}`));
+      else await page.screenshot({ path: target });
+      console.log(`captured ${shot.file}`);
+    }
+    await context.close();
   }
+  await Promise.all(groups.map(capture));
   await browser.close();
   if (problems.length > 0) console.log(problems.slice(0, 15).join("\n"));
   process.exit(problems.length > 0 ? 1 : 0);

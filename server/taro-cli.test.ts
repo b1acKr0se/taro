@@ -1216,6 +1216,24 @@ describe("taro check and taro deliver", { timeout: CLI_TIMEOUT_MS }, () => {
     expect(notes).toContain("review: clean (independent reviewer)");
   });
 
+  it("taro evidence keeps hand-written check lines and writes one record for a repeat after a refused delivery", () => {
+    const world = ownerWorld();
+    deliverableTicket({ notes: `${EXECUTION_LINE}\n\nEVIDENCE 2026-11-01T11:00Z — before FINAL\ncheck: npm test — 12 passed\nreview: clean (independent reviewer)\nscreenshots: none — a reason that is not nothing drawn` });
+    const folder = join(world.data, "evidence", "notes-app", "TR-050");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "list.png"), "x");
+    writeFileSync(join(scratch, "one.json"), JSON.stringify({ ux: "rows line up", shots: [{ file: "list.png", caption: "the list", covers: "notes list" }] }));
+    // No logged check, so --deliver refuses after the record is written.
+    const first = world.run(["evidence", "TR-050", "--list", join(scratch, "one.json"), "--deliver"], { STUB_GH: "ok", STUB_GH_HEAD: world.head() });
+    expect(first.code).toBe(1);
+    expect(first.stderr).toContain("EVIDENCE record above is written");
+    const second = world.run(["evidence", "TR-050", "--list", join(scratch, "one.json"), "--deliver"], { STUB_GH: "ok", STUB_GH_HEAD: world.head() });
+    expect(second.stdout).toContain("already holds this list");
+    const notes = readTicket("TR-050").notes ?? "";
+    expect(notes.split("(from the shot list)").length - 1).toBe(1);
+    expect(notes.slice(notes.indexOf("(from the shot list)"))).toContain("check: npm test — 12 passed");
+  });
+
   it("checks the ticket the branch names, or --ticket, and needs one", () => {
     const world = ownerWorld();
     world.git("checkout", "-q", "main");

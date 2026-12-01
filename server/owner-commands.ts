@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 
 import { checkEvidenceLine, checkLogLine, checksAtHead, parseCheckLog, reusableCheck, strayChanges, strayWarning, summaryLine, ticketFromBranch, type CheckEntry } from "../shared/check-log.ts";
 import { evidenceRecordFromList, parseEvidenceList } from "../shared/evidence-list.ts";
-import { parseEvidence } from "../shared/evidence.ts";
+import { evidenceRecords, parseEvidence } from "../shared/evidence.ts";
 import { isInvestigation, planDelivery, type DeliveryFacts } from "../shared/delivery-record.ts";
 import { executionBranch, executionOwners } from "../shared/execution.ts";
 import { EXTERNAL_HOST_LABEL, isExternalHostTicket } from "../shared/external-host.ts";
@@ -444,13 +444,19 @@ export async function evidenceCommand(options: { ticket: string; listText: strin
   const files = await evidenceFiles(io.env, project, ticket.id);
   const absent = list.shots.filter((shot) => !files.has(shot.file)).map((shot) => shot.file);
   if (absent.length > 0) throw new CommandRefused(`Not in the evidence folder for ${ticket.id}, nothing written: ${absent.join(", ")}`);
-  // The review outcome the record before carries stays unless the list gives a new one.
-  const carried = parseEvidence(ticket.notes)?.review ?? null;
-  const record = evidenceRecordFromList({ ...list, review: list.review ?? carried }, recordTime());
-  await options.store.edit(ticket.id, { appendNotes: [record] }, { revision: view.revision });
-  io.stdout(`Recorded EVIDENCE for ${ticket.id}: ${list.shots.length} screenshot${list.shots.length === 1 ? "" : "s"}, ${new Set(list.shots.map((shot) => shot.covers)).size} coverage line${new Set(list.shots.map((shot) => shot.covers)).size === 1 ? "" : "s"}, ux.\n`);
+  // What the record before carries stays: its review outcome unless the list gives a new one, and check lines written by hand.
+  const before = parseEvidence(ticket.notes);
+  const record = evidenceRecordFromList({ ...list, review: list.review ?? before?.review ?? null }, recordTime(), before?.checks.filter((check) => check.command !== "" && check.result !== "") ?? []);
+  // A retry after a refused delivery must not stack a copy: the same lines as the newest record are not written again.
+  const body = (text: string): string => text.split("\n").slice(1).join("\n");
+  const latest = evidenceRecords(ticket.notes).at(-1);
+  const repeated = latest !== undefined && body(latest).trim() === body(record).trim();
+  if (!repeated) await options.store.edit(ticket.id, { appendNotes: [record] }, { revision: view.revision });
+  io.stdout(`${repeated ? "EVIDENCE for" : "Recorded EVIDENCE for"} ${ticket.id}${repeated ? " already holds this list" : ""}: ${list.shots.length} screenshot${list.shots.length === 1 ? "" : "s"}, ${new Set(list.shots.map((shot) => shot.covers)).size} coverage line${new Set(list.shots.map((shot) => shot.covers)).size === 1 ? "" : "s"}, ux.\n`);
   if (!options.deliver) return EXIT_OK;
-  return deliverCommand({ ticket: ticket.id, evidenceFromChecks: true, store: options.store, trackerPath: options.trackerPath }, io);
+  const code = await deliverCommand({ ticket: ticket.id, evidenceFromChecks: true, store: options.store, trackerPath: options.trackerPath }, io);
+  if (code !== EXIT_OK) io.stderr("The EVIDENCE record above is written (a repeat of this command does not add another): fix what is listed, then run it again.\n");
+  return code;
 }
 
 export async function deliverCommand(options: { ticket: string; evidenceFromChecks: boolean; store: TicketStore; trackerPath: string }, io: CommandIo): Promise<number> {
