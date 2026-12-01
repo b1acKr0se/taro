@@ -8,11 +8,13 @@ user's own terminal.
     taro ticket reopen <ID> --note <text>
     taro ticket request-changes|change-spec <ID> --text <text>
     taro decision answer <key> [--label <option>] [--text <words>]
+    taro decision answer <key> --answer "<header>=<option>" [--answer-text "<header>=<words>"]...
     taro decision dismiss <key>
     taro project start-new|start-existing
 
 - `--project <name>` or `$TARO_PROJECT`; the daemon is found through `--home` or `$PASEO_HOME`
   (default `~/.paseo`). `--note -` and `--text -` read standard input. `--json` prints the daemon's answer.
+- Several questions: one `--answer` or `--answer-text` each, by header.
 - Exit codes: 0 done, 1 the action refused (its reason on stderr), 2 usage, 4 the daemon is not reachable.
 - `project start-new|start-existing` answer "Is this a brand new project?" for an empty project; they
   refuse every agent of that project.

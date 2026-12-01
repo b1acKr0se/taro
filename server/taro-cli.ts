@@ -94,6 +94,7 @@ The buttons, from a script (they call the running daemon, with the button's own 
   taro ticket reopen <ID> --note <text>
   taro ticket request-changes|change-spec <ID> --text <text>
   taro decision answer <key> [--label <option>] [--text <words>]
+                        | [--answer "<header>=<option>" | --answer-text "<header>=<words>"]...   a card with several questions
   taro decision dismiss <key>
   taro project start-new|start-existing   answer "Is this a brand new project?" for an empty project
   taro stats <ID> | --project <name> [--since <date>] [--json]   a round's time to a result: Planning to first Awaiting acceptance, Needs you before and after approval, plugin corrections
@@ -624,7 +625,38 @@ const ACTION_OPTIONS: OptionTable = {
   "--note": { key: "note", value: true },
   "--text": { key: "text", value: true },
   "--label": { key: "label", value: true },
+  "--answer": { key: "answer", value: true },
+  "--answer-text": { key: "answerText", value: true },
 };
+
+/** One `<header>=<value>` argument; the header is what the card's question shows, so it may hold spaces but not `=`. */
+function headerValue(argument: string, flag: string): { header: string; value: string } {
+  const equals = argument.indexOf("=");
+  const header = equals === -1 ? "" : argument.slice(0, equals).trim();
+  if (header === "") throw new UsageError(`${flag} needs "<header>=<value>", not "${argument}".`);
+  return { header, value: argument.slice(equals + 1).trim() };
+}
+
+/** Each question's answer from the repeated `--answer` (an option's label) and `--answer-text` (typed words), merged by header. */
+function questionAnswers(parsed: Parsed): { header: string; label: string | null; text: string }[] {
+  const byHeader = new Map<string, { header: string; label: string | null; text: string }>();
+  const entry = (header: string) => {
+    const found = byHeader.get(header) ?? { header, label: null, text: "" };
+    byHeader.set(header, found);
+    return found;
+  };
+  for (const argument of parsed.options.get("answer") ?? []) {
+    const { header, value } = headerValue(argument, "--answer");
+    if (value === "") throw new UsageError(`--answer "${header}=" needs an option label; use --answer-text for words.`);
+    entry(header).label = value;
+  }
+  for (const argument of parsed.options.get("answerText") ?? []) {
+    const { header, value } = headerValue(argument, "--answer-text");
+    if (value === "") throw new UsageError(`--answer-text "${header}=" needs words.`);
+    entry(header).text = value;
+  }
+  return [...byHeader.values()];
+}
 
 /** The option's value; `-` reads standard input. */
 async function wordsOf(parsed: Parsed, key: string, io: CliIo): Promise<string | undefined> {
@@ -644,16 +676,20 @@ async function runAction(group: string, verbName: string, args: readonly string[
   const caller = action.userOnly && agent !== undefined && agent !== "" ? { caller: agent } : {};
   const project = single(parsed, "project") ?? io.env.TARO_PROJECT;
   const subject = action.subject === "project" ? (project ?? "") : (parsed.positionals[0] as string);
+  const answers = action.label === true ? questionAnswers(parsed) : [];
+  if (answers.length > 0 && (has(parsed, "label") || has(parsed, "text"))) {
+    throw new UsageError("Use --label/--text for a card with one question, or --answer/--answer-text per question, not both.");
+  }
   const words = action.words === undefined ? undefined : await wordsOf(parsed, action.words, io);
   const label = action.label === true ? single(parsed, "label") : undefined;
-  if (action.words !== undefined && (words === undefined || words === "") && !(action.label === true && label !== undefined)) {
-    throw new UsageError(action.label === true ? "Give --label <option>, --text <words>, or both." : `${verbName} needs --${action.words} <text>.`);
+  if (action.words !== undefined && answers.length === 0 && (words === undefined || words === "") && !(action.label === true && label !== undefined)) {
+    throw new UsageError(action.label === true ? "Give --label <option>, --text <words>, or both; a card with several questions takes --answer \"<header>=<option>\" per question." : `${verbName} needs --${action.words} <text>.`);
   }
   if (action.subject !== "decision" || action.words === undefined) {
     if (project === undefined || project === "") throw new UsageError("No project: pass --project <name> or set TARO_PROJECT.");
   }
   let input: Record<string, unknown>;
-  if (action.subject === "decision" && action.label === true) input = { key: subject, label: label ?? null, text: words ?? "", ...caller };
+  if (action.subject === "decision" && action.label === true) input = { key: subject, label: label ?? null, text: words ?? "", ...(answers.length > 0 ? { answers } : {}), ...caller };
   else if (action.subject === "decision") input = { project, key: subject, ...caller };
   else if (action.subject === "project") input = { project, ...action.fixed, ...caller };
   else input = { project, ticket: subject, ...(action.words === undefined ? {} : { [action.words]: words }), ...caller };
