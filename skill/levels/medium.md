@@ -7,7 +7,7 @@ plugin records NO-PLAN or NO-APPROVAL and stops you.
 ## The plan
 
 Write it after the answer to any question, with that answer in it, never in the same message as a
-question: `taro ticket edit <ID> --plan` following `templates/plan.md`, its seven sections in order,
+question: `taro ticket edit <ID> --plan` following `templates/plan.md`, its sections in order,
 about half a page. Goal and Size are one line; every other bullet earns its place. Its How I'll
 prove it holds the criteria, so the ticket gets no `--acceptance-criteria`.
 
@@ -18,9 +18,9 @@ prove it holds the criteria, so the ticket gets no `--acceptance-criteria`.
   user must check it.
 - **Mockups**: a plan that adds or changes visible UI, a new element or state on an existing screen
   included, carries one, shown with the plan before approval. How, when to skip and how to make it
-  fast: `reference/images.md`, Plan mockups. The Mockups section has a `file — what changes` line per
-  image, for someone who has not seen the screen; leave it out only when the plan adds or changes no visible UI. The
-  plugin holds the approval card only while a listed image is missing.
+  fast: `reference/images.md`, Plan mockups. Each screen in What you'll see lists its images, one per
+  state, as `file — what it shows` lines, for someone who has not seen the screen; none only when the plan adds or
+  changes no visible UI. The plugin holds the approval card only while a listed image is missing.
 
 ## The approval
 
@@ -40,7 +40,7 @@ reason: <why>
 ```
 ````
 
-The card shows the plan's Goal, Choices I made, mockups and Size; View plan opens the rest. Its
+The card shows the plan's Goal, Summary, Choices I made, one mockup and Size; View plan opens the rest. Its
 Request changes… sends the user's typed words as changes requested: **they are never approval**.
 Update the plan and ask again, unless the words clearly approve ("approve, but skip the review"):
 then record them as approval, put the change into the plan and build. Record **APPROVAL** with the

@@ -129,6 +129,37 @@ describe("conformanceViolations", () => {
     expect(conformanceViolations(ticket({ plan: PLAN.replace("## Mockups\n- none — no screen changes\n\n", "") }))).toEqual([]);
   });
 
+  it("accepts a plan in the new shape: a Summary, What you'll see first with its screens, no Mockups list", () => {
+    const plan = `## Goal
+Notes can be exported.
+
+## Summary
+An Export button writes each note as a Markdown file.
+
+## What you'll see
+### The notes list
+An Export button sits above the list.
+- mockup-export-after-phone.png — After: Export above the list
+
+## Choices I made
+- Front matter is YAML — the usual choice
+
+## Out of scope
+- Importing
+
+## How I'll prove it
+- A test per criterion
+
+## Size
+Medium: one independent review; about 1 hour.`;
+    expect(conformanceViolations(ticket({ plan }))).toEqual([]);
+  });
+
+  it("flags a Summary written after the sections it introduces", () => {
+    const plan = PLAN.replace("## Out of scope", "## Summary\nAn export.\n\n## Out of scope");
+    expect(kinds(ticket({ plan }))).toEqual(["plan-section-order"]);
+  });
+
   it("flags a plan whose sections are out of order", () => {
     const plan = PLAN.replace("## Size\nMedium: one independent review; about 1 hour.", "").replace("## Goal", "## Size\nMedium: one review.\n\n## Goal");
     expect(kinds(ticket({ plan }))).toEqual(["plan-section-order"]);

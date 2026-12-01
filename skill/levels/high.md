@@ -25,7 +25,7 @@ and after it you work alone to delivery.
 - A child's decisions, mockups and proof go in the parent's plan. Writing the definitions finds the
   holes (children that disagree, a choice nobody made): ask before the card.
 - **Mockups** for visible UI, rendered from the real UI, as `reference/images.md` (Plan mockups) says.
-  Where the project cannot render it, say so in Mockups and draw it there as that page says.
+  Where the project cannot render it, say so under the screen and draw it as that page says.
 - **Plan review**: one independent reviewer reads the plan and the child specs for coverage of every
   criterion, interfaces that agree, and Review Focus gaps. Fix its findings, then record
   `REVIEW <time> — plan review by <reviewer>: <findings, each fixed or rejected> — verdict: <clean|findings>`.

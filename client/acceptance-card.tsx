@@ -23,7 +23,7 @@ import { notMergedText } from "./card-now";
 import { ChangeBox } from "./change-box";
 import { EvidenceBlock } from "./evidence-view";
 import { Pressable } from "./focus";
-import { PlanBody } from "./plan-card";
+import { PlanBody } from "./plan-body";
 import { errorText, pullRequestLabel, pullRequestNumberLabel } from "./format";
 import { pullRequestColor } from "./github-colors";
 import { useRevealFocused } from "./keyboard";
@@ -134,7 +134,7 @@ export function AcceptanceCard({
           <View style={styles.rule} />
           <Text style={styles.section}>PLAN</Text>
           {/* A plan that does not follow the template shows as written, like the Ticket tab's older plans. */}
-          {plan === null ? <Markdown source={planSource} theme={theme} onOpenLink={openLink} /> : <PlanBody plan={plan} theme={theme} />}
+          {plan === null ? <Markdown source={planSource} theme={theme} onOpenLink={openLink} /> : <PlanBody plan={plan} theme={theme} mockups={detail.data?.mockups ?? null} />}
         </>
       )}
       {evidence === null ? null : (

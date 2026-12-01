@@ -7,5 +7,8 @@ export const FIXTURE_NAMES: Record<string, string[]> = {
   "ticket-card": Object.keys(TICKET_CARD_FIXTURES),
   board: Object.keys(BOARD_FIXTURES),
   "plan-card": Object.keys(PLANS),
+  "plan-card-phone": Object.keys(PLANS),
   "ticket-view": Object.keys(PLANS),
+  "plan-page": Object.keys(PLANS),
+  "accept-card": Object.keys(PLANS),
 };
