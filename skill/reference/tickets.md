@@ -22,6 +22,10 @@ taro ticket check                             # problems in any ticket file, bad
 `taro next SH-012` prints the page for the ticket's current step, as the plugin sends it when the
 step starts (it asks the running daemon).
 
+`taro ticket hide <ID>` takes a Cancelled ticket off the board, its parent's children and
+the lists (refused with a reason while a child shows or a ticket depends on it); `unhide` returns
+it, `list --hidden` shows hidden ones.
+
 After `ticket create`, read the allocated id back from its output (`Created <ID>`) — never invent one.
 On a timeout, view the ticket before retrying an append (appends are not deduplicated).
 

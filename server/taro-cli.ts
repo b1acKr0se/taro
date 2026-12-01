@@ -22,6 +22,7 @@ import {
   type TicketSummary,
 } from "../shared/ticket-format.ts";
 import { acceptRefusal } from "../shared/accept-guard.ts";
+import { HIDDEN_LABEL, hideRefusal, isHidden } from "../shared/ticket-hide.ts";
 import {
   agentStart,
   agentStop,
@@ -73,9 +74,9 @@ const EXIT_WAIT_TIMED_OUT = 5;
 const EXIT_WITHDRAWN = 6;
 
 const USAGE = `Usage:
-  taro ticket list [-s <status>] [-l <label>] [-p <parent>] [--plain|--json]
+  taro ticket list [-s <status>] [-l <label>] [-p <parent>] [--hidden] [--plain|--json]
   taro ticket view <ID> [--plain|--json]
-  taro ticket search <query> [-s <status>] [--plain|--json]
+  taro ticket search <query> [-s <status>] [--hidden] [--plain|--json]
   taro ticket create <title> [-d <text>] [-l <label>]... [-p <parent>] [--dep <ID>]...
                      [--priority high|medium|low] [-s <status>] [--paseo]
                      without $PASEO_AGENT_ID it adds the label external-host, which Paseo's manager and
@@ -85,6 +86,7 @@ const USAGE = `Usage:
                    [--priority <p>]
                    [--append-notes <text>]... [--check-ac <n>]... [--uncheck-ac <n>]...
                    [--revision <rev>] [--plain]
+  taro ticket hide|unhide <ID>   hide a Cancelled ticket (label \`hidden\`; the file stays) from the board and lists; unhide brings it back
   taro ticket check [--json]
 The buttons, from a script (they call the running daemon, with the button's own checks; --project or $TARO_PROJECT,
 --home or $PASEO_HOME, --json prints the daemon's answer; \`--note -\` and \`--text -\` read standard input):
@@ -297,11 +299,13 @@ const LIST_OPTIONS: OptionTable = {
   "--label": { key: "label", value: true },
   "-p": { key: "parent", value: true },
   "--parent": { key: "parent", value: true },
+  "--hidden": { key: "hidden", value: false },
 };
 
 const SEARCH_OPTIONS: OptionTable = {
   "-s": { key: "status", value: true },
   "--status": { key: "status", value: true },
+  "--hidden": { key: "hidden", value: false },
 };
 
 const CREATE_OPTIONS: OptionTable = {
@@ -342,8 +346,11 @@ function filterSummaries(summaries: readonly TicketSummary[], parsed: Parsed): T
   const status = single(parsed, "status");
   const labels = commaList(parsed, "label");
   const parent = single(parsed, "parent");
+  // Hidden tickets (TR-277) show only when asked for, by --hidden or by their label.
+  const showHidden = has(parsed, "hidden") || (labels?.includes(HIDDEN_LABEL) ?? false);
   return summaries.filter(
     (summary) =>
+      (showHidden || !isHidden(summary)) &&
       (status === undefined || sameText(summary.status, status)) &&
       (labels === undefined || labels.every((label) => summary.labels.includes(label))) &&
       (parent === undefined || summary.parent === parent),
@@ -373,6 +380,33 @@ async function searchVerb({ store, io, parsed }: VerbContext): Promise<number> {
   expectPositionals(parsed, 1, "one search query");
   const found = filterSummaries(await store.search(parsed.positionals[0] as string), parsed);
   io.stdout(has(parsed, "json") ? json({ tickets: found }) : plainList(found));
+  return EXIT_OK;
+}
+
+async function hideVerb({ store, io, parsed }: VerbContext): Promise<number> {
+  expectPositionals(parsed, 1, "one ticket id");
+  const id = parsed.positionals[0] as string;
+  const current = (await store.view(id)).ticket;
+  if (isHidden(current)) {
+    io.stdout(`${id} is already hidden.\n`);
+    return EXIT_OK;
+  }
+  const refusal = hideRefusal(current, (await store.list()).tickets);
+  if (refusal !== null) throw new UsageError(refusal);
+  await store.edit(id, { addLabels: [HIDDEN_LABEL] });
+  io.stdout(`Hid ${id}\n`);
+  return EXIT_OK;
+}
+
+async function unhideVerb({ store, io, parsed }: VerbContext): Promise<number> {
+  expectPositionals(parsed, 1, "one ticket id");
+  const id = parsed.positionals[0] as string;
+  if (!isHidden((await store.view(id)).ticket)) {
+    io.stdout(`${id} is not hidden.\n`);
+    return EXIT_OK;
+  }
+  await store.edit(id, { removeLabels: [HIDDEN_LABEL] });
+  io.stdout(`Unhid ${id}\n`);
   return EXIT_OK;
 }
 
@@ -526,6 +560,8 @@ const TICKET_VERBS: Record<string, Verb> = {
   search: { options: SEARCH_OPTIONS, run: searchVerb },
   create: { options: CREATE_OPTIONS, run: createVerb },
   edit: { options: EDIT_OPTIONS, run: editVerb },
+  hide: { options: {}, run: hideVerb },
+  unhide: { options: {}, run: unhideVerb },
   check: { options: {}, run: checkVerb },
 };
 

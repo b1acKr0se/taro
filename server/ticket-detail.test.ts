@@ -23,7 +23,7 @@ vi.mock("./tickets", () => ({ listTickets: vi.fn(), viewTicket: vi.fn(), childRe
 
 type Viewed = Awaited<ReturnType<typeof viewTicket>>;
 
-function parent(subtasks: { id: string; title: string; status: string }[], parentTaskId: string | null = null): Viewed {
+function parent(subtasks: { id: string; title: string; status: string; labels?: string[] }[], parentTaskId: string | null = null): Viewed {
   return {
     parentTaskId,
     id: "NA-1",
@@ -36,7 +36,7 @@ function parent(subtasks: { id: string; title: string; status: string }[], paren
     implementationNotes: null,
     finalSummary: null,
     dependencies: [],
-    subtasks,
+    subtasks: subtasks.map((child) => ({ labels: [], ...child })),
   } as unknown as Viewed;
 }
 

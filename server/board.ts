@@ -44,6 +44,7 @@ import { serialized } from "./serialize";
 import { pastPlan, previousPlan } from "./plan-history";
 import type { PluginState } from "./state";
 import { agentBrief } from "./summaries";
+import { isHidden } from "../shared/ticket-hide";
 import { childRecords, listTickets, ticketProblems, viewTicket } from "./tickets";
 
 const UNDER_WAY = new Set(["Planning", "In Progress", "Reviewing", "Awaiting acceptance", "Blocked"]);
@@ -209,7 +210,8 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
   const paths = await projectPaths(project);
   // Live agents come from their own list, so a long archive can never push a live owner past its page limit.
   const [tickets, problems, agents, archived, decisions, agentStates, headroom] = await Promise.all([
-    listTickets(paths.tracker),
+    // A hidden ticket (TR-277) is off the board and out of its parent's children.
+    listTickets(paths.tracker).then((all) => all.filter((ticket) => !isHidden(ticket))),
     ticketProblems(paths.tracker),
     projectAgents(paseo, project),
     cachedArchivedAgents(paseo, project).catch(() => []),
@@ -501,7 +503,7 @@ export async function loadTicketDetail(paseo: PaseoApi, project: string, ticketI
     trackerCards: detail.trackerCards,
     trackerAgents: detail.trackerAgents,
     dependencies: detail.dependencies,
-    children: await Promise.all(detail.subtasks.map(async (child) => ({ id: child.id, title: child.title, status: child.status, evidence: await childEvidence(project, tracker, child.id) }))),
+    children: await Promise.all(detail.subtasks.filter((child) => !isHidden(child)).map(async (child) => ({ id: child.id, title: child.title, status: child.status, evidence: await childEvidence(project, tracker, child.id) }))),
     evidence: hasRecord || detail.status === "Awaiting acceptance" ? await ticketEvidence(project, detail.id, detail.implementationNotes, detail.labels, detail.status) : null,
     mockups: await ticketMockups(project, detail.id, detail.implementationPlan),
     pullRequestBodyWarning: (await defaultTemplateApplies(await readProjectConfig(project).catch(() => null)))
