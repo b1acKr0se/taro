@@ -23,4 +23,4 @@ full flow.
    (`phases/review.md`). A second look only when the first found a High finding.
 6. **Record briefly**: a REVIEW record and one EVIDENCE record for the follow-up (checks, review, `ux:` line, its
    screenshots), and a short "Follow-up change" section in the PR body (`gh pr edit`). Do not
-   redraft FINAL or the first EVIDENCE: add one FINAL bullet for the follow-up. Deliver as usual.
+   redraft FINAL or the first EVIDENCE: add one FINAL bullet for the follow-up. Deliver again right after the push, so the card shows the new head.

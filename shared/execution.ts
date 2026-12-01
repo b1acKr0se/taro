@@ -119,6 +119,19 @@ export function reviewHead(notes: string | null): string | null {
   return newestRecordMatch(notes, new RegExp(REVIEW_HEAD.source, "gi"))?.toLowerCase() ?? null;
 }
 
+/**
+ * Whether the owner recorded a FOLLOW-UP (a change the user asked for after delivery) after the
+ * newest delivery, so a pull request head past the reviewed one is the user's own follow-up and
+ * their Accept still covers it.
+ */
+export function followUpAfterDelivery(notes: string | null): boolean {
+  if (notes === null) return false;
+  const deliveries = [...notes.matchAll(new RegExp(REVIEW_HEAD.source, "gi"))];
+  const last = deliveries[deliveries.length - 1];
+  if (last === undefined) return false;
+  return /^FOLLOW-UP /m.test(notes.slice(last.index));
+}
+
 /** `review-head: <full sha>` as owners write it; one pattern, so presenting again and merging agree. */
 const REVIEW_HEAD = /\breview[ _-]?head\b[\s:=`*"']*([0-9a-f]{40})(?![0-9a-z])/i;
 

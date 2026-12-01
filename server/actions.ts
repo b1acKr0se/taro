@@ -15,7 +15,7 @@ import { questionHoldingAccept } from "../shared/delivery-end";
 import { doneTicketOf, planRelease } from "../shared/done-release";
 import { EXTERNAL_HOST_LABEL, externalHostRefusal, isExternalHostTicket } from "../shared/external-host";
 import { acceptanceText, handoffText, ownerIsWarm, type AcceptOutcome, type Handover } from "../shared/accept-merge";
-import { acceptanceMerge, acceptedRecord, acceptedRecordText, deliveryMissing, executionBranch, executionWorkspace, localMergeInstruction, pluginAcceptPending, pullRequestMergeInstruction, pullRequestUrl, reviewHead } from "../shared/execution";
+import { acceptanceMerge, acceptedRecord, acceptedRecordText, deliveryMissing, executionBranch, executionWorkspace, localMergeInstruction, pluginAcceptPending, pullRequestMergeInstruction, pullRequestUrl, reviewHead, followUpAfterDelivery } from "../shared/execution";
 import { ownerRelaunchedText, ownerRelaunchFailedText, ticketsWithClosedOwner } from "../shared/closed-owner";
 import { dependsOn, holdsSlot, shouldWakeManager, statusChanges, withRecordedStatuses, type StatusChange } from "../shared/owner-cap";
 import {
@@ -352,7 +352,7 @@ export class Actions {
       if (plan.merging === null) outcome = { kind: "done", acceptance: acceptanceText(at(), ticket, detail.labels.includes("investigation") ? "An investigation: nothing to merge" : "Not merged: the project does not merge on Accept", "none") };
       else if (head === null) outcome = { kind: "surprise", found: "the ticket records no review-head" };
       else if (config.delivery === "pull-request")
-        outcome = url === null ? { kind: "surprise", found: "the ticket records no PR URL" } : await acceptPullRequest({ ...common, url, head, method: config.mergeMethod });
+        outcome = url === null ? { kind: "surprise", found: "the ticket records no PR URL" } : await acceptPullRequest({ ...common, url, head, method: config.mergeMethod, followUp: followUpAfterDelivery(detail.implementationNotes) });
       else {
         const recorded = executionBranch(detail.implementationNotes);
         // A reopened round works on its own branch (TR-229); the first round's is merged and may be gone.
