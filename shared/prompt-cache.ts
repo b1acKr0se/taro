@@ -69,7 +69,9 @@ function sameModel(requestModel: string | null, agentModel: string | null): bool
   const bare = (name: string) => name.replace(/\[.*\]$/, "").replace(/^claude\//, "").replace(/-\d{8}$/, "");
   const request = bare(requestModel);
   const agent = bare(agentModel);
-  return request === agent || request.includes(agent) || agent.includes(request);
+  // A bare family alias (`opus`) names no version, so it matches by containment; a versioned name must match whole.
+  const alias = (name: string) => !/\d/.test(name);
+  return request === agent || (alias(agent) && request.includes(agent)) || (alias(request) && agent.includes(request));
 }
 
 export function cacheState(cache: AgentCache, input: { now: number; running: boolean; agentModel: string | null }): CacheState {

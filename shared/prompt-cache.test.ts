@@ -36,5 +36,10 @@ describe("prompt cache", () => {
     expect(state("claude-haiku-4-5")).toBe("warm");
     expect(state("claude/claude-haiku-4-5[1m]")).toBe("warm");
     expect(state("claude-sonnet-5-5")).toBe("cold");
+    const opus = latestCacheFacts(request("2026-01-01T10:00:00Z", { ephemeral_5m_input_tokens: 5 }, 0, "claude-opus-5-5"))!;
+    const opusState = (agentModel: string) => cacheState(opus, { now: Date.parse("2026-01-01T10:00:10Z"), running: false, agentModel }).kind;
+    expect(opusState("claude-opus-5")).toBe("cold");
+    expect(opusState("claude/claude-opus-5-5[1m]")).toBe("warm");
+    expect(opusState("opus")).toBe("warm");
   });
 });
