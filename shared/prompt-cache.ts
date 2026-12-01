@@ -35,12 +35,15 @@ export function latestCacheFacts(transcript: string): AgentCache | null {
       continue; // a line cut by the tail's start or still being written
     }
     const usage = entry.message?.usage;
+    // An API error or an interrupted turn is written as a `<synthetic>` request with no usage: it made no request, so the cache stands as the one before left it.
+    if (entry.message?.model === "<synthetic>") continue;
     if (entry.message?.role !== "assistant" || usage === undefined || typeof entry.timestamp !== "string" || Number.isNaN(Date.parse(entry.timestamp))) continue;
     const written = usage.cache_creation as { ephemeral_5m_input_tokens?: unknown; ephemeral_1h_input_tokens?: unknown } | undefined;
     const oneHour = typeof written?.ephemeral_1h_input_tokens === "number" ? written.ephemeral_1h_input_tokens : 0;
     const fiveMinutes = typeof written?.ephemeral_5m_input_tokens === "number" ? written.ephemeral_5m_input_tokens : 0;
     const read = typeof usage.cache_read_input_tokens === "number" ? usage.cache_read_input_tokens : 0;
     // A request that wrote nothing keeps the lifetime of what it read, which the next older request says; the cautious one stands in.
+    if (read + oneHour + fiveMinutes === 0) continue;
     const lifetimeMs = oneHour > 0 ? ONE_HOUR_MS : FIVE_MINUTES_MS;
     return {
       lifetimeMs,
@@ -57,11 +60,16 @@ export type CacheState =
   | { kind: "warm"; remainingMs: number }
   | { kind: "cold"; agoMs: number; reason: "expired" | "model" };
 
-/** `claude-opus-5-5[1m]` and `claude-opus-5-5` are one model: Paseo's name may carry a context suffix. */
+/**
+ * `claude-opus-5-5[1m]`, `claude-haiku-4-5` and the dated `claude-haiku-4-5-20251001` are one model each: Paseo's name may
+ * carry a context suffix or be an alias of the id the transcript records. A different model shares neither name.
+ */
 function sameModel(requestModel: string | null, agentModel: string | null): boolean {
   if (requestModel === null || agentModel === null) return true;
-  const bare = (name: string) => name.replace(/\[.*\]$/, "").replace(/^claude\//, "");
-  return bare(requestModel) === bare(agentModel);
+  const bare = (name: string) => name.replace(/\[.*\]$/, "").replace(/^claude\//, "").replace(/-\d{8}$/, "");
+  const request = bare(requestModel);
+  const agent = bare(agentModel);
+  return request === agent || request.includes(agent) || agent.includes(request);
 }
 
 export function cacheState(cache: AgentCache, input: { now: number; running: boolean; agentModel: string | null }): CacheState {

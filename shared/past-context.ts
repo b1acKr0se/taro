@@ -32,9 +32,3 @@ export function withSavedContext(board: Board, stats: readonly TicketStats[]): B
   });
   return changed ? { ...board, cards } : board;
 }
-
-/** A project manager's brief, whose stats sit under whichever ticket key held its turns. */
-export function withSavedManagerContext<T extends AgentBrief>(manager: T, stats: readonly TicketStats[]): T {
-  const holder = stats.find((ticket) => ticket.agents[manager.id] !== undefined);
-  return withSaved(manager, holder?.agents);
-}

@@ -23,4 +23,18 @@ describe("prompt cache", () => {
     expect(cacheLines(cache, at(80))).toEqual({ headline: "Warm · 3m 40s left", detail: ["81k tokens cached"] });
     expect(durationText(3_900_000)).toBe("1h 5m");
   });
+
+  it("ignores an API error's synthetic entry, which made no request", () => {
+    const synthetic = JSON.stringify({ timestamp: "2026-01-01T10:05:00Z", isApiErrorMessage: true, message: { role: "assistant", model: "<synthetic>", usage: { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 0 } } } });
+    const cache = latestCacheFacts([request("2026-01-01T10:00:00Z", { ephemeral_5m_input_tokens: 81_000 }), synthetic].join("\n"))!;
+    expect(cache).toMatchObject({ lastRequestAt: "2026-01-01T10:00:00Z", model: "claude-haiku-5-5", cachedTokens: 81_000 });
+  });
+
+  it("takes a dated id and its alias, or a context suffix, for one model", () => {
+    const cache = latestCacheFacts(request("2026-01-01T10:00:00Z", { ephemeral_5m_input_tokens: 5 }, 0, "claude-haiku-4-5-20251001"))!;
+    const state = (agentModel: string) => cacheState(cache, { now: Date.parse("2026-01-01T10:00:10Z"), running: false, agentModel }).kind;
+    expect(state("claude-haiku-4-5")).toBe("warm");
+    expect(state("claude/claude-haiku-4-5[1m]")).toBe("warm");
+    expect(state("claude-sonnet-5-5")).toBe("cold");
+  });
 });

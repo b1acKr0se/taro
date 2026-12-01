@@ -85,7 +85,7 @@ import { Recovery } from "./server/recovery";
 import { PluginState } from "./server/state";
 import { projectFindings } from "./server/review-findings";
 import { Stats, turnMayStillEnd } from "./server/stats";
-import { withSavedContext, withSavedManagerContext } from "./shared/past-context";
+import { withSavedContext } from "./shared/past-context";
 import { summarize, waitingTickets } from "./shared/stats";
 import { idleCompactAfterMs } from "./shared/idle-compaction";
 import { Supervisor, identityFromLabels } from "./server/supervision";
@@ -295,11 +295,10 @@ export default function contribute(server: PluginServerContext) {
         const board = await loadBoard(paseo, state, config.project, alertsFor(config.project)).catch(() => null);
         const trackerSyncProblem = config.trackerSync === "remote" ? trackers.syncProblem(config.project) : null;
         const needsYou = inboxCount(board, trackerSyncProblem !== null);
-        const savedStats = manager === null ? [] : await stats.all(config.project).catch(() => []);
         const managerLastTurnEndedAt = manager === null ? null : ((await state.agent(manager.id))?.lastTurnEndedAt ?? null);
         const askStart = await asksStart(config);
         const newProjectPending = await newProjectPendingFor(config);
-        return { config, manager: manager === null ? null : withSavedManagerContext(agentBrief(manager), savedStats), managerLastTurnEndedAt, trackerSyncProblem, needsYou, askStart, newProjectPending };
+        return { config, manager: manager === null ? null : agentBrief(manager), managerLastTurnEndedAt, trackerSyncProblem, needsYou, askStart, newProjectPending };
       }),
     );
     return { taroHome: await taroHome(), projects };
