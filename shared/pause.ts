@@ -18,6 +18,7 @@ import {
   BEFORE_IT_STARTED,
   holdReason,
   isParkReason,
+  isParked,
   lastHoldOrRelease,
   pauseRequestedAt,
   PARKED_REASON,
@@ -235,15 +236,17 @@ export type PauseView = z.infer<typeof PauseViewSchema>;
 
 /** What the card and the ticket view say about a pause; a live owner means it was started again (or never paused by Taro). */
 export function pauseView(notes: string | null, ownerAlive: boolean, status: string | null = null): PauseView | null {
-  // Awaiting acceptance is parked with its owner left idle and alive: only the records say whether the park holds.
-  if (status === AWAITING_STATUS) {
-    return parkedWhileAwaiting(notes) ? { state: "paused", since: pausedHold(notes)?.at ?? null, withoutHandoff: false, notStarted: false, awaiting: true } : null;
+  // Whether a ticket is parked is `isParked`'s call, the one `taro board` makes too.
+  if (isParked(notes, ownerAlive, status)) {
+    const paused = pausedHold(notes);
+    if (status === AWAITING_STATUS) return { state: "paused", since: paused?.at ?? null, withoutHandoff: false, notStarted: false, awaiting: true };
+    return { state: "paused", since: paused?.at ?? null, withoutHandoff: paused?.withoutHandoff ?? false, notStarted: paused?.notStarted ?? false };
   }
+  // Awaiting acceptance is parked with its owner left idle and alive: only the records say, so nothing else applies.
+  if (status === AWAITING_STATUS) return null;
   const requested = pauseRequestedAt(notes);
   if (requested !== null) return { state: "pausing", since: requested, withoutHandoff: false, notStarted: false };
   if (ownerAlive) return null;
-  const paused = pausedHold(notes);
-  if (paused !== null) return { state: "paused", since: paused.at, withoutHandoff: paused.withoutHandoff, notStarted: paused.notStarted };
   if (queuedToResume(notes)) return { state: "queued-to-resume", since: recordTime(lastHoldOrRelease(notes) ?? ""), withoutHandoff: false, notStarted: false };
   return null;
 }
