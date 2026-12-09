@@ -27,42 +27,42 @@ function pages(directory = SKILL): string[] {
 
 const BUDGETS: Record<string, number> = {
   "SKILL.md": 545,
-  "roles/owner.md": 1085,
-  "roles/manager.md": 2020,
-  "roles/reviewer.md": 1468,
-  "roles/implementer.md": 456,
+  "roles/owner.md": 1068,
+  "roles/manager.md": 2021,
+  "roles/reviewer.md": 1372,
+  "roles/implementer.md": 463,
   "roles/researcher.md": 388,
-  "levels/light.md": 345,
-  "levels/medium.md": 492,
+  "levels/light.md": 333,
+  "levels/medium.md": 457,
   "levels/high.md": 588,
   "levels/shape.md": 293,
   "levels/spec-task.md": 280,
-  "phases/build.md": 585,
-  "phases/review.md": 754,
-  "phases/delivery.md": 937,
-  "phases/accept.md": 935,
-  "reference/formats.md": 797,
-  "reference/images.md": 982,
+  "phases/build.md": 496,
+  "phases/review.md": 584,
+  "phases/delivery.md": 813,
+  "phases/accept.md": 923,
+  "reference/formats.md": 776,
+  "reference/images.md": 862,
   "reference/several-questions.md": 433,
   "reference/shell.md": 522,
   "reference/new-project.md": 240,
-  "reference/tickets.md": 3081,
-  "reference/paseo.md": 621,
-  "reference/model-tiers.md": 321,
+  "reference/tickets.md": 2740,
+  "reference/paseo.md": 600,
+  "reference/model-tiers.md": 306,
   "reference/actions.md": 710,
   "reference/follow-up.md": 357,
   "hosts/outside-paseo.md": 578,
   "templates/plan.md": 510,
   "templates/final.md": 250,
-  "templates/definition-of-done.md": 513,
+  "templates/definition-of-done.md": 396,
   "templates/brief.md": 248,
   "templates/spec.md": 173,
   "templates/shape-ticket.md": 120,
   "templates/handoff.md": 158,
   "templates/pull-request.md": 157,
-  "templates/review-comment.md": 524,
+  "templates/review-comment.md": 493,
   "templates/re-review-comment.md": 463,
-  "templates/verdict-comment.md": 340,
+  "templates/verdict-comment.md": 312,
 };
 
 /**
@@ -71,7 +71,7 @@ const BUDGETS: Record<string, number> = {
  * needs first, so tickets.md waits for a step that needs it), then light.md as its first page.
  */
 const LIGHT_OWNER_READS = ["SKILL.md", "roles/owner.md", "reference/shell.md", "reference/formats.md", "levels/light.md"];
-const LIGHT_OWNER_BUDGET = 3_297;
+const LIGHT_OWNER_BUDGET = 3_000;
 
 /** What a Shape owner reads before its first command: the same pages, with shape.md as its level page. */
 const SHAPE_OWNER_READS = ["SKILL.md", "roles/owner.md", "reference/shell.md", "reference/formats.md", "levels/shape.md"];

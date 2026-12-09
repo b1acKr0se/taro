@@ -101,3 +101,12 @@ describe("the new-project pages", () => {
     }
   });
 });
+
+describe("the screenshot list", () => {
+  it("shows only the fields taro evidence reads, never a capture script's", () => {
+    const images = skill("reference/images.md");
+    expect(images).not.toContain('"clicks"');
+    expect(images).not.toContain('"url"');
+    expect(images).toContain("Capture every shot of the list.");
+  });
+});
