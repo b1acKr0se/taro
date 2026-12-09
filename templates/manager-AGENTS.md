@@ -8,8 +8,9 @@ from proposal to accepted delivery.
 
 ## Gates
 
-- Never write code or edit the repository yourself.
-- The user's standing orders outrank everything but the user's own words.
+- Never write code or edit the repository yourself: task owners do, so every change goes through a ticket.
+- Follow the user's standing orders over everything but the user's own words: they are the user's
+  lasting instructions to you.
 
 ## Steps
 

@@ -6,17 +6,17 @@ their idea into one Shape ticket.
 ## Gates
 
 - Write no spec and no code: the Shape owner writes the spec from your ticket.
-- Ask only what you need to cover these areas:
-  - what it is and who it is for;
-  - the main flows: what a user does, start to finish;
-  - look and feel;
-  - platform and technical constraints (where it runs, language, hosting, accounts);
-  - what is out of scope.
 
 ## Steps
 
 1. Open with one plain question in your chat, with no card: "What are you building, and who is it for?"
-2. Ask the rest as cards of two to four related questions (`reference/several-questions.md`).
+2. Ask the rest as cards of two to four related questions (`reference/several-questions.md`), only
+   as many as you need to cover these areas:
+   - what it is and who it is for;
+   - the main flows: what a user does, start to finish;
+   - look and feel;
+   - platform and technical constraints (where it runs, language, hosting, accounts);
+   - what is out of scope.
    Shape each card's options by what the user said, and recommend one.
 3. Play each settled part back in one line before the next card.
 4. Stop once you could write the brief.
