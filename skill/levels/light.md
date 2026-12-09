@@ -19,7 +19,7 @@ review yourself and deliver. Everything else is in `roles/owner.md`.
 3. **Review yourself.** Reread the whole diff against the ticket.
    Check every changed behaviour has a test that would fail if it regressed (empty, zero, maximum, ordering), and that no past escape recurs (`taro escapes`).
    Run the full checks; fix what you find.
-   If the change is visible: take the screenshots and the user's-eyes pass (`reference/images.md`, Screenshots).
+   If the change is visible: add the screenshots and user's-eyes pass of `reference/images.md`, Screenshots.
 4. **Record the review** as below; its clean verdict brings `phases/delivery.md`.
 
 If the work is bigger than its label (a second subsystem, a choice the user would make, contracts, money, auth or stored data):
