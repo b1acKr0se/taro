@@ -10,8 +10,7 @@ review yourself and deliver. Everything else is in `roles/owner.md`.
 ## Steps
 
 1. **Build at once.** Set In Progress and write the code to the repository's conventions, committing as you go.
-   If it is a bug: reproduce it end to end first: separate trigger from symptom, and compare with a path that works.
-   The reproduction becomes the regression test: it must fail before the fix.
+   If it is a bug: reproduce it end to end first (`templates/definition-of-done.md`): separate trigger from symptom, and compare with a path that works.
    If it is an investigation or a reopened round: write findings, not code (`roles/owner.md`), then step 2.
 2. **Write the plan** before you deliver, with `taro ticket edit <ID> --plan` following `templates/plan.md`.
    Say what you did and why, with your question's answer: one line per section for trivial, one or two for low.

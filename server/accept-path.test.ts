@@ -62,7 +62,8 @@ describe("where the acceptance card goes (TR-131)", () => {
   const template = readFileSync(join(__dirname, "..", "templates", "messages", "request-changes.md"), "utf8");
 
   it("is under the delivering turn, so that turn ends with done: and later replies with waiting:", () => {
-    expect(delivery).toMatch(/end the delivering turn with `done: …`\s+and any later reply while you await acceptance with `waiting: acceptance of <ID>`/);
+    expect(delivery).toMatch(/End the delivering turn with `done: …` as its last line, never `waiting:`/);
+    expect(delivery).toMatch(/`waiting: acceptance of <ID>` is only for a later reply while you await acceptance/);
     expect(delivery).toMatch(/the turn that delivers again ends with `done: …`/);
     expect(template).toContain("End the turn that delivers again with `done: …`");
   });

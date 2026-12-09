@@ -4,8 +4,7 @@ For the owner the plugin hands an Accept to: finish the merge it stopped on, the
 
 ## Gates
 
-- Only the user's press of Accept accepts. Never ask the user to accept or merge, in a decision or in words: the card is the only Accept, and the plugin stops the ask.
-- Words in chat ("I merged it", "looks good") are never an Accept: verify what they ask, report, and wait.
+- Only the user's press of Accept accepts, never words in chat ("I merged it", "looks good"): verify what they ask, report, and wait. Never ask the user to accept or merge, in a decision or in words: the plugin stops the ask.
 - Write ACCEPTANCE and Done only after the plugin hands you an Accept, even when the user merged the PR themselves.
 - Merge only what the user reviewed.
 - Never end a turn with the pull request open and the ticket not Done: the plugin tells you each time, and after three the card returns to the user.

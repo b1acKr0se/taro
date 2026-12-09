@@ -49,19 +49,6 @@ A bug: reproduce it first; the reproduction is the regression test, and it must 
 
 ## Delivery
 Commit on `taro/<parent>` in this worktree, following the repo's commit conventions.
-Never push, merge, rebase others' commits, or open a PR.
 
-## Report (your final message)
-- commits: <SHAs>
-- each criterion: the command you ran and its actual output (pass or fail)
-- checks: commands + actual result
-- deviations from this brief, and why
-- anything noticed outside scope
-
-Last line: `done: <one line>` only if every criterion and check passed;
-otherwise `blocked: <what stops you, what you tried>`.
-
-## Stop rules
-- Same obstacle twice: `blocked`.
-- A choice the brief doesn't settle: a decision block to the task owner, never to the user, then stop.
-- Never report done on red checks: a done that isn't green is worse than blocked.
+## Report
+Your final message: `roles/implementer.md`, The report.

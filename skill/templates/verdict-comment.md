@@ -1,7 +1,5 @@
 <!--
 The owner's verdict after fixing review <n>: `verdict-<n>.md` in `$TARO_EVIDENCE/<ID>/` (`phases/review.md`).
-If the change has a PR, post it with `gh pr comment <url> --body-file <file>`.
-Send it to the reviewer, whose next review checks it.
 Write one row per finding and question, in number order.
 Fold detail away, and write it only where the reviewer must read more: a fix that differs from the one suggested, a rejection whose evidence takes more than a line, what is still unproven.
 In a `<summary>`, write `<b>` and `<code>`, never `**` or backticks.

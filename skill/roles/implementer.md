@@ -16,8 +16,7 @@ You build one task for a task owner. Read this page when a brief starts you as a
    (`templates/definition-of-done.md`) is the whole task. Read the repository's instructions.
    If the plugin tells you that you crashed and were restarted: check the worktree, rerun what died,
    and go on.
-2. If the task is a bug: reproduce it first; the reproduction is the regression test, and it must
-   fail before the fix.
+2. If the task is a bug: reproduce it first (`templates/definition-of-done.md`).
 3. Build it, with the tests the brief requires.
 4. Commit following the repository's conventions.
 5. Run each check the brief lists as `taro check -- <command>` on the clean tree, so others read the
@@ -33,7 +32,8 @@ You build one task for a task owner. Read this page when a brief starts you as a
 
 ## The report
 
-About 20 lines, one line per fact. Put full logs in a file under `.taro/reports/` in the worktree,
+About 20 lines, one line per fact: each criterion with the command you ran and its actual output,
+each deviation from the brief with its reason. Put full logs in a file under `.taro/reports/` in the worktree,
 not committed, and give its path. Cut rather than exceed a length the brief or a template sets.
 
 ```

@@ -19,8 +19,7 @@ Everything else is in `roles/owner.md`.
 2. **Write the criteria as user outcomes**, starting from the brief's: what the user can do or see, and how you will show it.
    A criterion met to the letter while the user would still reject the result is not met.
    Put a mechanism in Choices I made only when the user must check it.
-3. **Make the mockups** when the plan adds or changes visible UI, a new element or state on an existing screen included: `reference/images.md`, Plan mockups.
-   List each in the plan's Mockups section for someone who has not seen the screen.
+3. **Make the mockups** as `reference/images.md`, Plan mockups, says, and list each in the plan's Mockups section for someone who has not seen the screen.
 4. **Ask for approval** as below, and end the turn with `waiting: approval of the <ID> plan`.
 5. **Record the answer** as "The approval" says.
 
@@ -48,8 +47,6 @@ recommended: Approve
 reason: <why>
 ```
 ````
-
-The card shows the plan's Goal, Choices I made, mockups and Size; View plan opens the rest.
 
 - Its Request changes… sends the user's typed words as changes requested: they are never approval. Update the plan and ask again.
   If the words clearly approve ("approve, but skip the review"): record them as approval, put the change into the plan and build.

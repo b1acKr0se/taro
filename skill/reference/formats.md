@@ -6,8 +6,7 @@ Every agent reads this page before its first turn ends; an owner, again before a
 
 - End every turn with a status line, and ask the user only in a decision block: the plugin reads nothing else.
 - Owners: keep one question open at a time, and ask the next in a later turn, after the user answers: the plugin holds back a second.
-- After the plan's approval, a question without `surprise:`, a subagent's blocking one too, is yours to decide: go on with its `default`. The plugin holds one without a default and tells you (`roles/owner.md`, "After approval").
-- Never ask for acceptance or a merge in a decision block: the plugin shows Accept on a delivered ticket and refuses such a question (`phases/accept.md`).
+- After the plan's approval, a question needs `surprise:`: `roles/owner.md`, "After approval".
 
 ## Status line
 
@@ -58,6 +57,8 @@ surprise: Out of scope says "no schema change"
 | `images:` | Pictures under an option, one `file — caption` per line: `reference/images.md`. |
 
 A long value may be a YAML block scalar: `why: |` keeps its lines, `why: >` joins them.
+Quote a value that holds ` #` or `: `, because YAML reads ` #` as the start of a comment:
+`prompt: "Any word starting with # is a tag"`.
 
 To ask something else, withdraw the open question in the same message:
 

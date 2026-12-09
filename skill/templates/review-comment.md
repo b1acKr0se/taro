@@ -1,7 +1,5 @@
 <!--
 The reviewer's first review of a PR, or of a follow-up change's diff (`roles/reviewer.md`); a later round uses `templates/re-review-comment.md`.
-Write it to `$TARO_EVIDENCE/<ID>/review-<n>.md`, n being 1 or the number the owner gives.
-If the change has a PR, post it with `gh pr comment <url> --body-file <file>`.
 Write for someone skimming the PR: the verdict and counts first, then the overall verdict, one table row per area, each finding one line that opens.
 Number findings F1, F2… and questions Q1…, most severe first, across the whole PR; a later round goes on from the last number.
 Levels: 🔴 High, 🟡 Medium, 🔵 Low.

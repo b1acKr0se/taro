@@ -161,7 +161,10 @@ daemon with its own home and port, unique to your ticket:
   or restyles something drawn shows each screen it touches in dark and in light (TR-170).
 - Delivery screenshots in one browser: `node tools/shots.cjs <playwright module> shots.json
   $TARO_EVIDENCE/<ID>` captures every shot of the list `taro evidence <ID> --list shots.json` reads
-  (`skill/reference/images.md`, Screenshots; per-shot fields in the script's header).
+  (`skill/reference/images.md`, Screenshots). Each shot adds the capture fields to `file`, `caption` and
+  `covers`: `"url"` (required), `"clicks"` (texts, `=` prefix for an exact match), `"theme"`
+  (`dark`|`light`), `"width"`/`"height"` (default 1440x900) and `"selector"` (crop to it), e.g.
+  `{"file": "after-dark-board.png", "caption": "…", "covers": "<section>", "url": "…", "clicks": ["…"], "theme": "dark", "width": 390}`.
 - Onboard a scratch git repository (not this one) with cheap models (Sonnet/Haiku) for end-to-end
   runs; agents on a throwaway daemon cost real money, so keep runs short. Make the repository the
   `mktemp -d` directory itself and print its path: `R=$(mktemp -d /tmp/notes-app.XXXXXX); git -C

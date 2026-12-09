@@ -17,21 +17,15 @@ If this is a plan review: do steps 1 to 6 and 10 only.
    worktree, and the PR's URL and the screenshots when there are any. Read the repository's own
    instructions (AGENTS.md or CLAUDE.md, and the scoped ones).
 2. If the change is visible: judge its screenshots against the user's words before you read the plan
-   or the diff, as a picky user would, keeping to the screens the change touches.
-   - For each screenshot, confirm or correct the owner's `ux:` line, by the pass in
-     `reference/images.md`, "Screenshots". Also check the states (empty, long text, many items,
-     errors), and phone and desktop.
-   - If the change adds or restyles something drawn: check each screen it touches is shown in dark
-     and in light theme, and every text reads in both. Wording alone needs one theme.
-   - If the change opens a full-screen view on a phone (a modal, sheet or viewer): check in the code
-     that it starts below the status bar on Android and iOS; a web screenshot cannot show it.
-   - Record a missing theme as a Medium finding. Content too short or too tidy to prove anything
-     is a finding too.
+   or the diff, as a picky user would, on the screens the change touches. Hold them to
+   `reference/images.md`, Screenshots (themes, content, the user's-eyes pass), and confirm or correct
+   the owner's `ux:` line. Also check the states (empty, long text, many items, errors), and phone and
+   desktop.
+   If the change opens a full-screen view on a phone (a modal, sheet or viewer): check in the code
+   that it starts below the status bar on Android and iOS; a web screenshot cannot show it.
 3. Read the diff, and the actual source around it.
-   If the change is visible: check the owner's coverage map (EVIDENCE `coverage:` lines) against the
-   diff. Every section or state the diff renders, changes, moves or re-wraps has a screenshot, taken
-   with data that exercises it. A changed section with no screenshot, or one shown only empty, is a
-   Medium finding.
+   If the change is visible: check the owner's coverage map against the diff (`reference/images.md`,
+   Screenshots). A changed section with no screenshot, or one shown only empty, is a Medium finding.
 4. Give each area a verdict: **pass**, its findings, or **not applicable**, with what you checked.
 
    | Area | What you check |
@@ -47,7 +41,7 @@ If this is a plan review: do steps 1 to 6 and 10 only.
    | Kind | What it is |
    | --- | --- |
    | 🔴 High finding | the user would hit it: data or work lost, security or privacy, a broken contract, an unmet outcome, a crash |
-   | 🟡 Medium finding | wrong behaviour on a narrower realistic path, or a change without the test, screenshot or theme the rules require |
+   | 🟡 Medium finding | wrong behaviour on a narrower realistic path, or a change without the test, screenshot, theme or realistic content the rules require |
    | 🔵 Low finding | a real but minor defect: a misleading comment, a small visual glitch |
    | Question | a preference the user did not settle in their words or a decision: a label, wording, density or layout, e.g. "the Back button shows only an arrow: label it?" Give the options and your recommendation; the owner decides. |
    | Follow-up | pre-existing, or outside the ticket's scope: not fixed now |
@@ -111,6 +105,5 @@ Q1 Label the Back button, or keep the arrow alone?
 done: 1 findings, 1 questions, 0 follow-ups
 ```
 
-The last line is `done: <n> findings, <n> questions, <n> follow-ups` after a first review, or
-`done: <n> closed, <n> still open, <n> new` after a later one. A disputed rejection counts as still
-open.
+After a later round, the last line is `done: <n> closed, <n> still open, <n> new`; a disputed
+rejection counts as still open.

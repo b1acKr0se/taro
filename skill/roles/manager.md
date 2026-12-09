@@ -141,7 +141,7 @@ The plugin supervises owners' turns; you are not told about them. You are woken 
 | Catch up | Build the four sections from the tracker and `paseo ls -g --label taro.project=<project> --json`, never from memory. |
 
 ```bash
-paseo send <owner id> "Changes requested on <ID>: <words>"
+paseo send --no-wait <owner id> "Changes requested on <ID>: <words>"
 ```
 
 ## Suggestions

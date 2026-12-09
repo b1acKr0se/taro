@@ -38,8 +38,8 @@ When the plugin stops you, holds a card or refuses an edit, follow its message; 
    | Level | When | Page |
    | --- | --- | --- |
    | trivial | the request fully determines the change (exact value, typo, rename) | `levels/light.md` |
-   | low | small and clear, one area | `levels/light.md` |
-   | medium | a feature in one subsystem | `levels/medium.md` |
+   | low | a small change to how something that exists behaves, in one area | `levels/light.md` |
+   | medium | something the user did not have before (a command, screen, option), in one subsystem | `levels/medium.md` |
    | high | several subsystems, contracts, real ambiguity | `levels/high.md` |
 
    Anything touching contracts, money or fee math, auth, or stored data is at least medium.
@@ -48,11 +48,8 @@ When the plugin stops you, holds a card or refuses an edit, follow its message; 
 
 ## Each step's page
 
-The plugin sends each step's page once, as the step starts: your level's page when the label is set;
-for medium and high, `phases/build.md` on approval and `phases/review.md` when the ticket is set
-Reviewing or its last child is Done; `phases/delivery.md` when the newest REVIEW ends `verdict: clean`;
-`phases/accept.md` only when Accept is handed to you. `taro next <ID>` prints the current page: run it
-when unsure or when a page did not come.
+The plugin sends each step's page once, as the step starts; `phases/accept.md` only when Accept is
+handed to you. `taro next <ID>` prints the current page: run it when unsure or when a page did not come.
 
 ## Investigations and reopened rounds
 
@@ -83,13 +80,12 @@ Inside the approved goal every call is yours, scope changes included.
 
 - Record each call as a RULING (`reference/tickets.md`, Records). FINAL lists the costliest under Rulings.
 - Ask the user only when an approved criterion or an Out of scope line would change, with `surprise:` naming that line (`reference/formats.md`).
-- A question you asked without `surprise:` goes on with its `default`. It is a RULING too, and delivery closes it.
-- A subagent's question is yours to decide.
+- A question you asked without `surprise:` goes on with its `default`; the plugin holds one without a default and tells you. It is a RULING too, and delivery closes it.
+- A subagent's question, a blocking one too, is yours to decide.
 
 ## Subagents, threads and models
 
 - Start each subagent (`roles/implementer.md`, `roles/reviewer.md`, `roles/researcher.md`) with `taro agent start`, and stop it when done: `reference/paseo.md`.
-- Threads are finite: stop what you started once finished.
 - Pick each subagent's model and thinking by its task's difficulty: `reference/model-tiers.md`.
 
 ## Commands

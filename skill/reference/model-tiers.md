@@ -9,9 +9,8 @@ The manager when it picks an owner's model, and a task owner when it picks a sub
 
 ## Tiers
 
-Paseo gives no tier for a model: `paseo provider models <provider> --json` lists only a name and a
-one-line description. Judge the tier with this table; tiers compare across providers, and a version
-keeps its family's tier.
+`paseo provider models <provider> --json` gives no tier: judge it with this table. Tiers compare
+across providers, and a version keeps its family's tier.
 
 | Tier | Use it for | Examples |
 | --- | --- | --- |
