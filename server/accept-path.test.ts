@@ -31,7 +31,7 @@ describe("the local-branch accept path (TR-109)", () => {
   it("presents again on any conflict, and records NOT-MERGED only for the main checkout", () => {
     expect(accept).toContain("Any conflict, even one you resolved, or failing checks → the user has not seen it: present it again.");
     expect(accept).toContain("record **NOT-MERGED** with the reason");
-    expect(tickets).toMatch(/- \*\*NOT-MERGED\*\*: [\s\S]*`NOT-MERGED \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z — /);
+    expect(tickets).toMatch(/^\| NOT-MERGED \|[^\n]*`NOT-MERGED \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z — /m);
   });
 });
 

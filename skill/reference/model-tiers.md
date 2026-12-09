@@ -1,30 +1,34 @@
 # Model tiers
 
-Paseo gives no tier for a model: `paseo provider models <provider>` lists only a name and a one-line
-description (add `--json`). Judge the tier yourself with this guide; tiers compare across providers.
+The manager when it picks an owner's model, and a task owner when it picks a subagent's.
 
-| Tier | Meaning | Examples |
+## Gates
+
+- A model the user named wins.
+- Choose only from the models the project allows. Never assume Sonnet or Haiku exist.
+
+## Tiers
+
+Paseo gives no tier for a model: `paseo provider models <provider> --json` lists only a name and a
+one-line description. Judge the tier with this table; tiers compare across providers, and a version
+keeps its family's tier.
+
+| Tier | Use it for | Examples |
 | --- | --- | --- |
-| top | the strongest, for hard or risky work | Opus, Fable, GPT Astra |
-| middle | everyday work, routine implementation | Sonnet, GPT Sol, GPT terra, Gemini Pro, Grok |
+| top | hard or risky work: new styles, mockups, risky code | Opus, Fable, GPT Astra |
+| middle | everyday work: routine building and review | Sonnet, GPT Sol, GPT terra, Gemini Pro, Grok |
 | cheapest | quick, mechanical work | Haiku, GPT luna, Gemini Flash |
 
-A version keeps its family's tier. For a model not listed, go by the description the
-provider gives ("fast and affordable", "frontier", "everyday"); if it still does not place the model,
-treat it as not cheaper than anything.
-
-## Which tier
-
-Top: new styles, mockups, risky code. Middle: routine building and review. Cheapest: mechanical
-work. A model the user named wins.
+If a model is not in the table: go by the provider's description ("fast and affordable", "frontier",
+"everyday"). If that still does not place it: treat it as not cheaper than anything.
 
 ## Stepping down to a cheaper model
 
-- Choose only from the models the project allows (the owner's model for a manager's pick; the
-  allowed subagent models, or the owner's own model when that list is empty, for an owner's pick).
-  Never use a model outside it, and never assume Sonnet or Haiku exist.
-- **Cheaper** means a lower tier than the model you step down from; the same tier is not cheaper.
-- Among cheaper allowed models, prefer one of the same provider; otherwise take the nearest cheaper
-  one of any provider the project allows (an Opus owner, with only GPT terra allowed below it, uses
-  terra for easy work).
-- No cheaper allowed model: keep the model you have.
+1. Take the allowed list. For a manager's pick: the owner's model. For an owner's pick: the allowed
+   subagent models.
+   If the allowed subagent models are empty: the owner's own model is the list.
+2. Keep only the cheaper models: a lower tier than the model you step down from. The same tier is not cheaper.
+3. Pick one of the same provider.
+   If there is none: take the nearest cheaper one of any allowed provider. An Opus owner with only GPT
+   terra allowed below it uses terra for easy work.
+4. If no allowed model is cheaper: keep the model you have.

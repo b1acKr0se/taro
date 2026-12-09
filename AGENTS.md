@@ -156,6 +156,9 @@ daemon with its own home and port, unique to your ticket:
   <playwright module> http://127.0.0.1:$PORT/ out "<placeholder>" [click text…]` (usage in its header).
   `COLOR_SCHEME=dark` draws Paseo's dark theme with `shot.cjs` and `phone.cjs`: a change that adds
   or restyles something drawn shows each screen it touches in dark and in light (TR-170).
+- Delivery screenshots in one browser: `node tools/shots.cjs <playwright module> shots.json
+  $TARO_EVIDENCE/<ID>` captures every shot of the list `taro evidence <ID> --list shots.json` reads
+  (`skill/reference/images.md`, Screenshots; per-shot fields in the script's header).
 - Onboard a scratch git repository (not this one) with cheap models (Sonnet/Haiku) for end-to-end
   runs; agents on a throwaway daemon cost real money, so keep runs short. Make the repository the
   `mktemp -d` directory itself and print its path: `R=$(mktemp -d /tmp/notes-app.XXXXXX); git -C
