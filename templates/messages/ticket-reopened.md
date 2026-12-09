@@ -2,4 +2,4 @@
 Reopened {{ticket}} ({{title}}) for round {{round}}: {{note}}
 
 The plugin set {{ticket}} back to Queued and recorded my words as a REOPENED record.
-Dispatch it like any other Queued ticket (cap, threads, a new DISPATCH-INTENT), on branch `{{branch}}`, as roles/manager.md, Reopened tickets says. Past owners: {{pastOwners}}.
+Dispatch it like any other Queued ticket (cap, threads, a new DISPATCH-INTENT), on branch `{{branch}}`, as roles/manager.md says (Reopened tickets). Past owners: {{pastOwners}}.
