@@ -1,2 +1,4 @@
-<!-- Sent to an owner when its subagent (implementer, reviewer or researcher) crashed and the plugin could not bring it back (TR-012). Placeholders: role, title, agentId, ticket, reason. -->
-Your {{role}} "{{title}}" ({{agentId}}) on {{ticket}} crashed and the plugin could not recover it: {{reason}}. Its commits stay on your branch; its transcript is readable with `paseo logs {{agentId}}`. Decide whether to start a replacement (check thread headroom first: `cat /sys/fs/cgroup/pids.current /sys/fs/cgroup/pids.max`, wait while above 85%) or finish the task yourself.
+<!-- Sent to an owner when its subagent (implementer, reviewer or researcher) crashed and the plugin could not bring it back. Placeholders: role, title, agentId, ticket, reason. -->
+Your {{role}} "{{title}}" ({{agentId}}) on {{ticket}} crashed and the plugin could not recover it: {{reason}}.
+Its commits stay on your branch; its transcript is readable with `paseo logs {{agentId}}`.
+Decide whether to start a replacement or finish the task yourself. Before a replacement, stop processes you started (dev servers, watchers) that nothing uses any more, and start it with `taro agent start`, which waits for thread headroom (reference/paseo.md).
