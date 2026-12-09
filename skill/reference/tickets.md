@@ -44,7 +44,7 @@ taro ticket check                             # problems in any ticket file, bad
 
 | Result | What to do |
 | --- | --- |
-| exit 1 | An error, such as a missing ticket: read the message and fix the cause. |
+| exit 1 | An error. If it is a wrong id or argument, such as a missing ticket: fix it yourself. Any other error, such as the tracker or its lock: the "anything else" row. |
 | exit 2 | A usage mistake: read the usage it prints and fix the command (`view`, not `show`). |
 | exit 3 | The ticket changed since your revision, and the message names the current one: view the ticket again, redo your edit on what is there now and pass the new revision. |
 | `taro` not found | Run it by its full path: `"$TARO_SKILL/../bin/taro" ticket …`. |
@@ -95,7 +95,7 @@ Records are lines appended to the notes with `--append-notes`.
 | Record | Who writes it, and when | Line format |
 | --- | --- | --- |
 | DISPATCH-INTENT | manager, before it launches an owner | the ticket, a unique token, the intended branch |
-| EXECUTION | owner at start: agent id, model, workspace id, machine (`hostname`), worktree path, branch, base SHA. `taro agent start` adds each subagent; `taro deliver` adds `pr:` and `review-head: <sha>` | `EXECUTION 2026-01-05T10:00Z — owner a1 (claude/sonnet), workspace wks_1, machine dev-1, worktree /home/user/wt, branch taro/sh-12, base 3f2a1b0` |
+| EXECUTION | owner at start: agent id, model, workspace id, machine (`hostname`), worktree path, branch, base SHA. `taro agent start` adds each subagent; `taro deliver` adds `pr:` and `review-head: <sha>` | `EXECUTION 2026-01-05T10:00Z — owner 3f6c2a1e-8b4d-4c7a-9e21-5d0b7f3a9c64 (claude/claude-sonnet-5-5), workspace wks_1, machine dev-1, worktree /home/user/wt, branch taro/sh-12, base 3f2a1b0` |
 | APPROVAL | owner, when the user approves: the user's exact words, the time and what they approved (the plan) | `APPROVAL 2026-01-05T10:00Z — user: "Approve the plan for SH-12"` |
 | | manager, for a `spec-task` | `APPROVAL 2026-01-05T10:00Z — by spec: the user accepted SH-3 (9c1d2e3)` |
 | SPEC-AMENDED | owner, when the work changes a `SPEC.md` line: the line and why; make the same edit in the PR | `SPEC-AMENDED 2026-01-05T10:00Z — "export as CSV" now "export as CSV or JSON": the user asked for JSON` |
@@ -104,7 +104,7 @@ Records are lines appended to the notes with `--append-notes`.
 | HOLD | manager: a Queued ticket kept waiting on purpose while a slot is free, with the reason. The plugin wakes nobody for it. | `HOLD 2026-01-05T10:00Z — exclusive rewrite SH-010 first` |
 | RELEASE | manager: the hold's reason is gone, and the ticket is queued like any other again | `RELEASE 2026-01-05T12:00Z — SH-010 merged` |
 | RULING | owner, after approval: a call made inside the approved goal instead of asking. FINAL's Rulings lists them. | `RULING 2026-01-05T10:00Z — <decision> — <why> — <cost if wrong>` |
-| REVIEW | owner, after each review round | REVIEW, below |
+| REVIEW | owner, after a review; one record may cover several rounds | REVIEW, below |
 | EVIDENCE | owner, before FINAL: what the user sees before Accept. The newest one counts. | EVIDENCE, below |
 | PR-TEMPLATE | owner: why the default pull-request body (`templates/pull-request.md`) does not fit this PR. It clears the plugin's warning. | `PR-TEMPLATE 2026-01-05T10:00Z — CONTRIBUTING.md asks for a changelog entry as the body` |
 | FOLLOW-UP | owner: a change the user asked for after delivery, naming its commit. Their Accept covers that commit only. | `FOLLOW-UP 2026-01-05T10:00Z — head 1f2e3d4: rows open on press` |
@@ -181,7 +181,7 @@ ACCEPTANCE or Done before an Accept hand-off.
 | RELEASE "resumed by the user" | The user pressed Resume. A fresh owner starts in the same worktree, at once or, as "queued to resume", when a slot frees. | Manager: nothing. |
 | RELEASE "back in the queue" | A ticket parked before it started was resumed. | Manager: dispatch it like any Queued ticket. |
 | your HOLD again | A ticket you held before it was parked was resumed, and gets your HOLD back. | Manager: RELEASE it if the reason is gone. |
-| RESUMED | A fresh owner started on a resumed ticket. | Owner: go on from the latest HANDOFF. |
+| RESUMED | A slot freed for a ticket queued to resume; a fresh owner started. | Owner: go on from the latest HANDOFF, or the latest MILESTONE without one. |
 | SCOPE-CHANGE | The user pressed Change spec… on a Queued ticket with no owner; it holds their words. | Manager: rewrite the Description to match. |
 | QUEUE-WAKE, QUEUE-ALERT, QUEUE-RESTART | The plugin woke the manager for a queued ticket, alerted the user, or restarted the manager. | Nothing. |
 | OWNER-STARTED | An owner's first turn started on a Queued ticket, and the same write set Planning. A ticket already past Queued keeps its status. | Nothing. |

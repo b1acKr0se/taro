@@ -37,7 +37,7 @@ environment, the title `<ID> · <job>: <task>` and the bypass mode, waits while 
 
 1. Write the brief to a file. An implementer's brief is its definition of done.
 2. Start the subagent. It prints `agentId`.
-3. Wait. The plugin delivers each subagent's final message to you when its turn ends, so never poll.
+3. Wait. The plugin delivers each subagent's final message to you when its turn ends, so you need not poll.
 
 ```bash
 taro agent start <job> <ID> --model <model> [--thinking <id>] --brief-file <file> \
