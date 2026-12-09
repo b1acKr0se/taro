@@ -57,6 +57,7 @@ const KEPT: Record<string, string[]> = {
   "skill/phases/accept.md": ["**Pull request**", "**Local branch**"],
   "skill/reference/images.md": ["## Plan mockups"],
   "skill/reference/paseo.md": ["## A subagent", "## A task owner"],
+  "skill/roles/manager.md": ["## A brand new project"],
   "templates/permission-rules.md": [
     "- root:", "- home:", "- working-directory:", "- system:", "- top-level:", "- unguarded-variable:",
   ],
@@ -65,6 +66,8 @@ const KEPT: Record<string, string[]> = {
   "templates/messages/no-approval.md": ["levels/medium.md, The approval"],
   "templates/messages/unlabelled-agent.md": ["reference/paseo.md", "A subagent"],
   "templates/messages/step-delivery.md": ["verdict: clean"],
+  "templates/messages/after-done.md": ["A brand new project", "roles/manager.md"],
+  "templates/messages/ticket-reopened.md": ["roles/manager.md", "Reopened tickets"],
 };
 
 /**
@@ -75,6 +78,7 @@ const SECTIONS_TO_COME: Record<string, string[]> = {
   "skill/reference/tickets.md": ["## Commands", "## Records the plugin writes", "EVIDENCE"],
   "skill/reference/images.md": ["## Screenshots"],
   "skill/roles/owner.md": ["## After approval"],
+  "skill/roles/manager.md": ["## Reopened tickets"],
 };
 
 /** Every page and template, with the placeholders the plugin fills in it. */
