@@ -25,7 +25,7 @@ For the owner, once the review is clean: present the work so the user can accept
 
 ## Screenshots
 
-4. Show any visible change as the user will see it: capture, theme, coverage map and the `ux:` pass are in `reference/images.md`, Screenshots.
+4. Use the screenshots from review; recapture any screen a fix changed: `reference/images.md`, Screenshots.
    - If nothing is drawn (a server, test or docs change): write `screenshots: none — nothing drawn: <why>` instead.
 
 ## The records
@@ -45,8 +45,9 @@ For the owner, once the review is clean: present the work so the user can accept
     - If the user says "build it" while it is Awaiting acceptance: set In Progress, drop the `investigation` label, plan children and ask `scope-approval`.
 11. If the user presses Request changes: their words arrive as a message, and the plugin has already moved the ticket back to In Progress. If the ticket still reads Awaiting acceptance, the plugin's write failed: move it yourself.
     - A small change follows `reference/follow-up.md`. Size any other like a new task.
+    - Return to Awaiting acceptance with a new review head.
     - Words that only ask a question: answer them. When nothing needs to change, deliver again as it was.
-    - Return to Awaiting acceptance with a new review head. Either way the turn that delivers again ends with `done: …`.
+    - Either way, the turn that delivers again ends with `done: …`.
 12. If the user chats instead: the ticket and its card stay.
     - Words that only ask: answer, and end with `waiting: acceptance of <ID>`.
     - Words that need a change: move the ticket to In Progress first, then deliver again. A small change follows `reference/follow-up.md`.
