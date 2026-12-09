@@ -1,11 +1,11 @@
 # Several questions on one card
 
-An owner reads this page before the plan's approval, when it needs two to four answers before its next step.
+An owner reads this page when it needs two to four answers before its next step and its plan is not yet approved; the manager reads it when it starts a new project (`reference/new-project.md`).
 
 ## Gates
 
 - Put questions on one card only when they are independent: no answer changes another's options. When one answer would change what you ask next, ask that question alone, then the next after its answer.
-- Ask several at once only before the plan's approval: after it, the plugin holds back a card of several questions like any second question, so ask one at a time.
+- Owners: ask several at once only before your plan's approval; after it, the plugin holds back a card of several questions like any second question, so ask one at a time.
 - Keep `scope-approval` a single question.
 - Withdraw the card whole: it is one decision.
 

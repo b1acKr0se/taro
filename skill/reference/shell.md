@@ -1,12 +1,12 @@
 # Shell commands that run unattended
 
-Every agent reads this page before its first command. Claude Code keeps a few safety checks even in bypass mode: a command that hits one waits for a person to approve it, and often nobody is watching.
+Every agent reads this page before its first command. Claude Code keeps some safety checks in bypass mode: a command that hits one waits for a person to approve it, and often nobody is watching.
 
 ## Gates
 
 - Never remove a worktree or a directory you are working in: the plugin or the user removes it.
 - Never try `taro ticket` commands against `$TARO_TRACKER`, the live tracker: use a scratch tracker (below).
-- Never retry a removal the plugin denied in another form: it counts as a breach of these rules on your ticket. Leave a folder you made by mistake and name it in your report, or rewrite the command as below.
+- Never retry a removal the plugin denied in another form: it counts as a breach on your ticket. Leave a folder you made by mistake and name it in your report, or rewrite the command as below.
 
 ## Removals
 

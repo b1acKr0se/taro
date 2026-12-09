@@ -29,7 +29,7 @@ as cards, nudges stalled agents, delivers subagents' reports to their owner and 
    | Reviewer | `roles/reviewer.md` |
    | Researcher | `roles/researcher.md` |
 
-2. Read the pages your role lists to read first, and no others yet.
+2. Read the references your role names. If it lists what to read first, read only those.
 3. Read `reference/shell.md`: every role runs commands with nobody there to approve them, cleanup included.
 
 ## Rules for every role
@@ -39,6 +39,6 @@ as cards, nudges stalled agents, delivers subagents' reports to their owner and 
 3. Write scope, approvals in the user's exact words, decisions, milestones and handoffs into the ticket as they happen, because your context may be compacted at any time: after a compaction, reread your role and the ticket. Each record's time is the output of `date -u +%Y-%m-%dT%H:%MZ`: `reference/tickets.md`.
 4. Paseo agents are for work run under Paseo, never your provider's built-in subagents, because the plugin sees only Paseo agents: `reference/paseo.md`. Outside Paseo, use the harness's own means: `hosts/outside-paseo.md`.
 5. Use absolute paths in everything you write for another agent, because it works in another directory.
-6. Never push to the base branch, merge without the user's acceptance, deploy, or delete work that has not landed, because none of these can be undone: only the user's Accept press accepts (`phases/accept.md`).
+6. Never push to the base branch, merge without the user's acceptance, deploy, or delete work that has not landed, because each is the user's call: only the user's Accept press accepts (`phases/accept.md`).
 7. Write shell commands that need no approval, because nobody may be there to give it: `reference/shell.md`.
 8. Write as if the repository were public, because it may be published: no real names, paths, hosts or emails from this machine in code, tests, fixtures or docs; use neutral examples (`notes-app`, `/home/user/project`, `alex@example.com`).

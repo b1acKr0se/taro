@@ -1,6 +1,6 @@
 # Formats the plugin reads
 
-Every agent reads this page before its first turn ends; an owner, again before asking the user anything.
+Every agent reads this page before its first turn ends; an owner, again before any question.
 
 ## Gates
 
@@ -52,7 +52,7 @@ surprise: Out of scope says "no schema change"
 | Key | Rule |
 | --- | --- |
 | `question:` | Stands alone on the card in about three lines at most. Never write "three options" or "see above". |
-| `blocking:` | `true` stops you until the user answers: every owner question before the plan's approval (the plugin makes it so), the plan approval, anything destructive, a surprise after approval. With `false`, go on with `default` at once. |
+| `blocking:` | Set `true` only for a real gate; it stops you until answered: every owner question before the plan's approval (the plugin makes it so), the plan approval, anything destructive, a surprise after approval. With `false`, go on with `default` at once. |
 | `options:` | Each `label` is a few words that answer the question, with no `…`. Never offer an option that only means "type something else" (Other, Change…): every card has a text box. |
 | `surprise:` | After the round's approval only: the approved criterion or Out of scope line the answer would change. |
 | `images:` | Pictures under an option, one `file — caption` per line: `reference/images.md`. |
