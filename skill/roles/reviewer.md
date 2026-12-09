@@ -35,7 +35,7 @@ again when the owner sends you a verdict for the next round.
    | --- | --- |
    | Does what was asked | the user's intent and each outcome criterion, with the evidence that shows it; for a visible change, what step 2 found, named, e.g. "values start at one x in Goal/Result/Size rows; no placeholder text; Children shown with 3 children" |
    | Correct and robust | bugs with a concrete triggering input or state, error paths, edge cases with a realistic path, behaviour across restarts and retries |
-   | Tested | each changed behaviour has a test with realistic inputs that would fail if it regressed; a bug fix keeps its reproduction, which must fail before the fix (`templates/definition-of-done.md`); a missing test is a Medium finding |
+   | Tested | each changed behaviour has a test with realistic inputs that would fail if it regressed; the tests cover the input space (empty, zero, maximum, rounding, ordering), not the code's own assumption; a bug fix keeps its reproduction, which must fail before the fix (`templates/definition-of-done.md`); a missing or empty test is a Medium finding |
    | Safe and compatible | secrets, injection, private data in the repository (SKILL.md rule 8); callers, APIs and stored data still compatible; the repository's own rules followed |
    | Past escapes | run `taro escapes`; check the change against each escape that could recur in it; say how many were listed and which applied |
 

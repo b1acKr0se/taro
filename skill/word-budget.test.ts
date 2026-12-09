@@ -28,7 +28,7 @@ const BUDGETS: Record<string, number> = {
   "SKILL.md": 540,
   "roles/owner.md": 1040,
   "roles/manager.md": 2050,
-  "roles/reviewer.md": 1438,
+  "roles/reviewer.md": 1458,
   "roles/implementer.md": 456,
   "roles/researcher.md": 388,
   "levels/light.md": 300,
