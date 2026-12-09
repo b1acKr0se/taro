@@ -55,7 +55,7 @@ const KEPT: Record<string, string[]> = {
   "skill/phases/delivery.md": ["## The branch", "## The records", "done: ", "waiting: acceptance of"],
   "skill/phases/accept.md": ["**Pull request**", "**Local branch**"],
   "skill/reference/images.md": ["## Plan mockups", "## Screenshots"],
-  "skill/reference/paseo.md": ["## A subagent", "## A task owner"],
+  "skill/reference/paseo.md": ["## A subagent (task owner only)", "## A task owner (manager only)"],
   "skill/roles/manager.md": ["## A brand new project", "## Reopened tickets"],
   "templates/permission-rules.md": [
     "- root:", "- home:", "- working-directory:", "- system:", "- top-level:", "- unguarded-variable:",
@@ -176,6 +176,15 @@ const PLACEHOLDERS: Record<string, string[]> = {
   "templates/suggestions.md": [],
 };
 
+/**
+ * A heading is kept only as a whole line: `## Records` must not pass through `## Records the plugin
+ * writes`. Any other string may sit inside a line.
+ */
+function keeps(text: string, kept: string): boolean {
+  if (!kept.startsWith("#")) return text.includes(kept);
+  return text.split("\n").some((line) => line.trimEnd() === kept);
+}
+
 function placeholders(text: string): string[] {
   return [...new Set((text.match(/\{\{[^}]+\}\}/g) ?? []).map((found) => found.slice(2, -2)))].sort();
 }
@@ -184,7 +193,7 @@ describe("strings the plugin reads", () => {
   for (const [file, strings] of Object.entries(KEPT)) {
     it(`${file} keeps them`, () => {
       const text = read(file);
-      expect(strings.filter((kept) => !text.includes(kept))).toEqual([]);
+      expect(strings.filter((kept) => !keeps(text, kept))).toEqual([]);
     });
   }
 });
