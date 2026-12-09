@@ -19,7 +19,7 @@ describe("the local-branch accept path (TR-109)", () => {
 
   it("covers a moved head, a dirty or switched main checkout, a moved base and the fast-forward, in that order", () => {
     const path = accept.slice(accept.indexOf("**Local branch**"));
-    const steps = ["is not the recorded review head", "uncommitted or untracked changes, or is not on", "The base branch moved", "merge --ff-only"].map((step) => path.indexOf(step));
+    const steps = ["is not the recorded review head", "uncommitted or untracked changes, or is not on", "If the base branch moved", "merge --ff-only"].map((step) => path.indexOf(step));
     expect(steps.every((at) => at > 0)).toBe(true);
     expect([...steps].sort((left, right) => left - right)).toEqual(steps);
   });
@@ -29,8 +29,8 @@ describe("the local-branch accept path (TR-109)", () => {
   });
 
   it("presents again on any conflict, and records NOT-MERGED only for the main checkout", () => {
-    expect(accept).toContain("Any conflict, even one you resolved, or failing checks → the user has not seen it: present it again.");
-    expect(accept).toContain("record **NOT-MERGED** with the reason");
+    expect(accept).toContain("If there was any conflict, even one you resolved, or the checks fail: the user has not seen it; present it again.");
+    expect(accept).toContain("Record **NOT-MERGED** with the reason");
     expect(tickets).toMatch(/- \*\*NOT-MERGED\*\*: [\s\S]*`NOT-MERGED \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z — /);
   });
 });
@@ -52,9 +52,9 @@ describe("the pull-request accept path (TR-110)", () => {
   });
 
   it("never falls back to another method, and closes a merged pull request whose local base could not follow", () => {
-    expect(path).toContain("GitHub refusing the method → never try another: record **NOT-MERGED**");
+    expect(path).toContain("If GitHub refuses the method: never try another. Record **NOT-MERGED**");
     expect(path).toContain("local <base> not updated: <reason>");
-    expect(path).not.toContain("record **NOT-SYNCED**");
+    expect(path).not.toContain("**NOT-SYNCED**");
   });
 });
 
@@ -68,6 +68,6 @@ describe("where the acceptance card goes (TR-131)", () => {
   });
 
   it("tells the owner to move the ticket itself when the plugin's write failed", () => {
-    expect(delivery).toMatch(/if\s+the ticket still reads Awaiting acceptance, the plugin's write failed: move it yourself/);
+    expect(delivery).toMatch(/[Ii]f\s+the ticket still reads Awaiting acceptance, the plugin's write failed: move it yourself/);
   });
 });

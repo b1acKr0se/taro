@@ -1,56 +1,41 @@
 # Review
 
-The work is built: an independent reviewer checks it before delivery. With pull-request delivery,
-push your branch and open the PR as a **draft** now (title and body: `phases/delivery.md`). A round
-on the PR is the reviewer's **Review**, your **Verdict** after fixing, then the next Review, each a
-PR comment, until a review is clean.
+For the owner, once the work is built: run an independent review, answer it, and record it before delivery.
 
-## The round
+## Gates
 
-- **medium:** one independent reviewer (`roles/reviewer.md`), started like an implementer with
-  `taro.role=reviewer` and the strongest model for risky code. Give it the user's words, criteria, range and the PR's URL. For a visible change, give it the delivery screenshots' absolute paths
-  (`phases/delivery.md`): it looks at those before the code, in the same round, with no new ones.
-- **high:** a reviewer over the combined diff. If it found a **High finding**, the next review is a
-  full re-review of the whole branch after your fixes, whatever their size; otherwise a fix check.
+- Never fix a behaviour finding without a test that fails without the fix; a text-only fix needs none.
+- Never archive a reviewer before its last review: it holds the context.
 
-**Every** review checks test sufficiency: each changed behaviour has a test that would fail if it
-regressed; a bug fix keeps its reproduction; tests cover the input space (empty, zero, maximum,
-rounding, ordering), not the code's own assumption. A missing or empty test for a changed behaviour
-is a Medium finding.
+## Steps
 
-## Your verdict
+1. Open the pull request now, if the delivery is by pull request: push your branch and open it as a **draft**. Its title and body: `phases/delivery.md`.
+2. Capture the screenshots, if the change is visible: `reference/images.md`, Screenshots. The reviewer judges these, with no new ones.
+3. Start the reviewer (`roles/reviewer.md`) like an implementer, with `taro.role=reviewer` and its model from `reference/model-tiers.md`. Give it the user's words, the criteria, the range, the PR's URL and the screenshots' absolute paths.
+   - Medium: one independent reviewer.
+   - High: one reviewer over the combined diff.
+   - Every review checks test sufficiency as `roles/reviewer.md` says.
+4. Verify every finding against the code yourself: valid, partly valid or invalid, with evidence.
+   - If a finding is **Plausible**: run it before you fix it.
+   - Confirm or correct its level, and write "re-graded" in the verdict when you change it.
+5. Fix every valid finding; a behaviour fix comes with a test that fails without it.
+   - If a finding is a **Question** (a preference the user did not settle: a label, wording, density, a layout), or is really one: decide it as a RULING. Ask with `surprise:` only when the answer would change an approved criterion or Out of scope line.
+   - Put follow-ups in FINAL's Limitations.
+6. Write `$TARO_EVIDENCE/<ID>/verdict-<n>.md` from `templates/verdict-comment.md` and post it on the PR, if there is one.
+   - If you disagree with the reviewer's overall verdict: say so in its first sentence.
+7. Choose the next review.
+   - Skip it when the review found no High finding, each fix is text-only or has a failing-before test, and the suite passed after the last fix. Still post the verdict, and say so in REVIEW.
+   - Ask for a full re-review of the whole branch when the fix diff changes more than half as many lines as the reviewed change (`git diff --shortstat`), or when a fix changed the approach.
+   - If the ticket is high and the review found a High finding: the next review is a full re-review of the whole branch after your fixes, whatever their size.
+   - Otherwise ask for a fix check.
+8. Send the verdict's path to the same reviewer with `paseo send` for the next review. Add each test's failing output from before its fix (at the reviewed head, or with the fix reverted) and the suite's `taro check` result, which it reads and does not rerun.
+   - If the reviewer is gone: start a fresh one with the user's words, the criteria, the PR's URL and your verdict.
+   - If a later review raises new findings: fix them and have them reviewed once more. If they still fail after that: record a RULING, and use `review-dispute` only with `surprise:`.
+   - If you skipped the next review: go to step 9.
+9. Record a REVIEW (`reference/tickets.md`, Records: its format). One record may cover several rounds.
+   - Its first line quotes the latest review's bottom line (the words after `Overall:` or `Overall now:`). It answers every finding (fixed, or rejected with the reason) and says what was re-checked: a fix check or a full re-review, with its range.
+   - One `findings:` line per author model of the reviewed code. Name the model as the author's EXECUTION record does. Count the valid findings at your grade that were first raised in the rounds this record covers.
+   - A plan review or a self-review has no quoted bottom line and no `findings:` line.
+   - Its last line is `verdict: findings`, or `verdict: clean` once nothing is left to fix. A clean verdict brings `phases/delivery.md`, with what the delivery still lacks.
 
-Verify every finding against the code yourself: valid, partly valid or invalid, with evidence; run
-a **Plausible** one before fixing it. Confirm or correct its level ("re-graded" in the verdict). Fix
-every valid finding, with a test that fails without the fix. Decide each **Question** (a preference
-the user did not settle: a label, wording, density, a layout), and a finding that is really one, as
-a RULING; ask (with `surprise:`) only when the answer would change an approved criterion or Out of
-scope line. Follow-ups go into FINAL's Limitations.
-
-Write `$TARO_EVIDENCE/<ID>/verdict-<n>.md` from `templates/verdict-comment.md` and post it on the
-PR, if any; where you disagree with the reviewer's overall verdict, say so in its first sentence.
-Send its path to the same reviewer (`paseo send`: it still holds the context) for the next review,
-with each test's failing output from before its fix (at the reviewed head, or with the fix reverted)
-and the suite's `taro check` result, which it reads, not reruns. Archive a reviewer only after its
-last review; if it is gone, start a fresh one with the user's words, criteria, the PR's URL and your
-verdict.
-
-**Skip the next review** when the review found no High finding, each fix is text-only or has a
-failing-before test, and the suite passed after the last fix; still post the verdict, and say so in
-REVIEW. Ask for a **full re-review** when the fix diff changes more than half as many lines as the
-reviewed change (`git diff --shortstat`), or a fix changed the approach. A later review's new
-findings are fixed and reviewed once more; still failing after that → a RULING (`review-dispute`
-only with `surprise:`).
-
-## The record
-
-Record a **REVIEW** (`reference/tickets.md`): its first line quotes the latest review's bottom line
-(the words after `Overall:` or `Overall now:`) and answers every finding (fixed, or rejected with
-the reason), with what was re-checked (fix check or full re-review, and its range). Then one line
-per author model of the reviewed code: `findings: <model> — high <n>, medium <n>, low <n>`, the
-model as the author's EXECUTION record names it (valid findings at your grade, first raised in the
-rounds this record covers); a plan review or self-review has neither. Its last line is
-`verdict: findings`, or `verdict: clean` once nothing is left to fix, which brings
-`phases/delivery.md`, filled with what the delivery still lacks. FINAL's How it was verified quotes
-the same bottom line with the comment's link, then what your verdict fixed when no review followed
-it.
+A round on a PR is three comments: the reviewer's Review, your Verdict after fixing, then the next Review. Rounds go on until a review is clean.

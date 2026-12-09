@@ -1,86 +1,55 @@
 # Delivery
 
-The review is clean: present the work so the user can accept it. The plugin's message above this
-page lists what the ticket still lacks for Accept; each item below says how to supply it.
+For the owner, once the review is clean: present the work so the user can accept it. The plugin's message above this page lists what the ticket still lacks for Accept; these steps supply each item.
+
+## Gates
+
+- Only the user's press of Accept accepts: never ask them to accept or merge. `phases/accept.md`.
+- Never deliver with a question of yours open: the plugin takes the ticket back to In Progress.
+- Any visible change, at every level, has screenshots: a reason never replaces them.
 
 ## The branch
 
-- **Pull-request delivery:** once local checks pass, push `taro/<id>` and open the PR (a draft when
-  an independent review runs, then mark it ready; ready at once after a self-review). CI is not a
-  gate.
-  - **Title and body are yours, never the commit's:** `gh pr create --draft --title '<title>'
-    --body-file <file>`, never `--fill` (it copies a lone commit's message). Default title:
-    `<ID>: <outcome in user terms>`, usually the ticket title, at most about 70 characters, no
-    Conventional Commit prefix. Default body: `templates/pull-request.md`, neutral (SKILL.md
-    rule 8). Before Awaiting acceptance, bring the body up to date with `gh pr edit --body-file`.
-  - **The repository's conventions win:** a PR template (`.github/pull_request_template.md`, or one
-    under `.github/PULL_REQUEST_TEMPLATE/` or `docs/`) is the body instead; a title format in its
-    instructions (AGENTS.md, CLAUDE.md, CONTRIBUTING) replaces the default, and if they forbid
-    ticket IDs in titles, leave the ID out.
-  - The plugin warns on the Accept card when a default-template body is empty, copies the commit
-    message or lacks the template's headings; it never blocks Awaiting acceptance. Fix the body, or when the template truly does not fit
-    (a repository rule) append `PR-TEMPLATE <time> — <why>` to the ticket.
-- **Local-only delivery:** leave a clean branch that fast-forwards from the base branch.
+1. Run the final checks as `taro check -- <command>` on a clean tree. A command that passed at this commit is not rerun.
+2. Deliver by pull request, if that is the project's delivery: push `taro/<id>` and open the PR once local checks pass. CI is not a gate.
+   - If an independent review ran: the PR is already a draft; mark it ready now.
+   - If it was a self-review: open the PR ready at once.
+   - Write the title and body yourself, never from the commit: `gh pr create --title '<title>' --body-file <file>`, adding `--draft` before a review. Never use `--fill`: it copies a lone commit's message.
+   - Default title: `<ID>: <outcome in user terms>`, usually the ticket title. Keep it to about 70 characters, with no Conventional Commit prefix.
+   - Default body: `templates/pull-request.md`, kept neutral (SKILL.md rule 8).
+   - If the repository has a PR template (`.github/pull_request_template.md`, or one under `.github/PULL_REQUEST_TEMPLATE/` or `docs/`): use it as the body instead.
+   - If the repository's instructions (AGENTS.md, CLAUDE.md, CONTRIBUTING) give a title format: it replaces the default. If they forbid ticket IDs in titles: leave the ID out.
+   - If the Accept card warns about the body (empty, a copied commit message, or missing the template's headings): fix the body. If the template truly does not fit, because of a repository rule: append `PR-TEMPLATE <time> — <why>` to the ticket. The warning never blocks Awaiting acceptance.
+   - Before Awaiting acceptance, bring the body up to date with `gh pr edit --body-file`.
+3. Deliver as a local branch otherwise: leave a clean branch that fast-forwards from the base branch.
 
-## Show it as the user will see it
+## Screenshots
 
-Any visible change, at every level, has screenshots; a reason never replaces them (`screenshots: none — nothing drawn: <why>` is for server, test or docs changes). One list captures, records and delivers: `reference/images.md`.
-
-- Capture only the surfaces the diff touches, cropped to the changed part, with **realistic
-  content** (real length and markup, neutral names): one shot per distinct visual change, in one
-  theme and viewport. Add a second theme or viewport only where the change differs there, and a
-  stress case (longest, most, emptiest) only where the change could break.
-- **Themes:** drawn changes (an element, style, colour, icon) show one shot in dark and one in
-  light; wording alone needs one theme.
-- **Coverage map:** list each screen section or state the diff renders, changes, moves or re-wraps
-  (only those; when unsure, include it) and the screenshot that shows it, as EVIDENCE `coverage:`
-  lines. Capture each with data that exercises it: a parent with children for a children section, a
-  long value for a value column. A changed section with no screenshot is not delivered; with
-  screenshots, Accept is refused without the map.
-- **User's-eyes pass:** open every screenshot and read it against the user's words as a picky user
-  would. On each changed screen write down whether label and value columns and row edges line up,
-  and any fallback or placeholder text (Unknown, undefined, null, NaN, `{}`, `[object Object]`, an
-  empty label). Reject those and also: mismatched sibling controls; clipped, overlapping or covered
-  UI (a keyboard over a button); see-through layers; raw markup or escaped HTML; wrong case; leftover
-  debug text. Fix and re-capture, or name it in FINAL as a limitation.
-- Record the result as the EVIDENCE `ux:` line, per changed screen; a reviewer's visual verdict goes
-  on it too; with screenshots, Accept is refused without it. Images: `reference/images.md`.
+4. Use the screenshots from review; recapture any screen a fix changed: `reference/images.md`, Screenshots.
+   - If nothing is drawn (a server, test or docs change): write `screenshots: none — nothing drawn: <why>` instead.
 
 ## The records
 
-1. **No question of yours open:** each answered, or withdrawn when the user answered it in words or
-   it no longer applies. One you went on with by default after approval is a RULING; delivery closes
-   it. The plugin takes a delivery with an open question back to In Progress.
-2. **EVIDENCE** (`reference/tickets.md`): the checks with results, the review outcome, the `ux:`
-   line and coverage map, the screenshots in `$TARO_EVIDENCE/<ID>/` (the ones the coverage map names), or, when nothing is drawn, `screenshots: none — nothing drawn: <why>`. An investigation needs at least one `check:` line.
-   Run the final checks as `taro check -- <command>` on a clean tree (a pass at this commit is not rerun): `taro deliver` offers their results as
-   `check:` lines, recorded when you pass `--evidence-from-checks`.
-3. **FINAL** (`--final-summary`, `templates/final.md`: What changed ≤5 bullets, How it was verified
-   ≤3, Limitations ≤3, Rulings ≤5 when you made any, the revision line).
-4. **`taro deliver <ID>`**: it reads the PR and its head with gh (your branch head for local
-   delivery), records `pr:` and `review-head:` in EXECUTION (Accept merges that head), fills FINAL's
-   revision line and moves the ticket to **Awaiting acceptance**. When Accept would refuse, it lists
-   what is missing and writes nothing.
-
-The user accepts or requests changes from the card under your newest `done:` message: end the
-delivering turn with `done: …`
-and any later reply while you await acceptance with `waiting: acceptance of <ID>`.
+5. Close each question of yours: answered, or withdrawn when the user answered it in words or it no longer applies. One you went on with by default after approval is a RULING, and delivery closes it.
+6. Record EVIDENCE (`reference/tickets.md`, EVIDENCE): the checks with results, the review outcome, the `ux:` line and `coverage:` map, and the screenshots in `$TARO_EVIDENCE/<ID>/` that the map names. When nothing is drawn, the `screenshots: none — nothing drawn:` line replaces the last three.
+   - `taro deliver` offers your `taro check` results as `check:` lines; pass `--evidence-from-checks` to record them.
+   - If the ticket is an investigation: it needs at least one `check:` line.
+7. Write FINAL with `--final-summary`, from `templates/final.md`.
+8. Run `taro deliver <ID>`. It reads the PR and its head with gh (your branch head for a local branch) and records `pr:` and `review-head:` in EXECUTION; Accept merges that head. It fills FINAL's revision line and moves the ticket to **Awaiting acceptance**.
+   - If Accept would refuse: it lists what is missing and writes nothing. Supply it and run it again.
+9. The user accepts or requests changes from the card under your newest `done:` message: end the delivering turn with `done: …` and any later reply while you await acceptance with `waiting: acceptance of <ID>`.
 
 ## After delivery
 
-- **An investigation** delivers as any ticket, FINAL with recommended next steps. Awaiting acceptance, "build it" in chat: set In Progress, drop the `investigation` label, plan children, ask scope-approval.
-
-- **Request changes:** the user's words arrive as a message, and the plugin has already moved the
-  ticket back to In Progress (if the ticket still reads Awaiting acceptance, the plugin's write
-  failed: move it yourself). A small change follows `reference/follow-up.md`; any other is sized like a new
-  task. Return to Awaiting acceptance with a new review head. Words that only ask a question:
-  answer them, and when nothing needs to change, deliver again as it was. Either way the turn that
-  delivers again ends with `done: …`.
-- **The user chats instead** (not from Request changes): the ticket and its card stay. Words that
-  only ask: answer and end with `waiting: acceptance of <ID>`. Words that need a change: move to In
-  Progress first (a small one: `reference/follow-up.md`), then deliver again. A blocking question back to the user ends the delivery (the
-  plugin moves the ticket to In Progress and records DELIVERY-ENDED); once answered, deliver again.
-- **Only the user's press of Accept accepts.** Never ask them to accept or merge, in a decision or in
-  words: the card is the only Accept. Words in chat ("I merged it", "looks good") are never one:
-  verify what they ask, report, and wait. ACCEPTANCE and Done are written only after the plugin hands
-  you an Accept (`phases/accept.md`), even when the user merged the PR themselves.
+10. If the ticket is an investigation: it delivers as any ticket, with recommended next steps in FINAL.
+    - If the user says "build it" while it is Awaiting acceptance: set In Progress, drop the `investigation` label, plan children and ask `scope-approval`.
+11. If the user presses Request changes: their words arrive as a message, and the plugin has already moved the ticket back to In Progress. If the ticket still reads Awaiting acceptance, the plugin's write failed: move it yourself.
+    - A small change follows `reference/follow-up.md`. Size any other like a new task.
+    - Return to Awaiting acceptance with a new review head.
+    - Words that only ask a question: answer them. When nothing needs to change, deliver again as it was.
+    - Either way, the turn that delivers again ends with `done: …`.
+12. If the user chats instead: the ticket and its card stay.
+    - Words that only ask: answer, and end with `waiting: acceptance of <ID>`.
+    - Words that need a change: move the ticket to In Progress first, then deliver again. A small change follows `reference/follow-up.md`.
+    - Words that say it is accepted ("I merged it", "looks good") are never an Accept: verify what they ask, report, and wait.
+13. If you must ask the user a blocking question: it ends the delivery. The plugin moves the ticket to In Progress and records DELIVERY-ENDED. Once it is answered, deliver again.
