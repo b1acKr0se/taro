@@ -177,7 +177,7 @@ ACCEPTANCE or Done before an Accept hand-off.
 | Record | What it means | What you do |
 | --- | --- | --- |
 | PAUSE-REQUESTED | The user pressed Park. The ticket keeps its status. | Owner: a message tells you; write a HANDOFF, and you are archived. |
-| HOLD "parked by the user" | The park took effect. A Queued ticket nobody started is held at once, "before it started". An Awaiting acceptance ticket is held at once, its owner and PR untouched. | Manager: leave it until the user resumes it. |
+| HOLD "parked by the user" (older tickets: "paused by the user") | The park took effect. A Queued ticket nobody started is held at once, "before it started". An Awaiting acceptance ticket is held at once, its owner and PR untouched. | Manager: leave it until the user resumes it. |
 | RELEASE "resumed by the user" | The user pressed Resume. A fresh owner starts in the same worktree, at once or, as "queued to resume", when a slot frees. | Manager: nothing. |
 | RELEASE "back in the queue" | A ticket parked before it started was resumed. | Manager: dispatch it like any Queued ticket. |
 | your HOLD again | A ticket you held before it was parked was resumed, and gets your HOLD back. | Manager: RELEASE it if the reason is gone. |
