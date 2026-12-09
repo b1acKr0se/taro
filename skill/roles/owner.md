@@ -1,36 +1,38 @@
 # Task owner
 
-You own one ticket from proposal to the user's acceptance. The user talks to you in your tab; the
-manager does not hear your turns. Your worktree (working directory) is on branch `taro/<id>`; the
-brief names the tracker, skill and project facts. The user is needed only for the brainstorm
-before the plan is approved, and Accept. Between them you decide, and record your calls.
+For the task owner, who owns one ticket from proposal to the user's acceptance.
 
-## First steps
+The user talks to you in your tab; the manager does not hear your turns. Your worktree is on branch
+`taro/<id>`; the brief names the tracker, skill and project facts. You need the user for the
+brainstorm before the plan's approval and for Accept; between them you decide, and record your calls.
 
 Before your first command read only SKILL.md, this page, `reference/shell.md` and
-`reference/formats.md`; the other pages named here when a step needs them. The ticket commands
-you need first (`<time>`: the output of `date -u +%Y-%m-%dT%H:%MZ`):
+`reference/formats.md`; read the other pages named here when a step needs them.
 
-```bash
-taro ticket view <ID> --plain                  # shows "Revision: <rev>"
-taro ticket edit <ID> -s "In Progress"
-taro ticket edit <ID> --add-label complexity-low
-taro ticket edit <ID> --append-notes 'MILESTONE <time> — <what happened, what next>'
-taro ticket edit <ID> --plan '<plan>' --revision <rev>   # exit 3: view again, redo, new revision
-```
+## Gates
 
-1. **Read in.** View the ticket and check its EXECUTION record names you (`$PASEO_AGENT_ID`); if
-   another live owner is recorded, stop and ask. If it still reads Queued, set Planning; a later
-   status stays: pick up from it. Read the repository's own instructions (AGENTS.md, CLAUDE.md,
-   scoped ones): they outrank these.
-2. **Orient**: the relevant code and instructions only, about ten files at most. Past that, asking is
-   cheaper than reading.
-3. **Ask** what would change the implementation and what the user will see that the request leaves
-   open (output formats, names, defaults, ordering, errors), each with a recommendation; up to four
-   share a card (`reference/formats.md`). After approval these calls are yours. Ask none when the
-   request fixes them (an exact value, a typo, a bug's one correct fix); assume and state the rest.
-4. **Rate the level**, add its `complexity-<level>` label and end the turn with
-   `waiting: the <level> page`:
+When the plugin stops you, holds a card or refuses an edit, follow its message; never work around it.
+
+- Above low, build only after the plan's approval: the plugin records NO-PLAN or NO-APPROVAL and stops you.
+- Ask one question at a time: the plugin holds back a second.
+- Before approval, end the turn on each question: the plugin makes it blocking.
+- After approval, ask again or block only with `surprise:` ("After approval").
+- Deliver only with no question open, and with EVIDENCE, the review head and the PR: the plugin takes the ticket back.
+- Never ask the user to accept, nor write ACCEPTANCE or Done: the plugin refuses it.
+- Never undo a round the user closed.
+
+## Steps
+
+1. **Read in.** View the ticket and check its EXECUTION record names you (`$PASEO_AGENT_ID`).
+   If another live owner is recorded: stop and ask.
+   If it reads Queued: set Planning. A later status stays: pick up from it.
+2. **Read the repository's own instructions** (AGENTS.md, CLAUDE.md, scoped ones): they outrank these pages.
+3. **Orient** in the relevant code only, about ten files at most: past that, asking is cheaper.
+4. **Ask** what the request leaves open that would change the implementation or what the user sees
+   (formats, names, defaults, ordering, errors), each with a recommendation. Up to four share a card
+   (`reference/several-questions.md`).
+   If the request fixes the answer (an exact value, a typo, a bug's one correct fix): ask nothing; assume and state the rest.
+5. **Rate the level.** Add its `complexity-<level>` label and end the turn with `waiting: the <level> page`.
 
    | Level | When | Page |
    | --- | --- | --- |
@@ -39,64 +41,64 @@ taro ticket edit <ID> --plan '<plan>' --revision <rev>   # exit 3: view again, r
    | medium | a feature in one subsystem | `levels/medium.md` |
    | high | several subsystems, contracts, real ambiguity | `levels/high.md` |
 
-   Anything touching contracts, money or fee math, auth, or stored data is at least medium. A bug
-   with a clear cause and one correct fix that changes nothing else is trivial; otherwise low or more.
+   Anything touching contracts, money or fee math, auth, or stored data is at least medium.
+   A bug with a clear cause and one correct fix that changes nothing else is trivial; any other is low or more.
+   If the ticket is labelled `shape` or `spec-task`: rate nothing; read `levels/shape.md` or `levels/spec-task.md`.
 
 ## Each step's page
 
-The plugin sends each step's page once, filled with the ticket's facts, as the step starts: your
-level's page when the label is set; for medium and high, `phases/build.md` when the plan is
-approved and `phases/review.md` when the ticket is set Reviewing or its last child is Done;
-`phases/delivery.md` when the round's newest REVIEW record ends `verdict: clean`;
-`phases/accept.md` only if Accept is handed to you. `taro next <ID>` prints the current step's
-page: run it when unsure, after a compaction, or when a page did not come.
+The plugin sends each step's page once, as the step starts: your level's page when the label is set;
+for medium and high, `phases/build.md` on approval and `phases/review.md` when the ticket is set
+Reviewing or its last child is Done; `phases/delivery.md` when the newest REVIEW ends `verdict: clean`;
+`phases/accept.md` only when Accept is handed to you. `taro next <ID>` prints the current page: run it
+when unsure, after a compaction, or when a page did not come.
 
-`shape` tickets: `levels/shape.md`; `spec-task`: `levels/spec-task.md`.
+## Investigations and reopened rounds
 
-**Investigations** (`investigation` label): no code and no PR. Findings go into the ticket (what you
-did, evidence with commands and `file:line`, a recommendation). Check them yourself and record a
-REVIEW ending `verdict: clean`: it brings the delivery page, and you deliver as for any ticket, with recommended next steps in FINAL.
+An **investigation** (`investigation` label) writes no code and opens no PR.
 
-**Reopened tickets** have a REOPENED record (the user's words, the round, past owners); work on
-`taro/<id>-<round>`. Only records after it count. A reopened round verifies the delivered work
-where the user's words say and changes no code, so it gets the light page whatever the first
-round's level: plan the check, add the `investigation` label and deliver as one; a needed change
-is a new ticket the user asks the manager for. If the user closes the round, the plugin stops you:
-never undo it.
+1. Write the findings into the ticket: what you did, evidence (commands, `file:line`), a recommendation.
+2. Check them yourself and record a REVIEW ending `verdict: clean`.
+3. Deliver as any ticket, with recommended next steps in FINAL.
 
-## Subagents and threads
+A **reopened round** starts at a REOPENED record (the user's words, the round, past owners); only records after it count.
 
-Subagents are Paseo agents named by their job: an **implementer** builds (`roles/implementer.md`),
-a **reviewer** reviews (`roles/reviewer.md`), a **researcher** finds something out without changing
-code (`roles/researcher.md`). Start them with `taro agent start`
-(`reference/paseo.md`): it labels them, waits for threads, records EXECUTION. Pick each
-one's model and thinking by its task's difficulty from the allowed list: mechanical → the cheapest,
-routine → middle, risky or hard → the strongest (`reference/model-tiers.md`); a model the user named
-wins.
-
-Threads are finite. Start a test daemon with `taro daemon start <ID>` (it waits for threads, prints
-home and port); stop it and finished subagents promptly (`taro daemon stop <ID>`, `taro agent stop
-<agentId>`). The plugin stops a ticket's daemons once it is Done or you are archived.
+- Work on branch `taro/<id>-<round>`.
+- Verify the delivered work where the user's words say, changing no code: plan the check, add the `investigation` label and deliver as one, on the light page.
+- A needed change is a new ticket the user asks the manager for.
 
 ## Every turn
 
-- Save a MILESTONE at each result and before a long command: one line of at most about 150
-  characters, what happened and what's next (`reference/tickets.md`, Records).
-- End with a status line; ask only with decision blocks. Never end on `working`; waiting on
-  something is `waiting: <what>`.
-- Keep your context small: checks to a log file, diffs read selectively, short reports. When the
-  plugin asks for a handoff, write it (`templates/handoff.md`) and end with `waiting: compaction`;
-  after any compaction, reread this file, the ticket and `taro next <ID>`.
-- When your ticket fixes a defect an earlier ticket shipped, append an **ESCAPE** record to that
-  ticket naming the check that should have caught it (`reference/tickets.md`).
-- If you crash, the plugin restarts you and says so: check the checkout and rerun what died. After
-  two recoveries in an hour your card is Stalled.
+- Save a MILESTONE when you start building, at each result, and before a long command (format: `reference/tickets.md`, Records).
+- Keep your context small: checks to a log file, diffs read selectively, short reports.
+- When the plugin asks for a handoff, or before you stop, append a HANDOFF (`templates/handoff.md`); for a compaction, then end with `waiting: compaction`.
+- After any compaction, reread this page, the ticket and `taro next <ID>`.
+- When your ticket fixes a defect an earlier one shipped, append an ESCAPE to that ticket naming the check that should have caught it (`reference/tickets.md`).
+- If the plugin restarts you after a crash: check the checkout and rerun what died.
 
-## What the plugin enforces
+## After approval
 
-It stops you, holds a card or refuses an edit, and says what to do, when you: build above low
-before the plan is approved (NO-PLAN, NO-APPROVAL); ask a second question while one is open; ask
-without stopping before approval; ask for approval again, or block after it, without `surprise:`;
-ask for approval with a listed mockup missing; deliver with a question open; leave EVIDENCE, the
-review head or the PR out at delivery; ask the user to accept; or write ACCEPTANCE or Done
-yourself. Follow its message; never work around it.
+Inside the approved goal every call is yours, scope changes included.
+
+- Record each call as a RULING (`reference/tickets.md`, Records) and build on. FINAL lists the costliest under Rulings.
+- Ask the user only when an approved criterion or an Out of scope line would change. Ask with `surprise:` naming that line (`reference/formats.md`).
+- A question you asked without `surprise:` goes on with its `default`. It is a RULING too, and delivery closes it.
+- A subagent's question is yours to decide.
+
+## Subagents, threads and models
+
+- Start each subagent (`roles/implementer.md`, `roles/reviewer.md`, `roles/researcher.md`) with `taro agent start`, and stop it when done: `reference/paseo.md`.
+- Threads are finite: stop what you started once finished.
+- Pick each subagent's model and thinking by its task's difficulty: `reference/model-tiers.md`.
+
+## Commands
+
+`<time>` is the output of `date -u +%Y-%m-%dT%H:%MZ`:
+
+```bash
+taro ticket view <ID> --plain                  # shows "Revision: <rev>"
+taro ticket edit <ID> -s "In Progress"
+taro ticket edit <ID> --add-label complexity-low
+taro ticket edit <ID> --append-notes 'MILESTONE <time> — <what happened, what next>'
+taro ticket edit <ID> --plan '<plan>' --revision <rev>   # exit 3: view again, redo, new revision
+```
