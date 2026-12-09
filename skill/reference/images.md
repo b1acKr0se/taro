@@ -70,7 +70,7 @@ options:
 5. **Capture** every shot of the list in one browser run where the project's tooling allows it.
 6. **Do the user's-eyes pass.** Open every screenshot and read it against the user's words as a picky
    user would. On each changed screen, write down whether label and value columns and row edges line
-   up, and any fallback or placeholder text: Unknown, undefined, null, NaN, `{}`, `[object Object]`,
+   up (in rows that share a layout, values start at one x), and any fallback or placeholder text: Unknown, undefined, null, NaN, `{}`, `[object Object]`,
    an empty label.
 7. **Fix what the pass finds**, and re-capture. Reject placeholder text, misalignment, mismatched
    sibling controls, clipped, overlapping or covered UI (a keyboard over a button), see-through
