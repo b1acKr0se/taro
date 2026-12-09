@@ -32,8 +32,7 @@ const KEPT: Record<string, string[]> = {
     "NO-APPROVAL", "RULING", "APPROVAL-REPEATED", "ESCAPE", "CORRECTION",
     "review-head:", "check:", "review:", "ux:", "coverage:", "screenshots: none — nothing drawn:",
     "merge: merged", "merge: not merged —", "merge: none", "verdict: clean", "findings:",
-    "date -u +%Y-%m-%dT%H:%MZ", "## When a command fails", "## Records",
-  ],
+    "date -u +%Y-%m-%dT%H:%MZ", "## When a command fails", "## Records", "## Commands", "## Records the plugin writes", "### EVIDENCE"],
   "skill/templates/plan.md": [
     "## Goal", "## Choices I made", "## What you'll see", "## Mockups", "## Out of scope", "## Parts",
     "## Risks", "## How I'll prove it", "## Size", "— default:", "— depends on:",
@@ -51,13 +50,13 @@ const KEPT: Record<string, string[]> = {
   "skill/levels/high.md": ["— default:", "— depends on:", "REVIEW <time> — plan review by"],
   "skill/levels/medium.md": ["## The approval"],
   "skill/levels/shape.md": ["# Shape tickets"],
-  "skill/roles/owner.md": ["Before your first command read only"],
+  "skill/roles/owner.md": ["Before your first command read only", "## After approval"],
   "skill/phases/review.md": ["verdict: clean", "findings:"],
   "skill/phases/delivery.md": ["## The branch", "## The records", "done: ", "waiting: acceptance of"],
   "skill/phases/accept.md": ["**Pull request**", "**Local branch**"],
-  "skill/reference/images.md": ["## Plan mockups"],
+  "skill/reference/images.md": ["## Plan mockups", "## Screenshots"],
   "skill/reference/paseo.md": ["## A subagent", "## A task owner"],
-  "skill/roles/manager.md": ["## A brand new project"],
+  "skill/roles/manager.md": ["## A brand new project", "## Reopened tickets"],
   "templates/permission-rules.md": [
     "- root:", "- home:", "- working-directory:", "- system:", "- top-level:", "- unguarded-variable:",
   ],
@@ -68,17 +67,6 @@ const KEPT: Record<string, string[]> = {
   "templates/messages/step-delivery.md": ["verdict: clean"],
   "templates/messages/after-done.md": ["A brand new project", "roles/manager.md"],
   "templates/messages/ticket-reopened.md": ["roles/manager.md", "Reopened tickets"],
-};
-
-/**
- * Section headings other pages and messages will cite once the rewrite adds them. Each moves into KEPT
- * when its page has it.
- */
-const SECTIONS_TO_COME: Record<string, string[]> = {
-  "skill/reference/tickets.md": ["## Commands", "## Records the plugin writes", "EVIDENCE"],
-  "skill/reference/images.md": ["## Screenshots"],
-  "skill/roles/owner.md": ["## After approval"],
-  "skill/roles/manager.md": ["## Reopened tickets"],
 };
 
 /** Every page and template, with the placeholders the plugin fills in it. */
@@ -199,8 +187,6 @@ describe("strings the plugin reads", () => {
       expect(strings.filter((kept) => !text.includes(kept))).toEqual([]);
     });
   }
-
-  it.todo(`section headings still to be written: ${JSON.stringify(SECTIONS_TO_COME)}`);
 });
 
 describe("pages and their placeholders", () => {

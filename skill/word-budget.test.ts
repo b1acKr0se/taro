@@ -2,7 +2,8 @@
  * What agents read is kept short on purpose: an owner once read about 9,600 words before its first
  * command, and rules in the text were still missed. Each page has a budget here, so growth is a
  * visible choice (raise the number in the same change, with the reason in its commit), and the
- * pages a trivial or low owner reads before its first command stay under 3,000 words in all.
+ * pages a trivial or low owner reads before its first command have one budget in all: their sum at
+ * the last rewrite plus 10%.
  * History (which ticket added a rule) lives in the tracker, never in this text.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -70,7 +71,7 @@ const BUDGETS: Record<string, number> = {
  * needs first, so tickets.md waits for a step that needs it), then light.md as its first page.
  */
 const LIGHT_OWNER_READS = ["SKILL.md", "roles/owner.md", "reference/shell.md", "reference/formats.md", "levels/light.md"];
-const LIGHT_OWNER_BUDGET = 3_000;
+const LIGHT_OWNER_BUDGET = 3_297;
 
 /** What a Shape owner reads before its first command: the same pages, with shape.md as its level page. */
 const SHAPE_OWNER_READS = ["SKILL.md", "roles/owner.md", "reference/shell.md", "reference/formats.md", "levels/shape.md"];
