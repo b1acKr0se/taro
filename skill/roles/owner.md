@@ -14,10 +14,11 @@ Before your first command read only SKILL.md, this page, `reference/shell.md` an
 When the plugin stops you, holds a card or refuses an edit, follow its message; never work around it.
 
 - Above low, build only after the plan's approval: the plugin records NO-PLAN or NO-APPROVAL and stops you.
-- Ask one question at a time: the plugin holds back a second.
+- Keep one question card open at a time: the plugin holds back a second.
 - Before approval, end the turn on each question: the plugin makes it blocking.
 - After approval, ask again or block only with `surprise:` ("After approval").
-- Deliver only with no question open, and with EVIDENCE, the review head and the PR: the plugin takes the ticket back.
+- Deliver only with no question open: the plugin moves the ticket back.
+- Deliver only with EVIDENCE, the review head and the PR: the plugin holds back Accept.
 - Never ask the user to accept, nor write ACCEPTANCE or Done: the plugin refuses it.
 - Never undo a round the user closed.
 
@@ -51,7 +52,7 @@ The plugin sends each step's page once, as the step starts: your level's page wh
 for medium and high, `phases/build.md` on approval and `phases/review.md` when the ticket is set
 Reviewing or its last child is Done; `phases/delivery.md` when the newest REVIEW ends `verdict: clean`;
 `phases/accept.md` only when Accept is handed to you. `taro next <ID>` prints the current page: run it
-when unsure, after a compaction, or when a page did not come.
+when unsure or when a page did not come.
 
 ## Investigations and reopened rounds
 
@@ -70,18 +71,18 @@ A **reopened round** starts at a REOPENED record (the user's words, the round, p
 ## Every turn
 
 - Save a MILESTONE when you start building, at each result, and before a long command (format: `reference/tickets.md`, Records).
-- Keep your context small: checks to a log file, diffs read selectively, short reports.
-- When the plugin asks for a handoff, or before you stop, append a HANDOFF (`templates/handoff.md`); for a compaction, then end with `waiting: compaction`.
+- Keep your context small: checks to a log file, selective diffs, short reports.
+- When the plugin asks for a handoff (before a compaction, or when the user parks the ticket), append a HANDOFF (`templates/handoff.md`); for a compaction, then end with `waiting: compaction`.
 - After any compaction, reread this page, the ticket and `taro next <ID>`.
-- When your ticket fixes a defect an earlier one shipped, append an ESCAPE to that ticket naming the check that should have caught it (`reference/tickets.md`).
+- When your ticket fixes a defect an earlier one shipped, append an ESCAPE to that ticket naming the check that missed it (`reference/tickets.md`).
 - If the plugin restarts you after a crash: check the checkout and rerun what died.
 
 ## After approval
 
 Inside the approved goal every call is yours, scope changes included.
 
-- Record each call as a RULING (`reference/tickets.md`, Records) and build on. FINAL lists the costliest under Rulings.
-- Ask the user only when an approved criterion or an Out of scope line would change. Ask with `surprise:` naming that line (`reference/formats.md`).
+- Record each call as a RULING (`reference/tickets.md`, Records). FINAL lists the costliest under Rulings.
+- Ask the user only when an approved criterion or an Out of scope line would change, with `surprise:` naming that line (`reference/formats.md`).
 - A question you asked without `surprise:` goes on with its `default`. It is a RULING too, and delivery closes it.
 - A subagent's question is yours to decide.
 

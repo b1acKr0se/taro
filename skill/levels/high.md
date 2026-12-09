@@ -18,12 +18,12 @@ The plan is complete when the brainstorm ends: the one approval settles every ch
    Say what the user needs to know to answer each question.
    If an answer depends on the code: offer a look at it, or a short spike.
 3. **Write the full spec** as the plan (`templates/plan.md`): numbered criteria, Choices I made with a default each, Parts and Risks.
-4. **Create the children**, only for distinct deliverables, each with its definition of done (`templates/definition-of-done.md`), its `--dep` links and its `complexity-` label.
-   If a child touches money, auth, contracts or stored data: add `-l risk` and a Review Focus.
-   Put a child's decisions, mockups and proof in the parent's plan.
-5. **Set the dependencies.** Parallel is the default: a child depends on another only when it uses what that one provides, or changes the same part of a file.
+4. **Decide the dependencies.** Parallel is the default: a child depends on another only when it uses what that one provides, or changes the same part of a file.
    "First", "integration last" or one end-to-end run is no dependency: that run is your check after both are Done.
    If two children change different parts of one file: each marks it `(shared: <the part>)` in Owns, and they still run at once (`phases/build.md`).
+5. **Create the children**, only for distinct deliverables, each with its definition of done (`templates/definition-of-done.md`), the `--dep` links step 4 allows and its `complexity-` label.
+   If a child touches money, auth, contracts or stored data: add `-l risk` and a Review Focus.
+   Put a child's decisions, mockups and proof in the parent's plan.
 6. **Find the holes.** Writing the definitions shows children that disagree and choices nobody made: ask about them before the card.
 7. **Make the mockups** for visible UI: `reference/images.md`, Plan mockups.
    If the project cannot render it: say so in Mockups and draw it as that page says.

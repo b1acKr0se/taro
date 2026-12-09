@@ -26,14 +26,14 @@ function pages(directory = SKILL): string[] {
 
 const BUDGETS: Record<string, number> = {
   "SKILL.md": 540,
-  "roles/owner.md": 1080,
+  "roles/owner.md": 1085,
   "roles/manager.md": 2050,
   "roles/reviewer.md": 1280,
   "roles/implementer.md": 370,
   "roles/researcher.md": 300,
-  "levels/light.md": 355,
+  "levels/light.md": 345,
   "levels/medium.md": 492,
-  "levels/high.md": 585,
+  "levels/high.md": 588,
   "levels/shape.md": 293,
   "levels/spec-task.md": 280,
   "phases/build.md": 470,
