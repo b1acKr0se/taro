@@ -17,7 +17,7 @@ Your calls after approval, RULING and `surprise:` follow `roles/owner.md`, After
 
 ## Steps
 
-1. Save the build's starting MILESTONE (`roles/owner.md`, After approval).
+1. Save the build's starting MILESTONE (`roles/owner.md`).
 2. If you write the code (medium): build it to the definition of done (`templates/definition-of-done.md`): a bug's test fails before the fix.
    - Run the affected tests while building and the full suite once at the end.
    - Commit as you go, following the repository's conventions.
