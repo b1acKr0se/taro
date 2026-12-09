@@ -107,8 +107,11 @@ EVIDENCE, FINAL) are the record of what was built, why and how it was verified.
   reads the turn from `paseo.agents.ref(id).timeline.refetch` (projected), cut at the hook's `turnId`
   (TR-233). Each turn end logs what it read (`[taro] <id> turn ended …`); a missed status line or card
   starts there.
-- Each Claude agent costs about 65 of the host's 2,048 threads; read
-  `/sys/fs/cgroup/pids.current` and `pids.max` before starting agents or daemons.
+- Each Claude agent costs about 65 of the host's 2,048 threads. Subagents on this repository: test
+  with a throwaway daemon (`taro daemon start <ID>`, then `taro daemon stop <ID>`; below), wait while
+  `/sys/fs/cgroup/pids.current` is above 85% of `pids.max` before starting agents, daemons or many
+  processes, stop what you started when done, and after a crash restart check the worktree and rerun
+  what died.
 
 ## Checks
 
