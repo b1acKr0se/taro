@@ -1,4 +1,6 @@
-<!-- SPEC.md at the project root, written by the Shape owner. Every section is filled in the user's terms; a task is small enough for one owner to build and check alone. -->
+<!-- SPEC.md at the project root, written by the Shape owner.
+Fill every section in the user's terms.
+Keep each task small enough for one owner to build and check alone. -->
 # <Project> — spec
 
 ## Product

@@ -1,5 +1,9 @@
-<!-- The ticket description the manager files: the user's words, then at most 5 bullets of notes, one or two lines each (cut, never exceed; leave out a bullet with nothing to say). Keep the user's words; never widen the ask. -->
-<!-- The ticket's title is not part of the brief: it names what the ticket does in a few words. "Brainstorm first", kind, model and priority go in the notes below, never in the title. -->
+<!-- The ticket description the manager files: the user's words, then the manager's notes.
+Keep the user's words; never widen the ask.
+Write at most 5 bullets of notes, one or two lines each: cut, never exceed.
+Leave out a bullet with nothing to say.
+The ticket's title is not part of the brief: it names what the ticket does in a few words.
+"Brainstorm first", kind, model and priority go in the notes, never in the title. -->
 ## User's intent
 
 <The user's request nearly verbatim, with any boundary they stated and the context needed to read it
