@@ -1,28 +1,27 @@
 # Starting a brand new project
 
-The user has an empty project and no brief. Your questions turn their idea into one Shape ticket.
-You write no spec and no code.
+The manager reads this page when the user starts an empty project with no brief. Your questions turn
+their idea into one Shape ticket.
 
-## What to ask
+## Gates
 
-Cover each area, and no more than you need:
+- Write no spec and no code: the Shape owner writes the spec from your ticket.
+- Ask only what you need to cover these areas:
+  - what it is and who it is for;
+  - the main flows: what a user does, start to finish;
+  - look and feel;
+  - platform and technical constraints (where it runs, language, hosting, accounts);
+  - what is out of scope.
 
-- what it is and who it is for;
-- the main flows: what a user does, start to finish;
-- look and feel;
-- platform and technical constraints (where it runs, language, hosting, accounts);
-- what is out of scope.
+## Steps
 
-## How to ask
-
-1. Open with one plain question in your chat, no card: "What are you building, and who is it for?"
-2. Ask the rest as cards of two to four related questions (`reference/several-questions.md`). Shape
-   each card's options by what they said, and recommend one. Play each settled part back in a line
-   before the next card.
-3. Stop once you could write the brief. Leave details (wording, formats, defaults) to the Shape owner
-   to decide, and never list them as questions for it.
-
-## File and dispatch
-
-File one ticket "Shape <project>" labelled `shape` (no `complexity-` label). Its description is
-`templates/shape-ticket.md` filled with the answers in the user's words. Dispatch it as any ticket.
+1. Open with one plain question in your chat, with no card: "What are you building, and who is it for?"
+2. Ask the rest as cards of two to four related questions (`reference/several-questions.md`).
+   Shape each card's options by what the user said, and recommend one.
+3. Play each settled part back in one line before the next card.
+4. Stop once you could write the brief.
+   Leave details (wording, formats, defaults) for the Shape owner to decide,
+   and never list them as questions for it.
+5. File one ticket "Shape <project>" labelled `shape`, with no `complexity-` label.
+   Its description is `templates/shape-ticket.md`, filled with the answers in the user's words.
+6. Dispatch it as any ticket (`roles/manager.md`).
