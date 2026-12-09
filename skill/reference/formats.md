@@ -6,7 +6,7 @@ Every agent reads this page before its first turn ends; an owner, again before a
 
 - End every turn with a status line, and ask the user only in a decision block: the plugin reads nothing else.
 - Owners: keep one question open at a time, and ask the next in a later turn, after the user answers: the plugin holds back a second.
-- After the plan's approval, a question needs `surprise:`: `roles/owner.md`, "After approval".
+- After the plan's approval, a question goes on with its `default`, and a subagent's is its owner's to decide. Add `surprise:` only when an approved criterion or Out of scope line would change: `roles/owner.md`, "After approval".
 
 ## Status line
 
