@@ -107,8 +107,11 @@ EVIDENCE, FINAL) are the record of what was built, why and how it was verified.
   reads the turn from `paseo.agents.ref(id).timeline.refetch` (projected), cut at the hook's `turnId`
   (TR-233). Each turn end logs what it read (`[taro] <id> turn ended …`); a missed status line or card
   starts there.
-- Each Claude agent costs about 65 of the host's 2,048 threads; read
-  `/sys/fs/cgroup/pids.current` and `pids.max` before starting agents or daemons.
+- Each Claude agent costs about 65 of the host's 2,048 threads. Subagents on this repository: test
+  with a throwaway daemon (`taro daemon start <ID>`, then `taro daemon stop <ID>`; below), wait while
+  `/sys/fs/cgroup/pids.current` is above 85% of `pids.max` before starting agents, daemons or many
+  processes, stop what you started when done, and after a crash restart check the worktree and rerun
+  what died.
 
 ## Checks
 
@@ -156,6 +159,9 @@ daemon with its own home and port, unique to your ticket:
   <playwright module> http://127.0.0.1:$PORT/ out "<placeholder>" [click text…]` (usage in its header).
   `COLOR_SCHEME=dark` draws Paseo's dark theme with `shot.cjs` and `phone.cjs`: a change that adds
   or restyles something drawn shows each screen it touches in dark and in light (TR-170).
+- Delivery screenshots in one browser: `node tools/shots.cjs <playwright module> shots.json
+  $TARO_EVIDENCE/<ID>` captures every shot of the list `taro evidence <ID> --list shots.json` reads
+  (`skill/reference/images.md`, Screenshots; per-shot fields in the script's header).
 - Onboard a scratch git repository (not this one) with cheap models (Sonnet/Haiku) for end-to-end
   runs; agents on a throwaway daemon cost real money, so keep runs short. Make the repository the
   `mktemp -d` directory itself and print its path: `R=$(mktemp -d /tmp/notes-app.XXXXXX); git -C
