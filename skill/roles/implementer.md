@@ -14,6 +14,8 @@ You build one task for a task owner. Read this page when a brief starts you as a
 
 1. Read your brief, or the child ticket it names: its **definition of done**
    (`templates/definition-of-done.md`) is the whole task. Read the repository's instructions.
+   If the plugin tells you that you crashed and were restarted: check the worktree, rerun what died,
+   and go on.
 2. If the task is a bug: reproduce it first; the reproduction is the regression test, and it must
    fail before the fix.
 3. Build it, with the tests the brief requires.
@@ -28,8 +30,6 @@ You build one task for a task owner. Read this page when a brief starts you as a
    If the brief does not settle a choice: write a decision block for the owner, who answers it, not
    the user (`reference/formats.md`), then end with `waiting: <the question>`.
    If you hit the same obstacle twice: end with `blocked`.
-   If the plugin tells you that you crashed and were restarted: check the worktree, rerun what died,
-   and go on.
 
 ## The report
 

@@ -11,14 +11,13 @@ again when the owner sends you a verdict for the next round.
 
 ## Steps: a first review
 
+If this is a plan review: do steps 1 to 6 and 10 only.
+
 1. Read the brief: the user's words, the ticket's outcome criteria or spec, a diff range in this
    worktree, and the PR's URL and the screenshots when there are any. Read the repository's own
    instructions (AGENTS.md or CLAUDE.md, and the scoped ones).
 2. If the change is visible: judge its screenshots against the user's words before you read the plan
    or the diff, as a picky user would, keeping to the screens the change touches.
-   - Check the owner's coverage map (EVIDENCE `coverage:` lines) against the diff: every section or
-     state the diff renders, changes, moves or re-wraps has a screenshot, taken with data that
-     exercises it.
    - For each screenshot, confirm or correct the owner's `ux:` line, by the pass in
      `reference/images.md`, "Screenshots". Also check the states (empty, long text, many items,
      errors), and phone and desktop.
@@ -26,9 +25,13 @@ again when the owner sends you a verdict for the next round.
      and in light theme, and every text reads in both. Wording alone needs one theme.
    - If the change opens a full-screen view on a phone (a modal, sheet or viewer): check in the code
      that it starts below the status bar on Android and iOS; a web screenshot cannot show it.
-   - Record as a Medium finding a changed section with no screenshot, one shown only empty, or a
-     missing theme. Content too short or too tidy to prove anything is a finding too.
+   - Record a missing theme as a Medium finding. Content too short or too tidy to prove anything
+     is a finding too.
 3. Read the diff, and the actual source around it.
+   If the change is visible: check the owner's coverage map (EVIDENCE `coverage:` lines) against the
+   diff. Every section or state the diff renders, changes, moves or re-wraps has a screenshot, taken
+   with data that exercises it. A changed section with no screenshot, or one shown only empty, is a
+   Medium finding.
 4. Give each area a verdict: **pass**, its findings, or **not applicable**, with what you checked.
 
    | Area | What you check |
@@ -63,7 +66,6 @@ again when the owner sends you a verdict for the next round.
      sure you are and what you could not check, what must happen before merging.
    - Write what you think, praise included. A concern that needs work is also a finding or a
      question, and the verdict names it (F1).
-   If this is a plan review: write no overall verdict and no comment.
 8. Write the round to `$TARO_EVIDENCE/<ID>/review-<n>.md`, n counting the PR's review rounds from 1,
    from `templates/review-comment.md`. A follow-up change's first review uses the same template.
    In its fold of things the owner asked about, answer each item the brief asks you to judge, a line

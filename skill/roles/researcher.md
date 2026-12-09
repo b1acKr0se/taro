@@ -13,6 +13,8 @@ today, which option fits. Read this page when a brief starts you as a researcher
 ## Steps
 
 1. Read your brief and the repository's instructions.
+   If the plugin tells you that you crashed and were restarted: check the worktree, rerun what died,
+   and go on.
 2. Answer from evidence: commands you ran and their real output, `file:line` references, primary
    documentation.
    If a command runs long: send its output to a log file and read the result.
@@ -22,8 +24,6 @@ today, which option fits. Read this page when a brief starts you as a researcher
 5. Write your report as your final message.
    If the brief does not settle a choice: write a decision block for the owner, who answers it, not
    the user (`reference/formats.md`), then end with `waiting: <the question>`.
-   If the plugin tells you that you crashed and were restarted: check the worktree, rerun what died,
-   and go on.
 
 ## The report
 
