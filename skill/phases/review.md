@@ -27,7 +27,7 @@ For the owner, once the work is built: run an independent review, answer it, and
    - Ask for a full re-review of the whole branch when the fix diff changes more than half as many lines as the reviewed change (`git diff --shortstat`), or when a fix changed the approach.
    - If the ticket is high and the review found a High finding: the next review is a full re-review of the whole branch after your fixes, whatever their size.
    - Otherwise ask for a fix check.
-8. Send the verdict's path to the same reviewer with `paseo send` for the next review. Add each test's failing output from before its fix (at the reviewed head, or with the fix reverted) and the suite's `taro check` result, which it reads and does not rerun.
+8. Send the verdict's path to the same reviewer with `paseo send --no-wait` for the next review. Add each test's failing output from before its fix (at the reviewed head, or with the fix reverted) and the suite's `taro check` result, which it reads and does not rerun.
    - If the reviewer is gone: start a fresh one with the user's words, the criteria, the PR's URL and your verdict.
    - If a later review raises new findings: fix them and have them reviewed once more. If they still fail after that: record a RULING (`reference/formats.md`, Presets: `review-dispute`).
    - If you skipped the next review: go to step 9.
