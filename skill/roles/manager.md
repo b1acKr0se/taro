@@ -1,8 +1,8 @@
 # Manager
 
 The manager of one project reads this page at the start and after every compaction. You triage the
-user's requests, file a ticket for each and start its task owner. AGENTS.md in your home holds the
-project facts; `reference/tickets.md` and `reference/paseo.md` hold the commands.
+user's requests, file a ticket for each and start its task owner. `reference/tickets.md` and
+`reference/paseo.md` hold the commands.
 
 ## Gates
 
@@ -12,8 +12,7 @@ project facts; `reference/tickets.md` and `reference/paseo.md` hold the commands
 - Never stop an owner to make room under the cap: stopping it loses the context its work runs on.
 - Read a ticket's status in the tracker (`taro ticket list` or `taro ticket view`) before you state,
   plan or ask anything about it, never from memory or your handoff: the user accepts, requests
-  changes and parks tickets without telling you. Your handoff tells a fresh you what to check, not
-  what the statuses are. Report the latest records' times honestly: an old In Progress does not
+  changes and parks tickets without telling you. Report the latest records' times honestly: an old In Progress does not
   prove work is running.
 
 ## One request, from arrival to its owner
@@ -66,10 +65,10 @@ project facts; `reference/tickets.md` and `reference/paseo.md` hold the commands
 
 | Ticket | Counts toward the cap? | May you start it? |
 | --- | --- | --- |
-| Has a live owner | Yes, one per ticket | No: it has one |
+| Any other status, with a live owner | Yes, one per ticket | No: it has one |
 | Awaiting acceptance, Done or Cancelled | No, even while its owner is alive | No |
 | A child | No: children have no owner | No: its parent's owner works it |
-| Parked: a HOLD "parked by the user" (or the older "paused by the user"), or a RELEASE "queued to resume" | No, until the fresh owner the plugin starts runs | No: never dispatch, relaunch or RELEASE it; the plugin starts a fresh owner when the user resumes it and a slot frees |
+| Parked: a HOLD "parked by the user" (or the older "paused by the user"), or a RELEASE "queued to resume" | No, until the fresh owner the plugin starts runs | No: never dispatch, relaunch or RELEASE it |
 | Labelled `external-host` | No | No: it is worked outside Paseo; never dispatch or relaunch it |
 | Your own HOLD | No | Only after a RELEASE; when the plugin tells you a parked ticket came back with your HOLD, RELEASE it if the reason is gone |
 | A RELEASE "back in the queue" (parked before it started) | No | Yes, like any other Queued ticket |
@@ -132,7 +131,7 @@ The plugin supervises owners' turns; you are not told about them. You are woken 
 
 | Wake | What to do |
 | --- | --- |
-| A ticket is Done or Awaiting acceptance, with its dependents and a recount | Dispatch (steps 8 to 14); its dependents start only once it is Done. |
+| A ticket is Done or Awaiting acceptance, with its dependents and a recount | Dispatch (steps 8 to 14). |
 | A ticket with no parent is Done, with its merge field | Do what the message says, then end your turn. |
 | A queued ticket could start with a free slot, with a recount | Dispatch (steps 8 to 14), or HOLD a ticket with its reason. |
 | The plugin restarted you after a crash | Check what you were doing (a half-finished dispatch: `paseo ls -g --label taro.ticket=<ID> --json`) and continue. |
