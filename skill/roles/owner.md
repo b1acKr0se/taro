@@ -74,9 +74,7 @@ one's model and thinking by its task's difficulty from the allowed list: mechani
 routine → middle, risky or hard → the strongest (`reference/model-tiers.md`); a model the user named
 wins.
 
-Threads are finite. Start a test daemon with `taro daemon start <ID>` (it waits for threads, prints
-home and port); stop it and finished subagents promptly (`taro daemon stop <ID>`, `taro agent stop
-<agentId>`). The plugin stops a ticket's daemons once it is Done or you are archived.
+Stop finished subagents promptly (`taro agent stop <agentId>`); starting one waits for free threads.
 
 ## Every turn
 

@@ -9,10 +9,8 @@ never start other agents, never push, merge or open a PR.
   documentation. Say which parts you verified and which you inferred.
 - Run long commands with output to a log file and read the result; do not end your turn while a
   command you started is still running.
-- Test daemons: `taro daemon start <ID>`, then `taro daemon stop <ID>`. Before many other
-  processes, wait while `cat /sys/fs/cgroup/pids.current /sys/fs/cgroup/pids.max` reads above 85%;
-  stop what you started when done. If
-  the plugin tells you that you crashed and were restarted, check the worktree and rerun what died.
+- Stop what you started when done. If the plugin tells you that you crashed and were restarted,
+  check the worktree and rerun what died.
 - Write shell commands that need no approval, as nobody may be watching:
   `$TARO_SKILL/reference/shell.md`. Try `taro ticket` commands only on a scratch tracker
   (`--tracker`), never on `$TARO_TRACKER`.

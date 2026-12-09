@@ -27,7 +27,7 @@ function pages(directory = SKILL): string[] {
 const BUDGETS: Record<string, number> = {
   "SKILL.md": 540,
   "roles/owner.md": 1040,
-  "roles/manager.md": 2050,
+  "roles/manager.md": 1600,
   "roles/reviewer.md": 1280,
   "roles/implementer.md": 370,
   "roles/researcher.md": 300,
