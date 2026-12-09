@@ -74,7 +74,7 @@ A **reopened round** starts at a REOPENED record (the user's words, the round, p
 - Keep your context small: checks to a log file, selective diffs, short reports.
 - When the plugin asks for a handoff (before a compaction, or when the user parks the ticket), append a HANDOFF (`templates/handoff.md`); for a compaction, then end with `waiting: compaction`.
 - After any compaction, reread this page, the ticket and `taro next <ID>`.
-- When your ticket fixes a defect an earlier one shipped, append an ESCAPE to that ticket naming the check that missed it (`reference/tickets.md`).
+- When your ticket fixes a defect an earlier one shipped, append an ESCAPE to that ticket naming the check that should have caught it (`reference/tickets.md`).
 - If the plugin restarts you after a crash: check the checkout and rerun what died.
 
 ## After approval
