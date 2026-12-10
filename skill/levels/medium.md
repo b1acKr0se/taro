@@ -11,7 +11,7 @@ The rest is in `roles/owner.md`.
 
 ## Steps
 
-1. **Write the plan** after the answer to any question, with that answer in it: `taro ticket edit <ID> --plan` following `templates/plan.md`, about half a page.
+1. **Write the plan** after the answer to any question, with that answer in it: `taro ticket edit <ID> --plan` following `templates/plan.md`, about half a page, with its headings word for word ("What you'll see", not "What you will see": the plugin reads them).
    Put the criteria in its How I'll prove it: the ticket gets no `--acceptance-criteria`.
 2. **Write the criteria as user outcomes**, starting from the brief's: what the user can do or see, and how you will show it.
    A criterion met to the letter while the user would still reject the result is not met.
