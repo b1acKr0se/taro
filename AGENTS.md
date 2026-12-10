@@ -79,7 +79,8 @@ Each rule names what enforces it.
   `<plugin data>/reload/$PASEO_AGENT_ID.md` only while the skill folder exists and always exits 0.
 - Trimmed agents: the `before("agent.create")` hook adds `disallowedTools` and turns Paseo's agent
   skills and `loop` off (`skillOverrides`) for an agent carrying `TARO_PROJECT` outside a manager's
-  home. Lists and the evidence rule for changing them: `shared/agent-trim.ts`. If a role needs a new
+  home. Lists and the evidence rule for changing them: `shared/agent-trim.ts`. A later turn that reaches
+  for a trimmed tool adds a TOOL-MISS note to its ticket; a start above 30k tokens adds a CONTEXT note. If a role needs a new
   tool (a skill or template tells agents to use one), check it is not on those lists.
 
 **Tickets and the `taro` command**

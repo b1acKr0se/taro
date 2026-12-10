@@ -13,7 +13,7 @@ Chromium and screenshots it at 390 px wide, twice the pixel density. A render ta
   handler fails the render with the RPC's name.
 - `Icon` draws the real lucide glyph by name (Paseo draws lucide too).
 - `usePaseo` throws: a component that reads the host's agent or workspace data cannot be mounted
-  here. Use the daemon path (`CLAUDE.md`, "Testing against Paseo") for it, for anything that needs
+  here. Use the daemon path (`CLAUDE.md`, "Throwaway daemon") for it, for anything that needs
   the phone's native modules, keyboard or safe areas, and for a screen drawn inside Paseo's chrome.
 - Colours come from `theme.ts`: Paseo's default light and dark palettes, copied (the package ships
   only the type). `theme.test.ts` fails when a colour no longer appears in Paseo's web app.
