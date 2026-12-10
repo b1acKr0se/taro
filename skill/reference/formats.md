@@ -1,6 +1,6 @@
 # Formats the plugin reads
 
-Every agent reads this page before its first turn ends; an owner, again before any question.
+A manager or owner reads this page before its first command, and an owner again before any question. A subagent reads only the section its step names.
 
 ## Gates
 
@@ -16,17 +16,17 @@ Every agent reads this page before its first turn ends; an owner, again before a
 
 | State | When | Example |
 | --- | --- | --- |
-| `working` | Mid-task; only the turn ended. Avoid it: the plugin nudges you. | `working: tests half written` |
-| `waiting` | On something outside yourself: the user, a subagent, a command, the plugin's next page. Say what. | `waiting: implementer SH-012.2 building the API` |
+| `working` | Mid-task. Avoid it: the plugin nudges you. | `working: tests half written` |
+| `waiting` | On something outside you: the user, a subagent, a command, the plugin's next page. Say what. | `waiting: implementer SH-012.2 building the API` |
 | `blocked` | Someone else must clear an obstacle. Say what and who. | `blocked: needs a DATABASE_URL for integration tests` |
-| `done` | Your job, or this phase of it, is finished. | `done: PR https://github.com/o/r/pull/42 ready for acceptance` |
-| `failed` | You could not do it and stopped. Say why. | `failed: the reproduction needs hardware we do not have` |
+| `done` | Your job or this phase is finished. | `done: PR https://github.com/o/r/pull/42 ready for acceptance` |
+| `failed` | You could not do it. Say why. | `failed: the reproduction needs hardware we do not have` |
 
 A question ends its turn with the decision block, then `waiting: <what you asked>`.
 
 ## Decision block
 
-One fenced block named exactly `decision`, in YAML, never JSON, with a recommendation and its reason. The plugin shows it as a card; a button sends its `prompt` back to you as the user's words.
+One fenced block named `decision`, in YAML (never JSON), with a recommendation and its reason. The plugin shows a card; a button sends its `prompt` back to you as the user's words.
 
 ````
 ```decision
@@ -50,15 +50,13 @@ surprise: Out of scope says "no schema change"
 
 | Key | Rule |
 | --- | --- |
-| `question:` | Stands alone on the card in about three lines at most. Never write "three options" or "see above". |
-| `blocking:` | Set `true` only for a real gate; it stops you until answered: every owner question before the plan's approval (the plugin makes it so), the plan approval, anything destructive, a surprise after approval. With `false`, go on with `default` at once. |
-| `options:` | Each `label` is a few words that answer the question, with no `…`. Never offer an option that only means "type something else" (Other, Change…): every card has a text box. |
+| `question:` | Stands alone on the card, about three lines at most; never "three options" or "see above". |
+| `blocking:` | Set `true` only for a real gate; it stops you until answered: every owner question before the plan's approval (the plugin makes it so), the plan approval, anything destructive, a surprise after approval. With `false`, go on with `default`. |
+| `options:` | Each `label` is a few words answering the question, no `…`. Never an option that only means "type something else" (Other, Change…): every card has a text box. |
 | `surprise:` | After the round's approval only: the approved criterion or Out of scope line the answer would change. |
 | `images:` | Pictures under an option, one `file — caption` per line: `reference/images.md`. |
 
-A long value may be a YAML block scalar: `why: |` keeps its lines, `why: >` joins them.
-Quote a value that holds ` #` or `: `, because YAML reads ` #` as the start of a comment:
-`prompt: "Any word starting with # is a tag"`.
+A long value may be a block scalar (`why: |` keeps its lines, `why: >` joins them). Quote a value that holds ` #` or `: `, because YAML reads ` #` as a comment: `prompt: "Any word starting with # is a tag"`.
 
 To ask something else, withdraw the open question in the same message:
 

@@ -6,4 +6,4 @@
 {{recount}}
 
 Dispatch what the cap and the dependencies now allow, oldest first.
-To keep a startable ticket queued on purpose, append a HOLD record with the reason (`HOLD <time> — <reason>`); the plugin leaves it alone until a RELEASE record (roles/manager.md).
+To keep one queued on purpose, HOLD it (roles/manager.md, step 11).

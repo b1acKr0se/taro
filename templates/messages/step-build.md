@@ -2,6 +2,6 @@
 {{ticket}}'s plan is approved: build it. Its children, in build order:
 {{children}}
 
-The build steps, from {{skill}}/{{page}} (`taro next {{ticket}}` prints them again):
+{{skill}}/{{page}} (`taro next {{ticket}}` reprints it):
 
 {{text}}

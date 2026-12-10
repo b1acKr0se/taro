@@ -1,10 +1,10 @@
 # Images
 
-Anyone who shows the user an image: a plan mockup, a decision option or a delivery screenshot.
+For anyone who shows the user an image: a plan mockup, a decision option or a delivery screenshot.
 
 ## Gates
 
-- Every image is a file in `$TARO_EVIDENCE/<ID>/` (`reference/tickets.md`, EVIDENCE), with a name
+- Every image is a file in `$TARO_EVIDENCE/<ID>/` (`reference/records.md`, EVIDENCE), with a name
   that says what it shows and a short caption. The plugin fails an EVIDENCE `screenshot:` line
   without a caption, and an option image without one makes the block incomplete.
 - Any visible change, at every level, has screenshots. A reason never replaces them:
@@ -42,8 +42,7 @@ options:
    because a drawing misleads. Use the project's real code, styles, theme and fixture data at the
    users' screen size: once on the base branch for before, once with a throwaway version of the
    change for after.
-   If the project cannot render it: say so in Mockups, and have a top-tier subagent draw it
-   (`reference/model-tiers.md`).
+   If the project cannot render it: say so in Mockups and have a top-tier subagent draw it (`reference/model-tiers.md`).
 2. Capture only the changed component (a story, a test renderer, a clipped screenshot), reusing a
    running preview or dev server.
 3. Join before and after into one image.
@@ -71,7 +70,7 @@ options:
 7. Fix what the pass finds, and capture again. Also reject mismatched sibling controls, clipped,
    overlapping or covered UI (a keyboard over a button), see-through layers, raw markup or escaped
    HTML, wrong case and leftover debug text.
-   If you leave one: name it in FINAL as a limitation.
+   One you leave goes in FINAL as a limitation.
 8. Record it all from the list: `taro evidence <ID> --list shots.json --deliver` writes the
    `screenshot:`, `coverage:` and `ux:` lines, adds the logged checks and delivers. The `ux:` line
    holds the pass per changed screen, what it fixed, the reviewer's visual verdict when there was

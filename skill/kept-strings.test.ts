@@ -27,12 +27,13 @@ const KEPT: Record<string, string[]> = {
   "skill/reference/several-questions.md": ["questions:", "header:", "<header>: <option prompt>"],
   "skill/reference/tickets.md": [
     "DISPATCH-INTENT", "EXECUTION", "APPROVAL", "SPEC-AMENDED", "MILESTONE", "HANDOFF", "HOLD", "RELEASE",
-    "PAUSE-REQUESTED", "SCOPE-CHANGE", "QUEUE-WAKE", "OWNER-STARTED", "DELIVERY-ENDED", "REVIEW", "EVIDENCE",
-    "PR-TEMPLATE", "FOLLOW-UP", "FINAL", "ACCEPTANCE", "NOT-MERGED", "ACCEPTED", "ANSWER", "NO-PLAN",
-    "NO-APPROVAL", "RULING", "APPROVAL-REPEATED", "ESCAPE", "CORRECTION",
-    "review-head:", "check:", "review:", "ux:", "coverage:", "screenshots: none — nothing drawn:",
-    "merge: merged", "merge: not merged —", "merge: none", "verdict: clean", "findings:",
-    "date -u +%Y-%m-%dT%H:%MZ", "## When a command fails", "## Records", "## Commands", "## Records the plugin writes", "### EVIDENCE"],
+    "REVIEW", "EVIDENCE", "PR-TEMPLATE", "FOLLOW-UP", "FINAL", "ACCEPTANCE", "NOT-MERGED", "RULING", "ESCAPE",
+    "CORRECTION", "review-head:", "merge: merged", "merge: not merged —", "merge: none",
+    "date -u +%Y-%m-%dT%H:%MZ", "## When a command fails", "## Records", "## Commands"],
+  "skill/reference/records.md": [
+    "PAUSE-REQUESTED", "SCOPE-CHANGE", "QUEUE-WAKE", "OWNER-STARTED", "DELIVERY-ENDED", "ACCEPTED", "ANSWER",
+    "NO-PLAN", "NO-APPROVAL", "APPROVAL-REPEATED", "check:", "review:", "ux:", "coverage:",
+    "screenshots: none — nothing drawn:", "verdict: clean", "findings:", "## Records the plugin writes", "## EVIDENCE"],
   "skill/templates/plan.md": [
     "## Goal", "## Choices I made", "## What you'll see", "## Mockups", "## Out of scope", "## Parts",
     "## Risks", "## How I'll prove it", "## Size", "— default:", "— depends on:",
@@ -56,7 +57,7 @@ const KEPT: Record<string, string[]> = {
   "skill/phases/accept.md": ["**Pull request**", "**Local branch**"],
   "skill/reference/images.md": ["## Plan mockups", "## Screenshots"],
   "skill/reference/paseo.md": ["## A subagent (task owner only)", "## A task owner (manager only)"],
-  "skill/roles/manager.md": ["## A brand new project", "## Reopened tickets"],
+  "skill/reference/manager-cases.md": ["## A brand new project", "## Reopened tickets"],
   "templates/permission-rules.md": [
     "- root:", "- home:", "- working-directory:", "- system:", "- top-level:", "- unguarded-variable:",
   ],
@@ -65,8 +66,8 @@ const KEPT: Record<string, string[]> = {
   "templates/messages/no-approval.md": ["levels/medium.md, The approval"],
   "templates/messages/unlabelled-agent.md": ["reference/paseo.md", "A subagent"],
   "templates/messages/step-delivery.md": ["verdict: clean"],
-  "templates/messages/after-done.md": ["A brand new project", "roles/manager.md"],
-  "templates/messages/ticket-reopened.md": ["roles/manager.md", "Reopened tickets"],
+  "templates/messages/after-done.md": ["A brand new project", "reference/manager-cases.md"],
+  "templates/messages/ticket-reopened.md": ["reference/manager-cases.md", "Reopened tickets"],
 };
 
 /** Every page and template, with the placeholders the plugin fills in it. */
@@ -91,6 +92,8 @@ const PLACEHOLDERS: Record<string, string[]> = {
   "skill/reference/paseo.md": [],
   "skill/reference/several-questions.md": [],
   "skill/reference/shell.md": [],
+  "skill/reference/shell-permissions.md": [],
+  "skill/reference/review-later-round.md": [],
   "skill/reference/tickets.md": [],
   "skill/roles/implementer.md": [],
   "skill/roles/manager.md": [],

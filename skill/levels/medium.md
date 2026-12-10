@@ -1,9 +1,7 @@
 # Medium tickets
 
-For the owner of a ticket rated medium, sent when the label is set; a high ticket's owner reads it too.
-
-This level adds a plan the user approves once. After it you build alone, and one independent reviewer checks the work.
-Everything else is in `roles/owner.md`.
+For the owner of a ticket rated medium (a high ticket's owner reads it too): a plan the user approves once, then you build alone and one independent reviewer checks the work.
+The rest is in `roles/owner.md`.
 
 ## Gates
 
@@ -13,13 +11,12 @@ Everything else is in `roles/owner.md`.
 
 ## Steps
 
-1. **Write the plan** after the answer to any question, with that answer in it: `taro ticket edit <ID> --plan` following `templates/plan.md`.
-   Keep it to about half a page.
-   Put the criteria in its How I'll prove it, so the ticket gets no `--acceptance-criteria`.
+1. **Write the plan** after the answer to any question, with that answer in it: `taro ticket edit <ID> --plan` following `templates/plan.md`, about half a page, with its headings word for word ("What you'll see", not "What you will see": the plugin reads them).
+   Put the criteria in its How I'll prove it: the ticket gets no `--acceptance-criteria`.
 2. **Write the criteria as user outcomes**, starting from the brief's: what the user can do or see, and how you will show it.
    A criterion met to the letter while the user would still reject the result is not met.
    Put a mechanism in Choices I made only when the user must check it.
-3. **Make the mockups** as `reference/images.md`, Plan mockups, says, and list each in the plan's Mockups section for someone who has not seen the screen.
+3. **Make the mockups** (`reference/images.md`, Plan mockups) and list each in the plan's Mockups section for someone who has not seen the screen.
 4. **Ask for approval** as below, and end the turn with `waiting: approval of the <ID> plan`.
 5. **Record the answer** as "The approval" says.
 
@@ -48,8 +45,7 @@ reason: <why>
 ```
 ````
 
-- Its Request changes… sends the user's typed words as changes requested: they are never approval. Update the plan and ask again.
+- Its Request changes… sends the user's typed words as changes requested, never approval: update the plan and ask again.
   If the words clearly approve ("approve, but skip the review"): record them as approval, put the change into the plan and build.
 - On approval, record APPROVAL with the user's exact words (`reference/tickets.md`, Records).
-- Set In Progress and end the turn with `waiting: the build page`. The plugin sends `phases/build.md`.
-- From then on, decide as `roles/owner.md` "After approval" says.
+- Set In Progress and end the turn with `waiting: the build page`; the plugin sends `phases/build.md`. From then on decide as `roles/owner.md` "After approval" says.

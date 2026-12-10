@@ -5,18 +5,17 @@ The manager when it starts a task owner, and a task owner when it starts, steers
 ## Gates
 
 - Start agents with the `paseo` CLI or `taro agent start`. Never use your provider's built-in subagents.
-- Always pass the Taro labels and environment. Paseo cannot label a running agent, and an unlabelled
+- Always pass the Taro labels and environment: a running agent cannot be labelled, and an unlabelled
   one is not listed, supervised or heard from, nor are its permission asks shown.
-- Quote the prompt as one argument. If the prompt is long: write it to a file first and pass `"$(cat <file>)"`.
+- Quote the prompt as one argument; a long one goes in a file first, passed as `"$(cat <file>)"`.
 - If `paseo` is not on PATH: use `$PASEO_CLI`. It records you as the parent of what you start.
 - Before you start agents or many processes: if `/sys/fs/cgroup/pids.current` exists, wait while it
   is above 85% of `pids.max` (`max` means no limit). `taro agent start` waits for you.
 
 ## A task owner (manager only)
 
-1. Create the owner's worktree workspace. It prints `workspaceId` and `cwd`.
-   If the repository has no remote: pass `--base <baseBranch>`.
-2. Start the owner. It prints `agentId`.
+1. Create the owner's worktree workspace (it prints `workspaceId` and `cwd`); with no remote, pass `--base <baseBranch>`.
+2. Start the owner (it prints `agentId`).
 
 ```bash
 paseo workspace create --isolation worktree --path <repoPath> --project <paseoProjectId> \
@@ -35,7 +34,7 @@ paseo run --no-wait --workspace <workspaceId> --provider <ownerModel> [--thinkin
 Never start a subagent with `paseo run`: only `taro agent start` labels it, and it also passes the
 environment and records the subagent in EXECUTION.
 
-1. Write the brief to a file. An implementer's brief is its definition of done.
+1. Write the brief to a file. An implementer's brief is its definition of done. It opens with: "You are the Taro <job> for <ID>. Read <skill>/roles/<job>.md and <skill>/reference/shell.md now." A subagent reads those two pages first and not SKILL.md or formats.md: its role page carries the rules it needs.
 2. Start the subagent. It prints `agentId`.
 3. Wait. The plugin delivers each subagent's final message to you when its turn ends, so you need not poll.
 

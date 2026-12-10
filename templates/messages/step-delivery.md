@@ -2,6 +2,6 @@
 {{ticket}}'s review is clean: deliver it. What the delivery still lacks, as Accept checks it now:
 {{missing}}
 
-The delivery steps, from {{skill}}/{{page}} (`taro next {{ticket}}` prints them again):
+{{skill}}/{{page}} (`taro next {{ticket}}` reprints it):
 
 {{text}}

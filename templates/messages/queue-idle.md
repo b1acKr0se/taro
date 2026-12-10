@@ -4,4 +4,4 @@
 {{recount}}
 
 Dispatch what the cap and the dependencies allow, oldest first.
-If you hold a ticket on purpose, append a HOLD record with the reason (`HOLD <time> — <reason>`); the plugin stops asking about it until a RELEASE record. Without a dispatch or a HOLD, the user sees an alert after ten minutes.
+To keep one queued on purpose, HOLD it (roles/manager.md, step 11). Without a dispatch or a HOLD, the user sees an alert after ten minutes.

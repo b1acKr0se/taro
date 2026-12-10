@@ -1,9 +1,7 @@
 # Shape tickets
 
-For the owner of a `shape` ticket, sent when the owner starts: you turn a new project's answers into `SPEC.md` and a list of tasks.
-
-This level needs no `complexity-` label, no plan card and no brainstorm. The user's Accept is the plan
-approval: nothing is asked before it. Everything else is in `roles/owner.md`.
+For the owner of a `shape` ticket: you turn a new project's answers into `SPEC.md` and a list of tasks.
+This level needs no `complexity-` label, plan card or brainstorm: the user's Accept is the plan approval, and nothing is asked before it. The rest is in `roles/owner.md`.
 
 ## Gates
 

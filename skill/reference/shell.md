@@ -1,6 +1,6 @@
 # Shell commands that run unattended
 
-Every agent reads this page before its first command. Claude Code keeps some safety checks in bypass mode: a command that hits one waits for a person to approve it, and often nobody is watching.
+Read this page before your first command. Claude Code keeps some safety checks in bypass mode: a command that hits one waits for a person to approve it, and often nobody is watching.
 
 ## Gates
 
@@ -19,31 +19,13 @@ Every agent reads this page before its first command. Claude Code keeps some saf
 
 ## Scratch space
 
-Make it with `mktemp -d` and print its path. Let that directory be the thing itself, never a folder inside it that you later climb out of with `dirname`:
+Make it with `mktemp -d` and print its path; let that directory be the thing itself, never a folder inside it that you later climb out of with `dirname`. Remove it by its literal absolute path, or in the same command with the variable quoted and guarded. A scratch tracker is passed as `--tracker`:
 
 ```bash
 R=$(mktemp -d /tmp/notes-app.XXXXXX); git -C "$R" init; echo "$R"
-```
-
-Remove it later by its literal absolute path, or in the same command with the variable quoted and guarded:
-
-```bash
 rm -rf -- /tmp/notes-app.Ab12Cd
 S=$(mktemp -d /tmp/x-scratch.XXXXXX); …; rm -rf -- "${S:?}"
-```
-
-A scratch tracker works the same way; pass it as `--tracker`:
-
-```bash
 T=$(mktemp -d /tmp/x-tracker.XXXXXX); taro ticket create "Try" --tracker "$T"
 ```
 
-## When Taro answers the ask for you
-
-In bypass mode the plugin answers some asks by fixed rules, without the user, and notes each answer on your ticket as a PERMISSION record.
-
-| Answer | When |
-| --- | --- |
-| Allowed | Every removal in the command targets a literal absolute path, or a variable the same command set to one, inside `/tmp/<name>` or your working directory, and the rest of the command only reads (`ls`, `echo`, `test`…). |
-| Denied | A removal of `/`, a folder directly under `/`, a system folder, your home or a folder directly in it, your working directory or a folder that contains it, or a path that becomes one of those when a variable in it is empty. The denial names the rule. |
-| Waits for the user | Everything else. |
+What the plugin answers for you when a command still waits, and the PERMISSION record it writes: `reference/shell-permissions.md`.

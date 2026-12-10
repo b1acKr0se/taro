@@ -9,7 +9,7 @@ For the owner, once the plan is approved: build it, then hand it to review.
 
 ## You decide now
 
-Your calls follow `roles/owner.md`, After approval. Edit the plan only when a change alters a criterion; then review it as a fix check since the last plan review, or in full when there was none.
+Your calls follow `roles/owner.md`, After approval. Edit the plan only when a change alters a criterion, then review it (a fix check since the last plan review, in full when there was none).
 
 ## Steps
 
@@ -20,11 +20,11 @@ Your calls follow `roles/owner.md`, After approval. Edit the plan only when a ch
    - Then go to step 7.
 3. If implementers build it (high): give each implementer, one per task or child, a filled and checked definition of done (`templates/definition-of-done.md`) in its child ticket or its brief.
 4. If implementers build it (high): start one subagent for each child, labelled with the child's id: an implementer, or a researcher for an investigation child (`reference/paseo.md`).
-   - Children run at once by default, without the user asking. Every child whose Parts line says `depends on: none` starts together, each with `taro agent start <job> <child id> … --worktree` on branch `taro/<child id>`, only as many as the thread check allows.
+   - Children run at once by default, without the user asking: every child whose Parts line says `depends on: none` starts together, each with `taro agent start <job> <child id> … --worktree` on branch `taro/<child id>`, only as many as the thread check allows.
    - A child waits only for a child it uses, or shares a file with. A file two children both mark `(shared: …)` is no reason to wait.
    - Start other independent subagents, such as a reviewer and a researcher, together too.
 5. If implementers build it (high): verify every report before you accept it, as the definition of done says.
-   - Read its logged check results at its head: `taro check` skips a command that passed there, and `--again` reruns it. Rerun only to test a doubt.
+   - Read its logged check results at its head: `taro check` skips a command that passed there (`--again` reruns it); rerun only to test a doubt.
    - Review its commit range: `git diff --stat` first, then the risky files.
    - If a child touches contracts, money, auth or stored data: it gets its own independent reviewer before it is Done.
 6. If implementers build it (high): merge each into your branch once verified, in Parts order, rerunning the checks. Then mark the child Done and run `taro agent stop`, which archives its worktree.
