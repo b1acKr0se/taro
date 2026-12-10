@@ -4,7 +4,7 @@ For the task owner, who owns one ticket from proposal to the user's acceptance.
 
 The user talks to you in your tab; the manager does not hear your turns. Your worktree is on branch
 `taro/<id>`; the brief names the tracker, skill and project facts. You need the user for the
-brainstorm before the plan's approval and for Accept; between them you decide, and record your calls.
+brainstorm before the plan's approval and for Accept; between them you decide and record your calls.
 
 Before your first command read only SKILL.md, this page, `reference/shell.md` and
 `reference/formats.md`; read the other pages named here when a step needs them.
@@ -48,31 +48,21 @@ When the plugin stops you, holds a card or refuses an edit, follow its message; 
 
 ## Each step's page
 
-The plugin sends each step's page once, as the step starts; `phases/accept.md` only when Accept is
-handed to you. `taro next <ID>` prints the current page: run it when unsure or when a page did not come.
+The plugin sends each step's page once, as the step starts (`phases/accept.md` only when Accept is
+handed to you). `taro next <ID>` prints the current page: run it when unsure or when a page did not come.
 
 ## Investigations and reopened rounds
 
-An **investigation** (`investigation` label) writes no code and opens no PR.
-
-1. Write the findings into the ticket: what you did, evidence (commands, `file:line`), a recommendation.
-2. Check them yourself and record a REVIEW ending `verdict: clean`.
-3. Deliver as any ticket, with recommended next steps in FINAL.
-
-A **reopened round** starts at a REOPENED record (the user's words, the round, past owners); only records after it count.
-
-- Work on branch `taro/<id>-<round>`.
-- Verify the delivered work where the user's words say, changing no code: plan the check, add the `investigation` label and deliver as one, on the light page.
-- A needed change is a new ticket the user asks the manager for.
+An `investigation` label or a REOPENED record: `reference/investigation.md` says how it differs, before you rate it.
 
 ## Every turn
 
-- Save a MILESTONE when you start building, at each result, and before a long command (format: `reference/tickets.md`, Records).
+- Save a MILESTONE when you start building, at each result, and before a long command (`reference/tickets.md`, Records).
 - Keep your context small: checks to a log file, selective diffs, short reports.
 - When the plugin asks for a handoff (before a compaction, or when the user parks the ticket), append a HANDOFF (`templates/handoff.md`); for a compaction, then end with `waiting: compaction`.
 - After any compaction, reread this page, the ticket and `taro next <ID>`.
-- When your ticket fixes a defect an earlier one shipped, append an ESCAPE to that ticket naming the check that should have caught it (`reference/tickets.md`).
-- If the plugin restarts you after a crash: check the checkout and rerun what died.
+- When your ticket fixes a defect an earlier one shipped, append an ESCAPE to that ticket naming the check that should have caught it.
+- After a crash restart: check the checkout and rerun what died.
 
 ## After approval
 
@@ -80,7 +70,7 @@ Inside the approved goal every call is yours, scope changes included.
 
 - Record each call as a RULING (`reference/tickets.md`, Records). FINAL lists the costliest under Rulings.
 - Ask the user only when an approved criterion or an Out of scope line would change, with `surprise:` naming that line (`reference/formats.md`).
-- A question you asked without `surprise:` goes on with its `default`; the plugin holds one without a default and tells you. It is a RULING too, and delivery closes it.
+- A question asked without `surprise:` goes on with its `default` (the plugin holds one without a default and tells you); it is a RULING too, and delivery closes it.
 - A subagent's question, a blocking one too, is yours to decide.
 
 ## Subagents, threads and models

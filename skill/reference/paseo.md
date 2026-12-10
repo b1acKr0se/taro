@@ -5,18 +5,17 @@ The manager when it starts a task owner, and a task owner when it starts, steers
 ## Gates
 
 - Start agents with the `paseo` CLI or `taro agent start`. Never use your provider's built-in subagents.
-- Always pass the Taro labels and environment. Paseo cannot label a running agent, and an unlabelled
+- Always pass the Taro labels and environment: a running agent cannot be labelled, and an unlabelled
   one is not listed, supervised or heard from, nor are its permission asks shown.
-- Quote the prompt as one argument. If the prompt is long: write it to a file first and pass `"$(cat <file>)"`.
+- Quote the prompt as one argument; a long one goes in a file first, passed as `"$(cat <file>)"`.
 - If `paseo` is not on PATH: use `$PASEO_CLI`. It records you as the parent of what you start.
 - Before you start agents or many processes: if `/sys/fs/cgroup/pids.current` exists, wait while it
   is above 85% of `pids.max` (`max` means no limit). `taro agent start` waits for you.
 
 ## A task owner (manager only)
 
-1. Create the owner's worktree workspace. It prints `workspaceId` and `cwd`.
-   If the repository has no remote: pass `--base <baseBranch>`.
-2. Start the owner. It prints `agentId`.
+1. Create the owner's worktree workspace (it prints `workspaceId` and `cwd`); with no remote, pass `--base <baseBranch>`.
+2. Start the owner (it prints `agentId`).
 
 ```bash
 paseo workspace create --isolation worktree --path <repoPath> --project <paseoProjectId> \
