@@ -1,6 +1,6 @@
 # High tickets
 
-For the owner of a ticket rated high: a full spec and, usually, children. All of `levels/medium.md` holds.
+For the owner of a ticket rated high: a full spec and, usually, children. Read `levels/medium.md` first: all of it holds.
 The plan is complete when the brainstorm ends: the one approval settles every child, and after it you work alone to delivery.
 
 ## Gates

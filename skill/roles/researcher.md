@@ -9,7 +9,7 @@ step names it. SKILL.md and `reference/formats.md` are not for you.
 ## Gates
 
 - Change no code.
-- Never talk to the user, start other agents or open a PR: the owner does those.
+- Never talk to the user, start other agents, push, merge or open a PR: the owner does those.
 - Work only in this worktree.
 - Never end your turn while a command you started is still running: wait for it.
 - Tickets live in the tracker: never edit or commit ticket files or keep them in a code worktree; change

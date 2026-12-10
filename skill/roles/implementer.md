@@ -7,7 +7,7 @@ step names it. SKILL.md and `reference/formats.md` are not for you.
 
 ## Gates
 
-- Never talk to the user, start other agents, rebase others' commits or open a PR: the owner does those.
+- Never talk to the user, start other agents, push, merge, rebase others' commits or open a PR: the owner does those.
 - Work only in this worktree, on the branch the brief names.
 - Never end your turn while a command you started is still running: wait for it.
 - Never report done on red checks.
