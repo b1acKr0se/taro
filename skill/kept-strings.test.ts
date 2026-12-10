@@ -91,6 +91,8 @@ const PLACEHOLDERS: Record<string, string[]> = {
   "skill/reference/paseo.md": [],
   "skill/reference/several-questions.md": [],
   "skill/reference/shell.md": [],
+  "skill/reference/shell-permissions.md": [],
+  "skill/reference/review-later-round.md": [],
   "skill/reference/tickets.md": [],
   "skill/roles/implementer.md": [],
   "skill/roles/manager.md": [],

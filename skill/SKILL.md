@@ -5,32 +5,22 @@ description: Taro's workflow for Paseo agents — a manager per project files ti
 
 # Taro
 
-Every Taro agent reads this page first, before its role page.
-
 Taro runs software work through agents inside **Paseo**, one project at a time:
 
 - the **manager** triages the user's requests, files tickets and starts task owners;
 - a **task owner** owns one ticket from proposal to the user's acceptance, and talks to the user directly;
-- **subagents** work to an explicit brief from their owner: **implementers** build parts of a ticket,
-  **reviewers** review it, **researchers** find things out.
+- **subagents** work to an explicit brief from their owner: **implementers** build, **reviewers** review,
+  **researchers** find things out.
 
-The **Taro plugin** watches every agent. It shows your status line and decision blocks to the user
-as cards, nudges stalled agents, delivers subagents' reports to their owner and commits the tracker.
+The **Taro plugin** watches every agent: it shows your status line and decision blocks to the user as
+cards, nudges stalled agents, delivers subagents' reports to their owner and commits the tracker.
 
 ## Before your first command
 
-1. Read your role's page:
-
-   | Role | Page |
-   | --- | --- |
-   | Manager | `roles/manager.md` |
-   | Task owner | `roles/owner.md` |
-   | Implementer | `roles/implementer.md` |
-   | Reviewer | `roles/reviewer.md` |
-   | Researcher | `roles/researcher.md` |
-
-2. Read the references your role names. If it lists what to read first, read only those.
-3. Read `reference/shell.md`: every role runs commands with nobody there to approve them, cleanup included.
+Read your role's page (`roles/manager.md`, `roles/owner.md`, `roles/implementer.md`,
+`roles/reviewer.md` or `roles/researcher.md`); it names the other pages to read first, `reference/shell.md` among them: every role runs
+commands with nobody there to approve them. A subagent's page carries the rules below that it
+needs, so it skips this one.
 
 ## Rules for every role
 

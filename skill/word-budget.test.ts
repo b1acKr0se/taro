@@ -9,6 +9,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ROLES, startPages } from "../tools/start-reads-parse.ts";
 
 const SKILL = import.meta.dirname;
 
@@ -26,12 +27,12 @@ function pages(directory = SKILL): string[] {
 }
 
 const BUDGETS: Record<string, number> = {
-  "SKILL.md": 545,
+  "SKILL.md": 470,
   "roles/owner.md": 1068,
   "roles/manager.md": 2021,
-  "roles/reviewer.md": 1372,
-  "roles/implementer.md": 463,
-  "roles/researcher.md": 388,
+  "roles/reviewer.md": 1180,
+  "roles/implementer.md": 600,
+  "roles/researcher.md": 520,
   "levels/light.md": 333,
   "levels/medium.md": 457,
   "levels/high.md": 588,
@@ -41,10 +42,12 @@ const BUDGETS: Record<string, number> = {
   "phases/review.md": 584,
   "phases/delivery.md": 813,
   "phases/accept.md": 923,
-  "reference/formats.md": 776,
+  "reference/formats.md": 740,
   "reference/images.md": 862,
   "reference/several-questions.md": 433,
-  "reference/shell.md": 522,
+  "reference/shell.md": 350,
+  "reference/shell-permissions.md": 170,
+  "reference/review-later-round.md": 330,
   "reference/new-project.md": 240,
   "reference/tickets.md": 2740,
   "reference/paseo.md": 600,
@@ -101,6 +104,35 @@ describe("word budgets", () => {
   it(`keep what a trivial or low owner reads first within ${LIGHT_OWNER_BUDGET} words`, () => {
     const total = LIGHT_OWNER_READS.reduce((sum, page) => sum + words(page), 0);
     expect(total).toBeLessThanOrEqual(LIGHT_OWNER_BUDGET);
+  });
+});
+
+/**
+ * What each role reads before its first command: the pages its role page's "Before your first command
+ * read only …;" sentence names (the parser tools/start-reads.ts uses), summed, plus 5%. One line per
+ * role; the sum at the last rewrite is in the comment. A role page with the sentence needs a line.
+ */
+const START_READ_BUDGETS: Record<string, number> = {
+  implementer: 969, // 923
+  reviewer: 1561, // 1486
+  researcher: 884, // 842
+  owner: 2603, // 2479
+};
+
+function startRead(role: string): number {
+  const named = startPages(role, readFileSync(join(SKILL, "roles", `${role}.md`), "utf8")) ?? [];
+  return named.reduce((sum, page) => sum + words(page), 0);
+}
+
+describe("start-read budgets", () => {
+  it("give every role page with a read-first sentence a line", () => {
+    const withSentence = ROLES.filter((role) => startPages(role, readFileSync(join(SKILL, "roles", `${role}.md`), "utf8")) !== undefined);
+    expect(Object.keys(START_READ_BUDGETS).sort()).toEqual(withSentence.sort());
+  });
+
+  it.each(Object.entries(START_READ_BUDGETS))("keep what the %s reads first within %i words", (role, budget) => {
+    expect(startRead(role)).toBeGreaterThan(0);
+    expect(startRead(role)).toBeLessThanOrEqual(budget);
   });
 });
 
