@@ -35,7 +35,7 @@ paseo run --no-wait --workspace <workspaceId> --provider <ownerModel> [--thinkin
 Never start a subagent with `paseo run`: only `taro agent start` labels it, and it also passes the
 environment and records the subagent in EXECUTION.
 
-1. Write the brief to a file. An implementer's brief is its definition of done.
+1. Write the brief to a file. An implementer's brief is its definition of done. It opens with: "You are the Taro <job> for <ID>. Read <skill>/roles/<job>.md and <skill>/reference/shell.md now." A subagent reads those two pages first and not SKILL.md or formats.md: its role page carries the rules it needs.
 2. Start the subagent. It prints `agentId`.
 3. Wait. The plugin delivers each subagent's final message to you when its turn ends, so you need not poll.
 
