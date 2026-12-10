@@ -8,6 +8,14 @@ describe("waitsForAcceptance", () => {
     expect(waitsForAcceptance({ state: "waiting", text: "PR #11 open, waiting for acceptance" })).toBe(true);
     expect(waitsForAcceptance({ state: "waiting", text: "user to merge" })).toBe(true);
   });
+  it("does not read a line whose ask is something else that mentions merging or accepting", () => {
+    const text = "your answer on the runner split before the merge plan";
+    expect(waitsForAcceptance({ state: "waiting", text })).toBe(false);
+    expect(waitsForAcceptance({ state: "waiting", text: "your answer before merge" })).toBe(false);
+    expect(waitsForAcceptance({ state: "waiting", text: "merge conflict fix by implementer" })).toBe(false);
+    expect(waitsForAcceptance({ state: "waiting", text: "your Accept" })).toBe(true);
+    expect(waitsForAcceptance({ state: "waiting", text: "your accept on PR #12." })).toBe(true);
+  });
   it("ignores other waits and states", () => {
     expect(waitsForAcceptance({ state: "waiting", text: "implementer SC-1.2" })).toBe(false);
     expect(waitsForAcceptance({ state: "working", text: "accept card" })).toBe(false);
