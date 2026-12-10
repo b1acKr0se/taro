@@ -4,4 +4,4 @@ Why you were started: {{tickets}} sat Queued with a free owner slot for {{minute
 {{recount}}
 
 Recount from Paseo and the tracker yourself, then dispatch what the cap and the dependencies allow, oldest first.
-If you hold a ticket on purpose, append a HOLD record with the reason (`HOLD <time> — <reason>`).
+To keep one queued on purpose, HOLD it (roles/manager.md, step 11).

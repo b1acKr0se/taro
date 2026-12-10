@@ -1,9 +1,7 @@
 # Spec task tickets
 
-For the owner of a `spec-task` ticket, sent when the owner starts planning: you build one task of an approved `SPEC.md`.
-
-This level has no brainstorm and asks no approval: the user approved `SPEC.md` with the Shape ticket.
-Everything else is in `roles/owner.md`.
+For the owner of a `spec-task` ticket: you build one task of an approved `SPEC.md`.
+No brainstorm and no approval: the user approved `SPEC.md` with the Shape ticket. The rest is in `roles/owner.md`.
 
 ## Gates
 

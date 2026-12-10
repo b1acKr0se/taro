@@ -4,4 +4,4 @@ Your decision {{held}} was not shown to the user: your decision `{{open}}` is st
 2. Fold it into what you ask next; a plan approval includes it in the plan.
 3. Ask {{held}} again in that later turn.
 If the user already answered `{{open}}` in words, or you no longer need it answered: withdraw it (`status: withdrawn`) in the same message that asks the next one.
-Only the card's answer or your withdrawal closes a question, never words in your tab. Asking `{{open}}` again with the same id is allowed (reference/formats.md).
+Only the card's answer or your withdrawal closes a question, never words in your tab. Asking `{{open}}` again with the same id is allowed.
