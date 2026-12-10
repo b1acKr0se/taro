@@ -1,4 +1,9 @@
-<!-- The FINAL summary, written with `taro ticket edit <ID> --final-summary`. Keep the three sections, in this order, with these headings, then Rulings when you made any after approval, and the revision line (`taro deliver` fills it); stay within each limit (cut, never exceed). One line per bullet, in the user's terms. The details live in the EVIDENCE and REVIEW records. -->
+<!-- The FINAL summary, written with `taro ticket edit <ID> --final-summary` at delivery.
+Keep the sections in this order, with these headings; add Rulings only when you made any.
+Stay within each limit: cut, never exceed.
+Write one line per bullet, in the user's terms.
+Leave the revision line's values to `taro deliver`, which fills them.
+Leave the details to the EVIDENCE and REVIEW records. -->
 FINAL <ISO timestamp>
 
 ## What changed

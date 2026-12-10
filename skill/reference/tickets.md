@@ -1,8 +1,18 @@
 # Tickets
 
-The tracker holds one file per ticket, read and written only by the `taro` command; it finds the
-tracker from `$TARO_TRACKER` (the path from your brief). Pass text as single quoted arguments; never
-build shell code from user text. Never edit ticket files or commit them.
+Every agent that reads or writes a ticket: look up a `taro ticket` command, a status or a record here.
+
+## Gates
+
+- Read and write tickets only with `taro`. Never edit ticket files or commit them.
+- Pass text as single-quoted arguments. Never build shell code from user text.
+- Take a new ticket's id from the `Created <ID>` line `ticket create` prints. Never invent one.
+- Never go on without the tracker: the ticket is the record of the work (When a command fails).
+- Never rewrite a record. Correct a wrong one with a CORRECTION record.
+
+## Commands
+
+`taro` finds the tracker from `$TARO_TRACKER`, the path in your brief.
 
 ```bash
 taro ticket list --plain                      # or --json; filters: -s "In Progress", -l label, -p <parent>
@@ -14,42 +24,33 @@ taro ticket edit SH-012 --plan "<plan>" --revision <rev>   # templates/plan.md; 
 taro ticket edit SH-012 --add-label complexity-medium
 taro ticket edit SH-012 --append-notes "<record>" --plain
 taro ticket edit SH-012 --dep SH-011 --remove-dep SH-009   # one id each, or comma-separated; --dep needs an existing ticket
-taro ticket edit SH-012 --check-ac 1                # an older ticket's acceptance criterion
+taro ticket edit SH-012 --check-ac 1                # ticks criterion 1 on a ticket that has a checklist
 taro ticket edit SH-012 --final-summary "<FINAL>" --revision <rev>   # templates/final.md; then taro deliver SH-012
 taro ticket check                             # problems in any ticket file, bad dependencies included, one per line; exit 0 when clean
 ```
 
-`taro next SH-012` prints the page for the ticket's current step, as the plugin sends it when the
-step starts (it asks the running daemon).
-
-`taro ticket hide <ID>` takes a Cancelled ticket off the board, its parent's children and
-the lists (refused with a reason while a child shows or a ticket depends on it); `unhide` returns
-it, `list --hidden` shows hidden ones.
-
-After `ticket create`, read the allocated id back from its output (`Created <ID>`) — never invent one.
-On a timeout, view the ticket before retrying an append (appends are not deduplicated).
-
-Edits that replace a whole field (`--plan`, `--final-summary`, `-d`, `-t`) take `--revision <rev>`
-from a `ticket view` you just ran: the edit is refused if the ticket changed since. Exit code 3
-means that happened (it names the current revision): view the ticket again, redo your edit on what
-is there now, and pass the new revision. Appends, labels, status and criteria need no revision.
-Other exit codes: 1 for an error such as a missing ticket, 2 for a usage mistake (it prints the
-usage). New tickets have no acceptance criteria list; the criteria live in the plan's How I'll
-prove it. Only an older ticket has a checklist, ticked with `--check-ac <n>`.
+| Command or option | What it does | Note |
+| --- | --- | --- |
+| `--plan`, `--final-summary`, `-d`, `-t` | replace a whole field | Pass `--revision <rev>` from a `ticket view` you just ran. |
+| `--append-notes`, labels, `-s`, `--check-ac` | add to the ticket | No revision needed. |
+| `--append-notes` after a timeout | may have been written | View the ticket before you retry: appends are not deduplicated. |
+| `taro next <ID>` | prints the page for the ticket's current step, as the plugin sent it when the step started | |
+| `taro ticket hide <ID>` | takes a Cancelled ticket off the board, its parent's children and the lists; `unhide` returns it, `list --hidden` lists them | Refused with a reason while a child shows or a ticket depends on it. |
 
 ## When a command fails
 
-Never go on without the tracker: the ticket is the record of the work (SKILL.md rule 3).
-
-- **Exit 2** is a usage mistake: read the usage it prints and fix the command (`view`, not `show`).
-- **`taro` not found:** run it by its full path, `"$TARO_SKILL/../bin/taro" ticket …`.
-- **Anything else**, or still failing: stop and ask the user with a blocking decision, saying what
-  you ran and what it printed. Do not build, commit or deliver until a ticket command works.
+| Result | What to do |
+| --- | --- |
+| exit 1 | A wrong id or argument, such as a missing ticket: fix it. Any other error: the last row. |
+| exit 2 | A usage mistake: read the usage it prints and fix the command (`view`, not `show`). |
+| exit 3 | The ticket changed since your revision, and the message names the current one: view the ticket again, redo your edit on what is there now and pass the new revision. |
+| `taro` not found | Run it by its full path: `"$TARO_SKILL/../bin/taro" ticket …`. |
+| anything else, or still failing | Stop and ask the user with a blocking decision, saying what you ran and what it printed. Do not build, commit or deliver until a ticket command works. |
 
 ## Statuses
 
 `Queued → Planning → Ready → In Progress → Reviewing → Awaiting acceptance → Done`, plus `Blocked`
-and `Cancelled`. Trivial and low tasks go from Planning straight to In Progress (no approval card) and write their plan before delivery.
+and `Cancelled`.
 
 | Status | Who sets it | When |
 | --- | --- | --- |
@@ -59,134 +60,130 @@ and `Cancelled`. Trivial and low tasks go from Planning straight to In Progress 
 | In Progress | owner | building |
 | Reviewing | owner | built; review under way (a draft PR for pull-request delivery); brings the review page |
 | Awaiting acceptance | owner | delivered; FINAL written |
-| Done | owner | the user accepted (and it merged, when merging) |
+| Done | owner | the user accepted, and it merged when Accept merges |
 | Blocked | owner | an outside obstacle; record the resume phase and the action needed |
 | Cancelled | owner or manager | the user dropped it |
 
+A trivial or low ticket goes from Planning straight to In Progress (`levels/light.md`).
+
 ## Labels
 
-`investigation` (findings, no PR), `complexity-trivial|low|medium|high` (set by the owner), `shape` (writes a new project's `SPEC.md`), `spec-task` (one task of it).
+| Label | Meaning |
+| --- | --- |
+| `investigation` | findings, no PR |
+| `complexity-trivial`, `-low`, `-medium`, `-high` | the level, set by the owner |
+| `shape` | writes a new project's `SPEC.md` |
+| `spec-task` | one task of a `SPEC.md` |
 
 ## Records
 
-Append these to the notes, each starting with its name and the host's current UTC time: run
-`date -u +%Y-%m-%dT%H:%MZ` at the moment you write the record and use its output, e.g.
-`MILESTONE 2026-10-13T14:02Z — …`. Never type, estimate or carry over a time, nor a local time
-labelled Z; the board, Ticket tab and stats sort by these times, and `taro ticket edit` refuses
-a record time (or FINAL time) more than two minutes after the host clock. Append; never rewrite
-history: a wrong record is corrected by a **CORRECTION** record. Keep each within its limit; cut
-rather than exceed it.
+Records are lines appended to the notes with `--append-notes`.
 
-- **DISPATCH-INTENT** (manager, before launching): ticket, unique token, intended branch.
-- **EXECUTION**: owner agent id, owner model, workspace id, machine (`hostname`), worktree path, branch, base
-  SHA; later the subagents and `review-head: <sha>`, written by `taro agent start` and `taro deliver`.
-- **APPROVAL**: the user's exact words, time, and what they approved (the plan); the manager writes
-  `by spec: the user accepted <shape id> (<sha>)` for a `spec-task`.
-- **SPEC-AMENDED**: the `SPEC.md` line changed and why, with the same edit in the PR.
-- **MILESTONE**: one line of at most about 150 characters: what happened and what's next, e.g.
-  `MILESTONE 2026-10-13T14:02Z — Picker built (6cdd38a), checks green; next: review`. Before a long
-  command: its log path and expected duration. Detail belongs in commits and the other records.
-- **HANDOFF**: before compaction or stopping (template: `templates/handoff.md`, with its line
-  limits).
-- **HOLD** (manager): a Queued ticket kept waiting on purpose while a slot is free, with the reason
-  (`HOLD 2026-01-05T10:00Z — exclusive rewrite SH-010 first`). The plugin does not wake anyone for it.
-- **RELEASE** (manager): the hold's reason is gone; the ticket is queued like any other again.
-- **PAUSE-REQUESTED**, **HOLD** "parked by the user" (older ones: "paused by the user"), **RELEASE**
-  "resumed by the user", **RESUMED**: written by the plugin when the user presses Park (the owner
-  writes a HANDOFF and is archived; the ticket keeps its status; a Queued ticket nobody started is
-  held at once, "before it started") and Resume (a fresh owner starts in the same worktree, at once or,
-  as "queued to resume", when a slot frees; a ticket parked before it started goes "back in the
-  queue" instead, or gets the manager's HOLD from before the park again). A parked owner is told so
-  by a message. One Awaiting acceptance is held at once, its owner and PR untouched.
-- **SCOPE-CHANGE**: written by the plugin when the user presses Change spec… on a Queued ticket
-  with no owner, with their words; the manager then rewrites the Description to match.
-- **QUEUE-WAKE**, **QUEUE-ALERT**, **QUEUE-RESTART**: written by the plugin as it wakes the manager
-  for a queued ticket, alerts the user, and restarts the manager.
-- **OWNER-STARTED**: written by the plugin as an owner's first turn starts on a Queued ticket; it
-  sets Planning in the same write. A ticket already past Queued keeps its status.
-- **DELIVERY-ENDED**: written by the plugin when an owner asks a blocking question while its ticket
-  awaits acceptance; it moves the ticket to In Progress in the same write (`phases/delivery.md`).
-- **REVIEW**: the reviewer (or self-review) and range, the latest review's bottom line in quotes,
-  each finding answered (fixed, or rejected with the reason), and what was re-checked (fix check or
-  full re-review, its range). For an independent review, one `findings:` line per author model of
-  the reviewed code, by the model id in the author's EXECUTION record: valid findings at the owner's grade, only those first raised in the rounds this
-  record covers (the new F-numbers), so no finding counts twice. The last line is `verdict: clean`
-  when nothing is left to fix, else `verdict: findings`; the round's newest clean one brings the
-  delivery page (`phases/review.md`). Every line after the first starts lower-case, or it reads as a
-  record of its own.
+1. Run `date -u +%Y-%m-%dT%H:%MZ` at the moment you write the record and use its output as the time.
+   Never type, estimate or carry over a time, nor a local time labelled Z: the board sorts by them.
+   `taro ticket edit` refuses a record or FINAL time more than two minutes after the host clock.
+2. Start the record with its name and that time, then ` — `.
+3. Keep it within its limit: cut rather than exceed it.
+4. Start every line after the first lower-case. A line that starts with a record name reads as a
+   record of its own, so quote an earlier record mid-line, never at a line's start.
 
-      REVIEW 2026-01-05T10:00Z — reviewer (Opus) over main..taro/na-12, fix check over 3f2a1b0..9c8d7e6 ("the fixes hold, and the approach is sound"): F1 fixed in 4d5e6f7, F2 rejected (the cache is per user: notes-cache.ts:40), F3 fixed in 8a9b0c1 (re-graded low)
-      findings: claude-sonnet-5-5 — high 0, medium 1, low 1
-      verdict: clean
+| Record | Who writes it, and when | Line format |
+| --- | --- | --- |
+| DISPATCH-INTENT | manager, before it launches an owner | the ticket, a unique token, the intended branch |
+| EXECUTION | owner at start, as shown (machine from `hostname`). `taro agent start` adds each subagent; `taro deliver` adds `pr:` and `review-head: <sha>` | `EXECUTION 2026-01-05T10:00Z — owner 3f6c2a1e-8b4d-4c7a-9e21-5d0b7f3a9c64 (claude/claude-sonnet-5-5), workspace wks_1, machine dev-1, worktree /home/user/wt, branch taro/sh-12, base 3f2a1b0` |
+| APPROVAL | owner, when the user approves: the user's exact words, the time and what they approved (the plan) | `APPROVAL 2026-01-05T10:00Z — user: "Approve the plan for SH-12"` |
+| | manager, for a `spec-task` | `APPROVAL 2026-01-05T10:00Z — by spec: the user accepted SH-3 (9c1d2e3)` |
+| SPEC-AMENDED | owner, when the work changes a `SPEC.md` line: the line and why; make the same edit in the PR | `SPEC-AMENDED 2026-01-05T10:00Z — "export as CSV" now "export as CSV or JSON": the user asked for JSON` |
+| MILESTONE | owner: one line of at most about 150 characters, what happened and what's next. Before a long command: its log path and expected duration. Detail belongs in commits and the other records. | `MILESTONE 2026-10-13T14:02Z — Picker built (6cdd38a), checks green; next: review` |
+| HANDOFF | owner, before compaction or stopping | `templates/handoff.md`, with its line limits |
+| HOLD | manager: a Queued ticket kept waiting on purpose while a slot is free, with the reason. The plugin wakes nobody for it. | `HOLD 2026-01-05T10:00Z — exclusive rewrite SH-010 first` |
+| RELEASE | manager: the hold's reason is gone, and the ticket is queued like any other again | `RELEASE 2026-01-05T12:00Z — SH-010 merged` |
+| RULING | owner, for a call after approval (`roles/owner.md`, "After approval") | `RULING 2026-01-05T10:00Z — <decision> — <why> — <cost if wrong>` |
+| REVIEW | owner, after a review; one record may cover several rounds | REVIEW, below |
+| EVIDENCE | owner, before FINAL: what the user sees before Accept. The newest one counts. | EVIDENCE, below |
+| PR-TEMPLATE | owner: why the default pull-request body (`templates/pull-request.md`) does not fit this PR. It clears the plugin's warning. | `PR-TEMPLATE 2026-01-05T10:00Z — CONTRIBUTING.md asks for a changelog entry as the body` |
+| FOLLOW-UP | owner: a change the user asked for after delivery, naming its commit. Their Accept covers that commit only. | `FOLLOW-UP 2026-01-05T10:00Z — head 1f2e3d4: rows open on press` |
+| FINAL | owner, with `--final-summary` | `templates/final.md`, ending `Revision: <sha> on <branch> · PR: <URL or none>` |
+| ACCEPTANCE | the plugin; an owner only after an Accept hand-off (`phases/accept.md`). After the prose, once, the field the board reads: `merge: merged <merge commit or old → new>`, `merge: not merged — <reason>` or `merge: none` (nothing to merge, such as an investigation). | `ACCEPTANCE 2026-01-06T09:00Z — user: "I accept SH-012." Accepted 3f2a…, PR https://github.com/o/r/pull/42; merge: merged 9c1d…` |
+| NOT-MERGED | the plugin; an owner only in the cases `phases/accept.md` names | `NOT-MERGED 2026-01-06T09:00Z — commit or discard src/app.ts in the main checkout, then Accept again` |
+| ESCAPE | the owner of a later ticket that fixes a defect a delivered ticket shipped: what escaped, the fixing ticket, and the check that should have caught it (coverage map, alignment, placeholder text, a test, a review area) | `ESCAPE 2026-01-06T09:00Z — children listed as "Unknown"; fixed by NA-14; missed by: coverage map (no screenshot had children)` |
+| CORRECTION | anyone, to fix an earlier record without rewriting it: which record, what was wrong, what is right | CORRECTION, below |
 
-- **EVIDENCE**: what the user sees before Accept; the newest record counts. One fact per line,
-  label in any case, separator ` — ` (` -- ` and ` - ` also work):
-  `check: <command> — <result>` (one or more), `review: <outcome>`,
-  `ux: <the user's-eyes result>` (per changed screen: where values start and whether columns and
-  row edges line up, any placeholder text found; what your pass fixed, the reviewer's visual
-  verdict if there was one, anything left open; required whenever there are screenshots),
-  `coverage: <section or state> — <screenshot file>[, <file>…]` (one per section or state the diff
-  renders, changes, moves or re-wraps, each naming screenshots of this record; required whenever there are
-  screenshots: `phases/delivery.md`),
-  `screenshot: <file name> — <caption>` (a bare name; the file is in `$TARO_EVIDENCE/<ID>/`; a name
-  that says what it shows and a caption are required: `reference/images.md`), or
-  `screenshots: none — nothing drawn: <why>` (nothing drawn). A change needs a check, a review line and screenshots with a `ux:`
-  line; an investigation needs a check. Accept is refused until it is complete.
+### REVIEW
 
-      EVIDENCE 2026-01-05T10:00Z — before FINAL
-      check: npm test — 37 files, 360 passed
-      review: one independent round (Opus) — 2 findings (1 high, 1 medium), fixed; fix check by the same reviewer — pass
-      ux: list rows: titles and dates start at one x on both; no placeholder text; own pass fixed a clipped Save button; reviewer agrees
-      coverage: notes list, 40 notes with long titles — notes-list-desktop.png, notes-list-phone.png
-      coverage: empty list — notes-empty-phone.png
-      screenshot: notes-list-desktop.png — the list on a wide screen
-      screenshot: notes-list-phone.png — the same on a phone
-      screenshot: notes-empty-phone.png — no notes yet, on a phone
+- First line: the reviewer (or self-review) and range, the latest review's bottom line in quotes (the
+  words after `Overall:` or `Overall now:`), each finding answered (fixed, or rejected with the
+  reason), and what was re-checked (fix check or full re-review, with its range).
+- For an independent review, one `findings:` line per author model of the reviewed code, named by the
+  model id in that author's EXECUTION record. Count valid findings at the owner's grade, and only
+  those first raised in the rounds this record covers (the new F-numbers), so no finding counts twice.
+- Last line: `verdict: clean` when nothing is left to fix, else `verdict: findings`. The round's
+  newest clean one brings the delivery page (`phases/review.md`).
 
-  `$TARO_EVIDENCE` is `$PASEO_HOME/plugin-data/taro/evidence/<project>` when unset
-  (`~/.paseo/…` without `PASEO_HOME`).
-- **PR-TEMPLATE**: why the default pull-request body (`templates/pull-request.md`) does not fit this
-  ticket's PR, which clears the plugin's warning about it: `PR-TEMPLATE 2026-01-05T10:00Z — CONTRIBUTING.md asks for a changelog entry as the body`.
-- **FOLLOW-UP**: a change the user asked for after delivery, naming its commit; their Accept covers that commit only: `FOLLOW-UP 2026-01-05T10:00Z — head 1f2e3d4: rows open on press`.
-- **FINAL**: set with `--final-summary`, following `templates/final.md`: What changed (at most 5
-  bullets; the first is the ticket's one-line result), How it was verified (at most 3, the review
-  among them), Limitations (at most 3), Rulings when there are any (at most 5: the costliest, then
-  `N more in the ticket`), then `Revision: <sha> on <branch> · PR: <URL or none>`.
-  The evidence per criterion is the EVIDENCE record; do not repeat it.
-- **ACCEPTANCE**: the user's words, time, accepted revision and PR, and the merge result as one
-  fixed field the board reads (a Done card shows GitHub's merged icon from it): `merge: merged
-  <merge commit or old → new>`, `merge: not merged — <reason>` or `merge: none` (nothing to merge,
-  such as an investigation). Write it exactly so, once, after the prose:
-  `ACCEPTANCE 2026-01-06T09:00Z — user: "I accept SH-012." Accepted 3f2a…, PR https://github.com/o/r/pull/42; merge: merged 9c1d…`.
-- **NOT-MERGED**: after Accept, a local-branch merge you did not make because of the main checkout
-  (dirty, or on another branch), or a pull request GitHub would not merge with the project's merge
-  method, and only then: the reason in one short line the user reads on the card, what they do
-  first. It ends the "merging" state and puts the card back in Needs you:
-  `NOT-MERGED 2026-01-06T09:00Z — commit or discard src/app.ts in the main checkout, then Accept again`.
-- **NOT-SYNCED** (older tickets only): a pull request merged while the base branch in the main
-  checkout could not fast-forward to origin's. It is no longer written: the ticket closes, and
-  ACCEPTANCE says `local <base> not updated: <reason>`. The next Accept on an old one closes it.
-- **ACCEPTED**, **ACCEPT-HANDOFF**: written by the plugin when the user presses Accept (the card
-  says it merges), and when its own merge stops on something that needs an owner: who took over
-  and why (the owner, or a fresh owner when the owner had been idle 5 minutes or more), then what
-  it found. `taro ticket edit` refuses an agent writing either, and an agent's ACCEPTANCE or Done before a hand-off. The plugin itself writes ACCEPTANCE and NOT-MERGED on the routine
-  path; an owner writes them only after a hand-off.
-- **ANSWER**: written by the plugin when the user answers a decision.
-- **NO-PLAN**: written by the plugin when an owner's turn ends with commits on its branch and no
-  plan on the ticket; the owner is told to stop, write the plan and ask `scope-approval`
-  before building on. A ticket rated trivial or low (its highest `complexity-` label) is never flagged.
-- **NO-APPROVAL**: the same with a plan the round has not approved (no APPROVAL and no Approve on
-  `scope-approval` since the latest REOPENED, nor on a child's parent): stop, ask, wait.
-- **RULING** (owner, after approval): a call made inside the approved goal instead of asking:
-  `RULING 2026-01-05T10:00Z — <decision> — <why> — <cost if wrong>`. FINAL's Rulings lists them.
-- **APPROVAL-REPEATED**, **BLOCKING-AFTER-APPROVAL**: written by the plugin when an owner (or its subagent) asked
-  after approval without `surprise:` (`reference/formats.md`): what it did with the question.
-- **ESCAPE**: on a delivered ticket, when a later ticket fixes a defect it shipped; written by the
-  later ticket's owner. What escaped, the fixing ticket, and the check that should have caught it
-  (coverage map, alignment, placeholder text, a test, a review area):
-  `ESCAPE 2026-01-06T09:00Z — children listed as "Unknown"; fixed by NA-14; missed by: coverage map (no screenshot had children)`.
-- **CORRECTION**: fixes an earlier record without rewriting it: which record, what was wrong, what
-  is right. Quote a wrong record mid-line (`- REVIEW stamped 17:40Z …`), never at a line's start,
-  where it would read as a record of its own:
-  `CORRECTION 2026-01-06T09:30Z — future-dated times; actual times from the tracker commits:`
-  `- REVIEW stamped 2026-01-06T10:40Z, written 09:43Z`.
+```
+REVIEW 2026-01-05T10:00Z — reviewer (Opus) over main..taro/na-12, fix check over 3f2a1b0..9c8d7e6 ("the fixes hold, and the approach is sound"): F1 fixed in 4d5e6f7, F2 rejected (the cache is per user: notes-cache.ts:40), F3 fixed in 8a9b0c1 (re-graded low)
+findings: claude-sonnet-5-5 — high 0, medium 1, low 1
+verdict: clean
+```
+
+### EVIDENCE
+
+One fact per line, the label in any case, the separator ` — ` (` -- ` and ` - ` also work). Accept is
+refused until the record is complete.
+
+| Line | Holds | Required |
+| --- | --- | --- |
+| `check: <command> — <result>` | a check and its result; one or more | always |
+| `review: <outcome>` | the review's outcome | for a change |
+| `ux: <the user's-eyes result>` | the result of your user's-eyes pass, per changed screen (`reference/images.md`, Screenshots) | whenever there are screenshots |
+| `coverage: <section or state> — <screenshot file>[, <file>…]` | one per entry of the coverage map (`reference/images.md`, Screenshots), naming screenshots of this record | whenever there are screenshots |
+| `screenshot: <file name> — <caption>` | a bare file name in `$TARO_EVIDENCE/<ID>/`, then its caption (`reference/images.md`) | for a change that draws anything |
+| `screenshots: none — nothing drawn: <why>` | instead of screenshots, when nothing is drawn | for a change that draws nothing |
+
+An investigation needs only a `check:` line.
+
+```
+EVIDENCE 2026-01-05T10:00Z — before FINAL
+check: npm test — 37 files, 360 passed
+review: one independent round (Opus) — 2 findings (1 high, 1 medium), fixed; fix check by the same reviewer — pass
+ux: list rows: titles and dates start at one x on both; no placeholder text; own pass fixed a clipped Save button; reviewer agrees
+coverage: notes list, 40 notes with long titles — notes-list-desktop.png, notes-list-phone.png
+coverage: empty list — notes-empty-phone.png
+screenshot: notes-list-desktop.png — the list on a wide screen
+screenshot: notes-list-phone.png — the same on a phone
+screenshot: notes-empty-phone.png — no notes yet, on a phone
+```
+
+If `$TARO_EVIDENCE` is unset: it is `$PASEO_HOME/plugin-data/taro/evidence/<project>`, and
+`~/.paseo/…` without `PASEO_HOME`.
+
+### CORRECTION
+
+```
+CORRECTION 2026-01-06T09:30Z — future-dated times; actual times from the tracker commits:
+- REVIEW stamped 2026-01-06T10:40Z, written 09:43Z
+```
+
+## Records the plugin writes
+
+Never write these. `taro ticket edit` refuses an agent's ACCEPTED or ACCEPT-HANDOFF, and an agent's
+ACCEPTANCE or Done before an Accept hand-off.
+
+| Record | What it means | What you do |
+| --- | --- | --- |
+| PAUSE-REQUESTED | The user pressed Park. The ticket keeps its status. | Owner: a message tells you; write a HANDOFF, and you are archived. |
+| HOLD "parked by the user" | The park took effect: at once for a Queued ticket nobody started ("before it started") or one Awaiting acceptance, its owner and PR untouched. | Manager: leave it until the user resumes it. |
+| RELEASE "resumed by the user" | The user pressed Resume. A fresh owner starts in the same worktree, at once or, as "queued to resume", when a slot frees. | Manager: nothing. |
+| RELEASE "back in the queue" | A ticket parked before it started was resumed. | Manager: dispatch it like any Queued ticket. |
+| your HOLD again | A ticket you held before it was parked was resumed, and gets your HOLD back. | Manager: RELEASE it if the reason is gone. |
+| RESUMED | A slot freed for a ticket queued to resume; a fresh owner started. | Owner: go on from the latest HANDOFF, or the latest MILESTONE without one. |
+| SCOPE-CHANGE | The user pressed Change spec… on a Queued ticket with no owner; it holds their words. | Manager: rewrite the Description to match. |
+| QUEUE-WAKE, QUEUE-ALERT, QUEUE-RESTART | The plugin woke the manager for a queued ticket, alerted the user, or restarted the manager. | Nothing. |
+| OWNER-STARTED | An owner's first turn started; a Queued ticket became Planning. | Nothing. |
+| DELIVERY-ENDED | The owner asked a blocking question while awaiting acceptance; the ticket went back to In Progress. | Owner: once it is answered, deliver again (`phases/delivery.md`). |
+| ANSWER | The user answered a decision. | Act on the answer. |
+| NO-PLAN | An owner's turn above low ended with commits on its branch and no plan on the ticket. | Owner: stop, write the plan and ask `scope-approval` before building on. |
+| NO-APPROVAL | The same, with a plan this round has not approved: no APPROVAL and no Approve on `scope-approval` since the latest REOPENED, nor on a child's parent. | Owner: stop, ask, wait. |
+| APPROVAL-REPEATED, BLOCKING-AFTER-APPROVAL | An owner or its subagent asked after approval without `surprise:`; the record says what the plugin did. | Owner: decide inside the approved goal (`roles/owner.md`, "After approval"). |
+| ACCEPTED | The user pressed Accept, on a card that says it merges. | Nothing until the plugin hands you the Accept (`phases/accept.md`). |
+| ACCEPT-HANDOFF | The plugin's merge stopped on something that needs an owner: who took over and why, then what it found. | Owner: follow `phases/accept.md`, then write ACCEPTANCE or NOT-MERGED. |

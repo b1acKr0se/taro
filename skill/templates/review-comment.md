@@ -1,4 +1,13 @@
-<!-- The reviewer's first review of a PR, or of a follow-up change's diff: `review-<n>.md` in `$TARO_EVIDENCE/<ID>/` (n is 1, or the number the owner gives), posted with `gh pr comment <url> --body-file <file>` when the change has a PR (a later round: `templates/re-review-comment.md`). For someone skimming the PR: verdict and counts first, then your overall verdict for someone who will not read the code (`roles/reviewer.md`), one table row per area, each finding one line that opens. Leave out empty sections and these comments. Number findings F1, F2…, questions Q1…, most severe first. Levels: 🔴 High, 🟡 Medium, 🔵 Low. Link a line at the reviewed head: `<repo URL>/blob/<head SHA>/<path>#L<a>-L<b>`; with no PR or an unpushed head, `file:line` without a link. In a `<summary>`, write `<b>` and `<code>`, never `**` or backticks, and keep a blank line after `</summary>`: GitHub shows markdown raw otherwise. -->
+<!--
+The reviewer's first review of a PR, or of a follow-up change's diff (`roles/reviewer.md`); a later round uses `templates/re-review-comment.md`.
+Write for someone skimming the PR: the verdict and counts first, then the overall verdict, one table row per area, each finding one line that opens.
+Number findings F1, F2… and questions Q1…, most severe first, across the whole PR; a later round goes on from the last number.
+Levels: 🔴 High, 🟡 Medium, 🔵 Low.
+Link a line at the reviewed head: `<repo URL>/blob/<head SHA>/<path>#L<a>-L<b>`.
+If there is no PR or the head is not pushed: write `file:line` without a link.
+In a `<summary>`, write `<b>` and `<code>`, never `**` or backticks, and keep a blank line after `</summary>`: GitHub shows markdown raw otherwise.
+Leave out empty sections and these comments.
+-->
 ## 🛠️ Review <n>: <fix first | questions open | ready> · `<base>..<head>`
 
 🔴 <n> high · 🟡 <n> medium · 🔵 <n> low · ❓ <n> questions · ↪️ <n> follow-ups · *reviewer: <model>*
@@ -22,7 +31,7 @@
 **<The failure: the input or state, then the wrong result, in one or two sentences.>**
 <Confirmed: the command and its result, or the trace | Plausible: argued, not run> · [`<file>:<line>`](<link>)
 
-**Fix:** <the specific change>. **Test:** <the test that fails before the fix; none for a text-only fix>.
+**Fix:** <the specific change>. **Test:** <the test that would fail before the fix; none for a text-only fix>.
 
 <optional: the few lines that show it, or the fix as a diff; at most 10 lines>
 </details>

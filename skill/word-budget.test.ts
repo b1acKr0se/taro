@@ -2,7 +2,8 @@
  * What agents read is kept short on purpose: an owner once read about 9,600 words before its first
  * command, and rules in the text were still missed. Each page has a budget here, so growth is a
  * visible choice (raise the number in the same change, with the reason in its commit), and the
- * pages a trivial or low owner reads before its first command stay under 3,000 words in all.
+ * pages a trivial or low owner reads before its first command have one budget in all: their sum at
+ * the last rewrite plus 10%.
  * History (which ticket added a rule) lives in the tracker, never in this text.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -25,43 +26,43 @@ function pages(directory = SKILL): string[] {
 }
 
 const BUDGETS: Record<string, number> = {
-  "SKILL.md": 540,
-  "roles/owner.md": 1040,
-  "roles/manager.md": 2050,
-  "roles/reviewer.md": 1280,
-  "roles/implementer.md": 370,
-  "roles/researcher.md": 300,
-  "levels/light.md": 300,
-  "levels/medium.md": 470,
-  "levels/high.md": 545,
-  "levels/shape.md": 260,
-  "levels/spec-task.md": 300,
-  "phases/build.md": 470,
-  "phases/review.md": 630,
-  "phases/delivery.md": 1060,
-  "phases/accept.md": 780,
-  "reference/formats.md": 730,
-  "reference/images.md": 450,
-  "reference/several-questions.md": 330,
-  "reference/shell.md": 480,
-  "reference/new-project.md": 260,
-  "reference/tickets.md": 2360,
-  "reference/paseo.md": 460,
-  "reference/model-tiers.md": 280,
-  "reference/actions.md": 360,
-  "reference/follow-up.md": 350,
-  "hosts/outside-paseo.md": 750,
-  "templates/plan.md": 465,
-  "templates/final.md": 225,
-  "templates/definition-of-done.md": 480,
-  "templates/brief.md": 240,
-  "templates/spec.md": 200,
+  "SKILL.md": 545,
+  "roles/owner.md": 1068,
+  "roles/manager.md": 2021,
+  "roles/reviewer.md": 1372,
+  "roles/implementer.md": 463,
+  "roles/researcher.md": 388,
+  "levels/light.md": 333,
+  "levels/medium.md": 457,
+  "levels/high.md": 588,
+  "levels/shape.md": 293,
+  "levels/spec-task.md": 280,
+  "phases/build.md": 496,
+  "phases/review.md": 584,
+  "phases/delivery.md": 813,
+  "phases/accept.md": 923,
+  "reference/formats.md": 776,
+  "reference/images.md": 862,
+  "reference/several-questions.md": 433,
+  "reference/shell.md": 522,
+  "reference/new-project.md": 240,
+  "reference/tickets.md": 2740,
+  "reference/paseo.md": 600,
+  "reference/model-tiers.md": 306,
+  "reference/actions.md": 710,
+  "reference/follow-up.md": 357,
+  "hosts/outside-paseo.md": 578,
+  "templates/plan.md": 510,
+  "templates/final.md": 250,
+  "templates/definition-of-done.md": 396,
+  "templates/brief.md": 248,
+  "templates/spec.md": 173,
   "templates/shape-ticket.md": 120,
-  "templates/handoff.md": 150,
-  "templates/pull-request.md": 150,
-  "templates/review-comment.md": 460,
-  "templates/re-review-comment.md": 415,
-  "templates/verdict-comment.md": 300,
+  "templates/handoff.md": 158,
+  "templates/pull-request.md": 157,
+  "templates/review-comment.md": 493,
+  "templates/re-review-comment.md": 463,
+  "templates/verdict-comment.md": 312,
 };
 
 /**
@@ -120,5 +121,86 @@ describe("no history in the skill", () => {
 
   it("would catch a real ticket number and a numbered decision, however it is written", () => {
     expect(historyIn("the plugin holds it (TR-146), as SH-012 and NA-14 show; Decision 53 and decisions 7")).toEqual(["TR-146", "Decision 53", "decisions 7"]);
+  });
+});
+
+/**
+ * The plugin's messages (templates/messages/): what happened, what to do and where the rule lives,
+ * in a few lines. A message for a rule the plugin enforces carries that rule in full. Each has a budget
+ * here, its leading comment included, so growth is a visible choice.
+ */
+const MESSAGES = join(SKILL, "..", "templates", "messages");
+const MESSAGE_BUDGETS: Record<string, number> = {
+  "accept-fresh-owner.md": 90,
+  "accept-question-refused.md": 91,
+  "accept-unfinished.md": 139,
+  "accept.md": 61,
+  "accepting-too-early.md": 76,
+  "after-done.md": 77,
+  "answer.md": 19,
+  "approval-repeated.md": 173,
+  "carried-questions.md": 152,
+  "catch-up.md": 98,
+  "compact-instructions.md": 65,
+  "crash-recovery.md": 114,
+  "decision-correction.md": 54,
+  "decision-held.md": 140,
+  "delivery-missing.md": 70,
+  "delivery-with-open-question.md": 101,
+  "dependency-cleared.md": 119,
+  "evidence-missing.md": 73,
+  "handoff-request.md": 72,
+  "headroom-recovered.md": 41,
+  "interrupted.md": 115,
+  "manager-compact-instructions.md": 105,
+  "manager-compact-request.md": 87,
+  "manager-handoff-request.md": 130,
+  "manager-opening.md": 81,
+  "manager-queue-restart.md": 124,
+  "manager-reload.md": 71,
+  "manager-restart.md": 62,
+  "manager-resumed.md": 95,
+  "new-project.md": 61,
+  "no-approval.md": 123,
+  "no-plan.md": 140,
+  "nudge.md": 66,
+  "owner-slot-freed.md": 115,
+  "pause.md": 137,
+  "permission-denied.md": 142,
+  "plan-changes.md": 91,
+  "plan-lint.md": 156,
+  "plan-without-mockups.md": 123,
+  "planning-question.md": 71,
+  "question-dismissed.md": 60,
+  "queue-idle.md": 117,
+  "recount.md": 135,
+  "relaunch-owner.md": 141,
+  "reload.md": 77,
+  "request-changes.md": 123,
+  "spec-change.md": 88,
+  "step-accept.md": 61,
+  "step-build.md": 64,
+  "step-delivery.md": 72,
+  "step-level.md": 54,
+  "step-review.md": 68,
+  "step-shape.md": 54,
+  "step-spec-task.md": 59,
+  "subagent-crashed.md": 106,
+  "subagent-question-gated.md": 117,
+  "subagent-report.md": 35,
+  "ticket-done.md": 74,
+  "ticket-queued.md": 90,
+  "ticket-reopened.md": 77,
+  "unlabelled-agent.md": 111,
+  "unparked-held.md": 98,
+};
+
+describe("message word budgets", () => {
+  it("give every message a budget", () => {
+    expect(readdirSync(MESSAGES).filter((name) => name.endsWith(".md")).sort()).toEqual(Object.keys(MESSAGE_BUDGETS).sort());
+  });
+
+  it.each(Object.entries(MESSAGE_BUDGETS))("keep %s within %i words", (name, budget) => {
+    expect(words(relative(SKILL, join(MESSAGES, name)))).toBeLessThanOrEqual(budget);
   });
 });

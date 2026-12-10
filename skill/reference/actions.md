@@ -1,45 +1,56 @@
 # The user's buttons, from a command line
 
-Every action a button offers has a `taro` command that calls the running daemon: the same handler
-and the same checks as the button, so a refusal reads as the button's would. For scripts and the
-user's own terminal.
+Any agent, script or the user's own terminal reads this page to run a button's action without the
+board. Each command calls the running daemon with the same handler and checks as the button, so a
+refusal reads as the button's would.
 
-    taro ticket accept|close-round|pause|resume|relaunch-owner <ID>
-    taro ticket reopen <ID> --note <text>
-    taro ticket request-changes|change-spec <ID> --text <text>
-    taro decision answer <key> [--label <option>] [--text <words>]
-    taro decision answer <key> --answer "<header>=<option>" [--answer-text "<header>=<words>"]...
-    taro decision dismiss <key>
-    taro project start-new|start-existing
+## Gates
 
-- `--project <name>` or `$TARO_PROJECT`; the daemon is found through `--home` or `$PASEO_HOME`
-  (default `~/.paseo`). `--note -` and `--text -` read standard input. `--json` prints the daemon's answer.
-- Several questions: one `--answer` or `--answer-text` each, by header.
-- Exit codes: 0 done, 1 the action refused (its reason on stderr), 2 usage, 4 the daemon is not reachable.
-- `project start-new|start-existing` answer "Is this a brand new project?" for an empty project; they
-  refuse every agent of that project.
-- **Accept, reopen, request-changes, change-spec, close-round and the decision verbs are the user's**:
-  they refuse the ticket's own owner and subagents (exit 1);
-  ask the user. Never work around that (`env -u PASEO_AGENT_ID`, a raw RPC). Any other session may run them. Pause, resume and relaunch-owner run anywhere.
+- Accept, reopen, request-changes, change-spec, close-round, the decision verbs and the project
+  verbs are the user's: they refuse the ticket's own owner and subagents, and every agent of the
+  project for the project verbs (exit 1). Ask the user instead; any other session may run them.
+- Never work around that refusal (`env -u PASEO_AGENT_ID`, a raw RPC).
+
+## The buttons
+
+| Command | Button | When |
+| --- | --- | --- |
+| `taro ticket accept <ID>` | Accept | A delivered ticket. |
+| `taro ticket reopen <ID> --note <text>` | Reopen… | A Done ticket. |
+| `taro ticket request-changes <ID> --text <text>` | Request changes… | A delivered ticket. |
+| `taro ticket change-spec <ID> --text <text>` | Change spec… | A Queued ticket with no owner. |
+| `taro ticket close-round <ID>` | Close round | A reopened round, ended with nothing merged. |
+| `taro ticket pause <ID>` | Park | A ticket with an owner, or a Queued one, from any session. |
+| `taro ticket resume <ID>` | Resume | A parked ticket, from any session. |
+| `taro ticket relaunch-owner <ID>` | Relaunch owner | A ticket that needs a fresh owner, from any session. |
+| `taro decision answer <key> [--label <option>] [--text <words>]` | an option on a card | A card with one question. |
+| `taro decision answer <key> --answer "<header>=<option>" [--answer-text "<header>=<words>"]...` | the options on a card | A card with several questions: one `--answer` or `--answer-text` each, by header. |
+| `taro decision dismiss <key>` | Dismiss | An open card. |
+| `taro project start-new`, `taro project start-existing` | Brand new project, Existing project | An empty project asking "Is this a brand new project?". |
+
+Options: `--project <name>` (default `$TARO_PROJECT`); `--home <path>` for the daemon's home (default
+`$PASEO_HOME`, else `~/.paseo`); `--note -` and `--text -` read standard input; `--json` prints the
+daemon's answer. Exit codes: 0 done, 1 the action refused (its reason on stderr), 2 usage, 4 the
+daemon is not reachable.
 
 ## The owner's mechanical steps
 
-    taro agent start <job> <ID> --model <id> [--thinking <id>] --brief-file <file> [--task "<task>"] [--worktree]
-    taro agent stop <agentId>
-    taro check [--ticket <ID>] [--again] -- <command>
-    taro deliver <ID> [--evidence-from-checks]
-    taro daemon start|stop|list <ID>
-
-- Starting an agent or a daemon waits while threads are above 85% (`--wait <seconds>`, then refuses).
-- `taro check` logs the exit code and summary line for the ticket its branch names, warns of stray files and skips a pass at this clean commit (`--again` runs it); `taro deliver`
-  is the owner's (`phases/delivery.md`). A test daemon never uses port 6767 or `~/.paseo`.
+| Command | When |
+| --- | --- |
+| `taro agent start <job> <ID> --model <id> [--thinking <id>] --brief-file <file> [--task "<task>"] [--worktree]` | An owner starts a subagent (`reference/paseo.md`); it waits while threads are above 85% (`--wait <seconds>`, then refuses). |
+| `taro agent stop <agentId>` | An owner ends a subagent. |
+| `taro check [--ticket <ID>] [--again] -- <command>` | Log a check's exit code and summary on the branch's ticket; it warns of stray files and skips a pass at this clean commit unless `--again`. |
+| `taro deliver <ID> [--evidence-from-checks]` | An owner delivers (`phases/delivery.md`). |
+| `taro daemon start <ID>`, `taro daemon stop <ID>`, `taro daemon list <ID>` | Only for a project that builds a Paseo plugin: a throwaway test daemon, never the user's running daemon, its port or its home; it waits for threads too. |
 
 ## Cards and the board, from any session
 
-No daemon is needed (`hosts/outside-paseo.md`):
+No daemon is needed (`hosts/outside-paseo.md`).
 
-    taro card ask <ID> --file <json|->
-    taro card answer <ID> <cardId> [--label <option>] [--text <words>]
-    taro card withdraw <ID> <cardId>
-    taro card show <ID> [<cardId>] [--wait <seconds>]
-    taro board [--watch]
+| Command | When |
+| --- | --- |
+| `taro card ask <ID> --file <json\|->` | An agent asks the user outside Paseo. |
+| `taro card answer <ID> <cardId> [--label <option>] [--text <words>]` | The user answers from a terminal. |
+| `taro card withdraw <ID> <cardId>` | The question no longer applies. |
+| `taro card show <ID> [<cardId>] [--wait <seconds>]` | An agent waits for the answer. |
+| `taro board [--watch]` | Anyone reads the board in a terminal. |

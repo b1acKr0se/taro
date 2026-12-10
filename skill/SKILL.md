@@ -5,52 +5,40 @@ description: Taro's workflow for Paseo agents — a manager per project files ti
 
 # Taro
 
+Every Taro agent reads this page first, before its role page.
+
 Taro runs software work through agents inside **Paseo**, one project at a time:
 
 - the **manager** triages the user's requests, files tickets and starts task owners;
 - a **task owner** owns one ticket from proposal to the user's acceptance, and talks to the user directly;
-- **subagents**, which an owner launches and names by their job: **implementers** build parts of a
-  ticket, **reviewers** review it, **researchers** find things out; each works to an explicit brief.
+- **subagents** work to an explicit brief from their owner: **implementers** build parts of a ticket,
+  **reviewers** review it, **researchers** find things out.
 
-The **Taro plugin** watches every agent: it reads your status line and decision blocks, shows them
-to the user as cards, nudges stalled agents, delivers subagents' reports to their owner, and commits
-the tracker. Write for it exactly as `reference/formats.md` says.
+The **Taro plugin** watches every agent. It shows your status line and decision blocks to the user
+as cards, nudges stalled agents, delivers subagents' reports to their owner and commits the tracker.
 
-## Read your role
+## Before your first command
 
-- Manager: `roles/manager.md`
-- Task owner: `roles/owner.md`
-- Implementer: `roles/implementer.md`
-- Reviewer: `roles/reviewer.md`
-- Researcher: `roles/researcher.md`
+1. Read your role's page:
 
-Read only your role, the references it names (where it lists what to read first, only those), and
-`reference/shell.md` before your first command:
-every role runs commands with nobody there to approve them, cleanup included.
+   | Role | Page |
+   | --- | --- |
+   | Manager | `roles/manager.md` |
+   | Task owner | `roles/owner.md` |
+   | Implementer | `roles/implementer.md` |
+   | Reviewer | `roles/reviewer.md` |
+   | Researcher | `roles/researcher.md` |
+
+2. Read the references your role names. If it lists what to read first, read only those.
+3. Read `reference/shell.md`: every role runs commands with nobody there to approve them, cleanup included.
 
 ## Rules for every role
 
-1. **End every turn with a status line** — the last line of your last message — and ask the user
-   things only with a decision block. Both formats: `reference/formats.md`.
-2. **Tickets live in the tracker**, a folder of ticket files on the `taro/tickets` branch. Use the
-   `taro ticket` command (its tracker path is `$TARO_TRACKER`, also in your brief). Never edit
-   ticket files by hand, never commit the tracker (the plugin does), never keep tickets inside a
-   code worktree. Commands: `reference/tickets.md`. **No work without the tracker:** when a ticket
-   command fails, fix and retry it (`reference/tickets.md`, When a command fails); if it still
-   fails, stop and ask the user. Never build, commit or deliver around it.
-3. **A conversation is never the only copy.** Scope, approvals (the user's exact words), decisions,
-   milestones and handoffs go into the ticket as you make them. Your context may be compacted at any
-   time; after that, reread your role and the ticket before continuing. Every record's time is
-   the output of `date -u +%Y-%m-%dT%H:%MZ` run as you write it: never typed, estimated or
-   converted by hand (`taro ticket` refuses a time later than the host clock).
-4. **Paseo agents are for work run under Paseo** (`reference/paseo.md`), never your provider's
-   built-in subagents; elsewhere, the harness's own means (`hosts/outside-paseo.md`).
-5. **Use absolute paths** in everything you write for another agent.
-6. **Never** push to the base branch, merge without the user's acceptance, deploy, or delete work
-   that has not landed.
-7. **Write shell commands that need no approval**, as nobody may be there to give it: remove only
-   literal or guarded absolute paths, make scratch space with `mktemp -d`, and try ticket commands
-   only on a scratch tracker (`--tracker <mktemp dir>`). Details: `reference/shell.md`.
-8. **Write as if the repository were public**: it may be published. No real names, paths, hosts or
-   emails from this machine in code, tests, fixtures or docs; use neutral examples (`notes-app`,
-   `/home/user/project`, `alex@example.com`).
+1. End every turn with a status line, and ask the user only with a decision block, because the plugin reads nothing else: `reference/formats.md`.
+2. Keep tickets in the tracker (the `taro/tickets` branch, at `$TARO_TRACKER`) and change them only with `taro ticket`, because the ticket is the record of the work: never edit or commit ticket files, never keep them in a code worktree, and never build, commit or deliver while a ticket command fails (`reference/tickets.md`, "When a command fails").
+3. Write scope, approvals in the user's exact words, decisions, milestones and handoffs into the ticket as they happen, because your context may be compacted at any time: after a compaction, reread your role and the ticket. Each record's time is the output of `date -u +%Y-%m-%dT%H:%MZ`: `reference/tickets.md`.
+4. Paseo agents are for work run under Paseo, never your provider's built-in subagents, because the plugin sees only Paseo agents: `reference/paseo.md`. Outside Paseo, use the harness's own means: `hosts/outside-paseo.md`.
+5. Use absolute paths in everything you write for another agent, because it works in another directory.
+6. Never push to the base branch, merge without the user's acceptance, deploy, or delete work that has not landed, because each is the user's call: only the user's Accept press accepts (`phases/accept.md`).
+7. Write shell commands that need no approval, because nobody may be there to give it: `reference/shell.md`.
+8. Write as if the repository were public, because it may be published: no real names, paths, hosts or emails from this machine in code, tests, fixtures or docs; use neutral examples (`notes-app`, `/home/user/project`, `alex@example.com`).

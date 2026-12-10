@@ -1,17 +1,30 @@
 # Several questions on one card
 
-Before the plan is approved, when you need two to four answers before your next step and they are **independent** (no answer
-changes another's options), ask them on one card: `questions:`, a list of 2–4 items in place of the
-top-level `question` and `options`. Each item has a short `header` (at most 24 characters, unique
-on the card: it is the question's tab and pill) and the same fields and rules as a single decision
-(`question`, `why`, `options`, `recommended`, `reason`). `id`, `blocking` and `status` stay at the
-top. No `default`: each question waits for the user. When one answer would change what you ask
-next, ask one question, then the next after its answer. After the plan is approved a block of
-several questions is held back like any second question: ask one at a time then.
+An owner reads this page when it needs two to four answers before its next step and its plan is not yet approved; the manager reads it when it starts a new project (`reference/new-project.md`).
 
-The card is one decision: it is withdrawn whole. The user answers the questions one at a time on the card, but they reach you as **one
-message**, a line per question in the card's order: `<header>: <option prompt>`, or
-`<header>: "<their own words>"` (quoted). `scope-approval` stays a single question.
+## Gates
+
+- Put questions on one card only when they are independent: no answer changes another's options. When one answer would change what you ask next, ask that question alone, then the next after its answer.
+- Owners: ask several at once only before your plan's approval; after it, the plugin holds back a card of several questions like any second question, so ask one at a time.
+- Keep `scope-approval` a single question.
+- Withdraw the card whole: it is one decision.
+
+## Steps
+
+1. Write one decision block with `questions:`, a list of two to four items, in place of the top-level `question` and `options`.
+2. Keep `id`, `blocking` and `status` at the top. Leave out `default`: each question waits for the user.
+3. Give each item a `header` of at most 24 characters, unique on the card: it is the question's tab and pill.
+4. Give each item the fields of a single question, under the same rules: `question`, `why`, `options`, `recommended`, `reason` (`reference/formats.md`).
+5. Read the answers. The user answers on the card one question at a time, but they reach you as one message, a line per question in the card's order:
+
+   ```
+   <header>: <option prompt>
+   <header>: "<their own words>"
+   ```
+
+   The second form, quoted, is an answer the user typed.
+
+## Format
 
 ````
 ```decision
