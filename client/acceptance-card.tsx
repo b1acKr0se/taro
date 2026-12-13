@@ -9,7 +9,7 @@ import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
 import { acceptTicket, loadTicket, requestChanges, type Card } from "../shared/contracts";
 import { evidenceSummary } from "../shared/evidence";
@@ -24,6 +24,7 @@ import { ChangeBox } from "./change-box";
 import { EvidenceBlock } from "./evidence-view";
 import { Pressable } from "./focus";
 import { PlanBody } from "./plan-card";
+import { BottomSafeArea } from "./safe-area";
 import { errorText, pullRequestLabel, pullRequestNumberLabel } from "./format";
 import { pullRequestColor } from "./github-colors";
 import { useRevealFocused } from "./keyboard";
@@ -43,6 +44,7 @@ export function AcceptanceCard({
   compact,
   onChanged,
   onChangesSent,
+  pinned = false,
 }: {
   card: Card;
   project: string;
@@ -51,6 +53,8 @@ export function AcceptanceCard({
   onChanged: () => void;
   /** The changes went to the owner: the delivery is over (TR-131), so the card and its Accept row leave the chat at once. */
   onChangesSent?: () => void;
+  /** In the Delivery sheet (TR-321): the delivery scrolls and Accept and Request changes… stay at the sheet's foot, so a long delivery never hides them. */
+  pinned?: boolean;
 }) {
   const toast = useToast();
   // The buttons are revealed with the box, so they stay above the keyboard while the reader types.
@@ -92,8 +96,8 @@ export function AcceptanceCard({
     [colors, compact, ready],
   );
 
-  return (
-    <View style={styles.card}>
+  const body = (
+    <>
       <View style={styles.head}>
         <Icon name={ready ? "PackageCheck" : "PackageX"} size={14} color={ready ? colors.accent : colors.statusWarning} />
         <Text style={styles.state}>{ready ? `${card.id} IS READY TO ACCEPT` : `${card.id} IS NOT READY TO ACCEPT`}</Text>
@@ -147,7 +151,10 @@ export function AcceptanceCard({
       {/* The evidence names what is missing itself; until it loads, the card's summary does. */}
       {heldNote === null ? null : <Text style={[styles.muted, { color: colors.statusWarning }]}>{heldNote}</Text>}
       {ready || evidence !== null || card.evidence === null ? null : <Text style={[styles.muted, { color: colors.statusWarning }]}>{evidenceSummary(card.evidence)}</Text>}
-      <View style={styles.rule} />
+    </>
+  );
+  const footer = (
+    <>
       <View ref={foot} collapsable={false} style={writing ? styles.writing : styles.foot}>
         {writing ? (
           <ChangeBox
@@ -187,6 +194,25 @@ export function AcceptanceCard({
           />
         )}
       </View>
+    </>
+  );
+  if (!pinned) {
+    return (
+      <View style={styles.card}>
+        {body}
+        <View style={styles.rule} />
+        {footer}
+      </View>
+    );
+  }
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: SPACE.lg, gap: SPACE.sm + 2 }}>
+        {body}
+      </ScrollView>
+      <BottomSafeArea style={{ borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface1 }}>
+        <View style={{ padding: SPACE.lg }}>{footer}</View>
+      </BottomSafeArea>
     </View>
   );
 }

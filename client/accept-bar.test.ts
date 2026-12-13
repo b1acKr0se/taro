@@ -21,9 +21,23 @@ describe("the acceptance card's place", () => {
   });
 
   it("is in the sheet Details opens, drawn only while open", () => {
-    expect(chat).toMatch(/<DeliverySheet title="Delivery" open=\{detailsOpen\} onOpenChange=\{setDetailsOpen\}>\s*\{delivery\.card\}/);
-    expect(bar).toMatch(/\{open \? <KeyboardRevealBoundary>\{children\}<\/KeyboardRevealBoundary> : null\}/);
+    expect(chat).toMatch(/<DeliverySheet title="Delivery" open=\{detailsOpen\} onOpenChange=\{setDetailsOpen\} compact=\{compact\} theme=\{theme\}>\s*\{delivery\.card\}/);
+    expect(bar).toMatch(/\{!open \? null : compact \?/);
     expect(chat).toMatch(/if \(delivery === undefined\) setDetailsOpen\(false\);/);
+  });
+
+  it("keeps Accept and Request changes… at the sheet's foot while the delivery scrolls, in a sheet wider than the host's (TR-321)", () => {
+    const card = readFileSync(join(__dirname, "acceptance-card.tsx"), "utf8");
+    const owner = readFileSync(join(__dirname, "owner-pane.tsx"), "utf8");
+    // The sheet's card is the pinned one: the body in a ScrollView, the buttons in a foot outside it.
+    expect(owner).toMatch(/<AcceptanceCard[^>]*\bpinned\b/s);
+    expect(card).toMatch(/<ScrollView[^>]*>\s*\{body\}\s*<\/ScrollView>\s*<BottomSafeArea[^>]*>\s*<View[^>]*>\{footer\}/);
+    // Taro's own sheet, as the host's titled sheet has neither a wider width nor a fixed foot.
+    expect(bar).toMatch(/const SHEET_WIDTH = (\d+);/);
+    expect(Number(/const SHEET_WIDTH = (\d+);/.exec(bar)?.[1])).toBeGreaterThanOrEqual(800);
+    expect(bar).not.toContain("@getpaseo/plugin/client/react-native\";\nimport { Modal");
+    expect(bar).toContain("<FullScreenModal");
+    expect(bar).toContain("useKeyboardOverlap(frame)");
   });
 
   it("is a bar above the message box whenever a delivery waits, not only while a card is off screen", () => {

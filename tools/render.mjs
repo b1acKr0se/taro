@@ -66,7 +66,9 @@ try {
 }
 const browser = await playwright.chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 800, height: 600 }, deviceScaleFactor: 2, colorScheme: themeName });
+  // A modal fills the window, not its mount: TARO_VIEWPORT=<width>x<height> sets the window (default 800x600).
+  const [viewWidth, viewHeight] = (process.env.TARO_VIEWPORT ?? "800x600").split("x").map(Number);
+  const page = await browser.newPage({ viewport: { width: viewWidth, height: viewHeight }, deviceScaleFactor: 2, colorScheme: themeName });
   const problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   page.on("console", (message) => {
