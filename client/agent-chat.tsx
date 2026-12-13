@@ -366,7 +366,7 @@ export function AgentChat({
   const pastAcceptances = useMemo(() => (records === undefined ? null : deliveryCards(agentRows, records.deliveries, null)), [agentRows, records?.deliveries]);
   /** What is brought into view and jumped to: the first open question. */
   const firstKey = places?.first?.key ?? null;
-  /** Where each card lies in the transcript, by decision key (or the acceptance card's). */
+  /** Where each card lies in the transcript, by decision key. */
   const cardLayouts = useRef(new Map<string, LayoutRectangle>());
   /** A message row's place in the transcript, and its cards' place in the row, by row key. */
   const rowLayouts = useRef(new Map<string, LayoutRectangle>());
