@@ -1081,7 +1081,7 @@ export function AgentChat({
           {keyboardScroll.room > 0 ? <View style={{ height: keyboardScroll.room }} /> : null}
         </ScrollView>
         {delivery === undefined ? null : (
-          <DeliverySheet title="Delivery" open={detailsOpen} onOpenChange={setDetailsOpen}>
+          <DeliverySheet title="Delivery" open={detailsOpen} onOpenChange={setDetailsOpen} compact={compact} theme={theme}>
             {delivery.card}
           </DeliverySheet>
         )}

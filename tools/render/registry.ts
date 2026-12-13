@@ -8,5 +8,8 @@ export const FIXTURE_NAMES: Record<string, string[]> = {
   board: Object.keys(BOARD_FIXTURES),
   "plan-card": Object.keys(PLANS),
   "ticket-view": Object.keys(PLANS),
+  "delivery-sheet": ["long", "short"],
+  "delivery-sheet-phone": ["long", "short"],
+  "accept-sheet": ["before-desktop", "after-desktop", "before-phone", "after-phone"],
   "accept-bar": ["before", "ready", "not-ready", "details"],
 };

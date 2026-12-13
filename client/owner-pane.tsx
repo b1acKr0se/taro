@@ -345,6 +345,7 @@ export function OwnerPane({
                             project={project}
                             theme={theme}
                             compact={compact}
+                            pinned
                             onChanged={onChanged}
                             onChangesSent={() => setChangesSentOn(`${card.id}@${card.updatedAt ?? ""}`)}
                           />
