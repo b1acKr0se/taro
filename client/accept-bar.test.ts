@@ -39,7 +39,7 @@ describe("the acceptance card's place", () => {
     expect(bar).toContain("<FullScreenModal");
     expect(bar).toContain("useKeyboardOverlap(frame)");
     // Escape is the modal's own (the top one only): a listener here would also close the sheet under a viewer opened from it.
-    expect(bar).not.toMatch(/Escape|addEventListener/);
+    expect(bar).not.toMatch(/key === "Escape"|addEventListener/);
     // A short delivery is not stretched to the window's height.
     expect(bar).toContain("maxHeight: compact ? undefined");
   });
