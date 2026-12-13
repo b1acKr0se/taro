@@ -206,8 +206,8 @@ export function AcceptanceCard({
     );
   }
   return (
-    <View style={{ flex: 1 }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: SPACE.lg, gap: SPACE.sm + 2 }}>
+    <View style={compact ? { flex: 1 } : { flexShrink: 1 }}>
+      <ScrollView style={compact ? { flex: 1 } : { flexShrink: 1 }} contentContainerStyle={{ padding: SPACE.lg, gap: SPACE.sm + 2 }}>
         {body}
       </ScrollView>
       <BottomSafeArea style={{ borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface1 }}>

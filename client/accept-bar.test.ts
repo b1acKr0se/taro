@@ -38,6 +38,10 @@ describe("the acceptance card's place", () => {
     expect(bar).not.toContain("@getpaseo/plugin/client/react-native\";\nimport { Modal");
     expect(bar).toContain("<FullScreenModal");
     expect(bar).toContain("useKeyboardOverlap(frame)");
+    // Escape is the modal's own (the top one only): a listener here would also close the sheet under a viewer opened from it.
+    expect(bar).not.toMatch(/Escape|addEventListener/);
+    // A short delivery is not stretched to the window's height.
+    expect(bar).toContain("maxHeight: compact ? undefined");
   });
 
   it("is a bar above the message box whenever a delivery waits, not only while a card is off screen", () => {

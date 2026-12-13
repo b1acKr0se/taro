@@ -5,8 +5,8 @@
  */
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/react-native";
-import { useEffect, useRef, type ReactNode } from "react";
-import { Platform, Text, View } from "react-native";
+import { useRef, type ReactNode } from "react";
+import { Text, View } from "react-native";
 
 import { rowButtonStyle } from "./control-colors";
 import { Pressable } from "./focus";
@@ -37,20 +37,12 @@ export function AcceptBar({ label, ready, accept, onDetails, theme }: { label: s
 const SHEET_WIDTH = 880;
 const SHEET_MARGIN = 56;
 
-interface WebKeyEvent {
-  key: string;
-}
-interface WebDocument {
-  addEventListener(type: string, listener: (event: WebKeyEvent) => void): void;
-  removeEventListener(type: string, listener: (event: WebKeyEvent) => void): void;
-}
-
 /**
  * The full acceptance card in a sheet of Taro's own (TR-321): the host's titled sheet can be neither
  * widened nor given a fixed foot, and the card's Accept sat at the end of its scroll. Full screen on
  * a phone, a centred panel on a wide screen. The card scrolls inside it and keeps its buttons at the
  * foot (`pinned`); the sheet is drawn only while open, so the card's polling stops with it. A sheet
- * outside the host's keeps the keyboard off the foot itself, and Escape closes it on the web.
+ * outside the host's keeps the keyboard off the foot itself; Escape on the web closes only the top modal, through `onRequestClose`, so a viewer opened from the card closes alone.
  */
 export function DeliverySheet({
   title,
@@ -70,26 +62,14 @@ export function DeliverySheet({
   const { colors } = theme;
   const frame = useRef<View>(null);
   const keyboard = useKeyboardOverlap(frame);
-  const close = useRef(onOpenChange);
-  close.current = onOpenChange;
-  useEffect(() => {
-    if (!open || Platform.OS !== "web") return undefined;
-    const page = (globalThis as { document?: WebDocument }).document;
-    const onKey = (event: WebKeyEvent) => {
-      if (event.key === "Escape") close.current(false);
-    };
-    page?.addEventListener("keydown", onKey);
-    return () => page?.removeEventListener("keydown", onKey);
-  }, [open]);
-
   const sheet = (
     <View
       ref={frame}
       collapsable={false}
       style={{
         flex: compact ? 1 : undefined,
-        // A definite height, so the card's scroll area has room to scroll in.
-        height: compact ? undefined : "100%",
+        // As tall as the delivery, up to the window: a short one is not a sheet of empty space (TR-321).
+        maxHeight: compact ? undefined : "100%",
         width: "100%",
         maxWidth: compact ? undefined : SHEET_WIDTH,
         backgroundColor: colors.surface0,
