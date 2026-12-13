@@ -1,0 +1,44 @@
+/**
+ * The acceptance bar (TR-320): a delivery is never drawn in the chat, where a later reply would end
+ * up above it (the card sat at the end once its message left the loaded part of the chat, and moved
+ * under a later `done:` reply). Accept sits in a bar above the message box and the full card opens
+ * from Details. React Native that vitest cannot render, so this reads the source.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const chat = readFileSync(join(__dirname, "agent-chat.tsx"), "utf8");
+const bar = readFileSync(join(__dirname, "accept-bar.tsx"), "utf8");
+const transcript = chat.slice(chat.indexOf("<KeyboardRevealProvider"), chat.indexOf("</KeyboardRevealProvider>"));
+const composer = chat.slice(chat.indexOf("<View style={styles.composer}>"));
+
+describe("the acceptance card's place", () => {
+  it("is nowhere in the transcript, whatever the loaded messages are", () => {
+    expect(transcript).not.toMatch(/delivery/i);
+    expect(chat.match(/delivery\.card/g)).toHaveLength(1);
+    expect(chat).not.toMatch(/deliveryRow|deliveryTarget|measureDelivery|deliveryLast/);
+  });
+
+  it("is in the sheet Details opens, drawn only while open", () => {
+    expect(chat).toMatch(/<DeliverySheet title="Delivery" open=\{detailsOpen\} onOpenChange=\{setDetailsOpen\}>\s*\{delivery\.card\}/);
+    expect(bar).toMatch(/\{open \? <KeyboardRevealBoundary>\{children\}<\/KeyboardRevealBoundary> : null\}/);
+    expect(chat).toMatch(/if \(delivery === undefined\) setDetailsOpen\(false\);/);
+  });
+
+  it("is a bar above the message box whenever a delivery waits, not only while a card is off screen", () => {
+    const row = composer.slice(0, composer.indexOf("places?.first === null"));
+    expect(row).toMatch(/delivery === undefined \? null : \(/);
+    expect(row).not.toContain("firstOnScreen");
+    expect(row).toContain("<AcceptBar label={delivery.label} ready={delivery.ready} accept={delivery.accept} onDetails={() => setDetailsOpen(true)}");
+  });
+
+  it("offers Accept only when ready, and Details always", () => {
+    expect(bar).toContain("{ready ? accept : null}");
+    expect(bar).toMatch(/accessibilityLabel=\{`Details: \$\{label\}`\}/);
+  });
+
+  it("leaves a past delivery its finished line under its message, with no live row to skip", () => {
+    expect(chat).toMatch(/deliveryCards\(agentRows, records\.deliveries, null\)/);
+  });
+});

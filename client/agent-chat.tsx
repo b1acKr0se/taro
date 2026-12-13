@@ -45,7 +45,8 @@ import { createCursorStore, listTakesKeys, type PickKeyEvent } from "./pick-list
 import { BottomSafeArea } from "./safe-area";
 import type { Asker } from "./permission-heading";
 import { matchSentImages } from "./sent-images";
-import { cardFits, cardOnScreen, deliveryRowKey, offsetShowingCard, placeDecisions, unplacedAction } from "./inline-decisions";
+import { AcceptBar, DeliverySheet } from "./accept-bar";
+import { cardFits, cardOnScreen, offsetShowingCard, placeDecisions, unplacedAction } from "./inline-decisions";
 import { OpenToolContext, ToolModal, useOpenTool } from "./tool-modal";
 import { noteRunningCalls } from "./tool-watch";
 import { groupRows, toolRunSummary, type Group, type ToolRow } from "./tool-runs";
@@ -187,11 +188,9 @@ export function AgentChat({
     onFocused?: () => void;
   };
   /**
-   * A delivered ticket's acceptance card (TR-026), handled like a question: brought into view on
-   * opening when nothing is asked, and `label` as a row at the composer while it is off screen, with
-   * `accept` (its Accept button, while `ready`) beside Show. Drawn under the message that delivered,
-   * like any other part of the chat, so what is said after it scrolls it away (TR-131); at the end
-   * when that message is older than the timeline.
+   * A delivered ticket's acceptance (TR-320): `label` and `accept` (its Accept button, while `ready`)
+   * in a bar above the message box, and `card`, the full acceptance card, in a sheet Details opens.
+   * Never drawn in the chat, where a later reply would end up above it.
    */
   delivery?: { card: ReactNode; label: string; ready: boolean; accept: ReactNode } | undefined;
   /**
@@ -357,10 +356,6 @@ export function AgentChat({
   /** The message whose plan is the live card; every other plan asking gets its line. */
   const livePlanRow = useMemo(() => (places === null ? null : ([...places.byRow].find(([, decisions]) => decisions.some((decision) => decision.id === SCOPE_APPROVAL))?.[0] ?? null)), [places]);
   const pastPlans = useMemo(() => (records?.plans == null ? null : planLines(rows, records.plans, livePlanRow, records.settling)), [rows, records?.plans, records?.settling, livePlanRow]);
-  /** The acceptance card's place in the layouts, beside the decisions' keys. */
-  const deliveryTarget = `delivery:${agent.id}`;
-  /** The message the acceptance card is drawn under; null draws it at the end. */
-  const deliveryRow = useMemo(() => (delivery === undefined ? null : deliveryRowKey(agentRows)), [delivery === undefined, agentRows]);
   /** The record that closed each past delivery, by the message that delivered (TR-149). */
   const storedDecisions = useAgentDecisions(agent.id, asks?.decisions, timeline.entries[timeline.entries.length - 1]?.seqStart ?? 0, asks !== undefined);
   /** The questions answered, withdrawn or asked again, left under their message (TR-149). */
@@ -368,17 +363,21 @@ export function AgentChat({
     () => (storedDecisions === null ? null : questionCards(agentRows, storedDecisions, new Set((asks?.decisions ?? []).map((decision) => decision.key)), formatClock)),
     [agentRows, storedDecisions, asks?.decisions],
   );
-  const pastAcceptances = useMemo(() => (records === undefined ? null : deliveryCards(agentRows, records.deliveries, deliveryRow)), [agentRows, records?.deliveries, deliveryRow]);
-  /** Nothing is drawn after the card but what arrives later: it is shown by following the end, as before TR-131. */
-  const deliveryLast = deliveryRow === null || groups[groups.length - 1]?.key === deliveryRow;
-  /** What is brought into view and jumped to: the first open question, else the acceptance card. */
-  const firstKey = places?.first?.key ?? (delivery === undefined ? null : deliveryTarget);
-  /** Where each card lies in the transcript, by decision key (or the acceptance card's). */
+  const pastAcceptances = useMemo(() => (records === undefined ? null : deliveryCards(agentRows, records.deliveries, null)), [agentRows, records?.deliveries]);
+  /** What is brought into view and jumped to: the first open question. */
+  const firstKey = places?.first?.key ?? null;
+  /** Where each card lies in the transcript, by decision key. */
   const cardLayouts = useRef(new Map<string, LayoutRectangle>());
   /** A message row's place in the transcript, and its cards' place in the row, by row key. */
   const rowLayouts = useRef(new Map<string, LayoutRectangle>());
   const rowCardLayouts = useRef(new Map<string, LayoutRectangle>());
   const [firstOnScreen, setFirstOnScreen] = useState(true);
+  /** Whether the delivery's full card is open in its sheet. */
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  // A finished delivery closes its sheet, so the next one does not open already shown.
+  useEffect(() => {
+    if (delivery === undefined) setDetailsOpen(false);
+  }, [delivery === undefined]);
   /**
    * The card brought into view when this agent's pane opened. Only it is scrolled to: a question
    * asked later, or the next after an answer, gets the jump link and leaves the reader where they are.
@@ -463,9 +462,7 @@ export function AgentChat({
     if (firstKey === null || layout === undefined) return;
     if (openingCard.current?.agentId !== agent.id) openingCard.current = { agentId: agent.id, key: firstKey };
     if (openingCard.current.key === firstKey) {
-      // An acceptance card with nothing said after it is the transcript's end: one that fits is shown by following the end.
-      if (firstKey === deliveryTarget && deliveryLast && cardFits(layout.height, follow.viewport.current)) follow.reveal(firstKey, layout);
-      else follow.revealRow(firstKey, layout, offsetShowingCard);
+      follow.revealRow(firstKey, layout, offsetShowingCard);
     }
     setFirstOnScreen(cardOnScreen(layout.y, layout.height, follow.offset.current, follow.viewport.current));
   }
@@ -498,50 +495,13 @@ export function AgentChat({
   }, [agent.id, firstSeq]);
 
   function jumpToFirst(): void {
-    const scroll = () => {
-      const layout = firstKey === null ? undefined : cardLayouts.current.get(firstKey);
-      if (layout === undefined) return;
-      if (firstKey === deliveryTarget && deliveryLast && cardFits(layout.height, follow.viewport.current)) follow.jumpToEnd();
-      else follow.scrollTo(offsetShowingCard(layout.y, layout.height, follow.viewport.current));
-    };
-    if (firstKey === deliveryTarget) measureDelivery(scroll);
-    else scroll();
+    const layout = firstKey === null ? undefined : cardLayouts.current.get(firstKey);
+    if (layout === undefined) return;
+    follow.scrollTo(offsetShowingCard(layout.y, layout.height, follow.viewport.current));
   }
 
-  const deliveryView = useRef<View>(null);
-  /** The transcript content's top, on screen: the acceptance card is measured from it. */
+  /** The transcript content's top, on screen: cards are measured from it. */
   const contentAnchor = useRef<View>(null);
-  /**
-   * The acceptance card's place, measured afresh (TR-091): messages arriving above it move it
-   * without resizing it, and a web browser's onLayout reports only a resize, so its last layout goes
-   * stale. Both are measured on screen at once, so the scroll offset (reported late) plays no part:
-   * asked together, as one asked in the other's answer is read a tick later, after a scroll the
-   * opening queued has moved the card (TR-131).
-   */
-  function measureDelivery(then?: () => void): void {
-    const card = deliveryView.current;
-    const anchor = contentAnchor.current;
-    if (card === null || anchor === null) {
-      then?.();
-      return;
-    }
-    let anchorAt: { left: number; top: number } | null = null;
-    let cardAt: LayoutRectangle | null = null;
-    const both = () => {
-      if (anchorAt === null || cardAt === null) return;
-      // A hidden pane measures nothing.
-      if (cardAt.width > 0 && cardAt.height > 0) noteLayout([deliveryTarget], { x: cardAt.x - anchorAt.left, y: cardAt.y - anchorAt.top, width: cardAt.width, height: cardAt.height });
-      then?.();
-    };
-    anchor.measureInWindow((left, top) => {
-      anchorAt = { left, top };
-      both();
-    });
-    card.measureInWindow((x, y, width, height) => {
-      cardAt = { x, y, width, height };
-      both();
-    });
-  }
 
   function decisionCards(decisions: readonly StoredDecision[]) {
     return decisions.map((decision) => (
@@ -1008,13 +968,6 @@ export function AgentChat({
     () => chatStyles(theme, compact),
     [theme, compact],
   );
-  const deliveryCard =
-    delivery === undefined ? null : (
-      <View ref={deliveryView} style={styles.agentRow} onLayout={(event) => noteLayout([deliveryTarget], event.nativeEvent.layout)}>
-        {delivery.card}
-      </View>
-    );
-
   return (
     <View
       ref={pane}
@@ -1041,7 +994,6 @@ export function AgentChat({
           onContentSizeChange={(width, height) => {
             follow.scrollProps.onContentSizeChange(width, height);
             keyboardScroll.onContentSizeChange();
-            if (delivery !== undefined) measureDelivery();
           }}
           onLayout={(event) => {
             follow.scrollProps.onLayout(event);
@@ -1088,8 +1040,6 @@ export function AgentChat({
                     onOpenLink={openLinkLatest}
                     renderCards={decisionCardsLatest}
                   />
-                  {/* Beside the message, not inside it: a direct child of the transcript, measured on screen like before (TR-091). */}
-                  {row?.key === deliveryRow ? deliveryCard : null}
                   {permissionCardsOf(permissionPlaces.after.get(group.key))}
                   </Fragment>
                 );
@@ -1119,9 +1069,6 @@ export function AgentChat({
                 {decisionCards(places.unplaced)}
               </View>
             )}
-            {/* The delivering message is older than the timeline: at the end, before a permission request, which holds the agent up. */}
-            {/* Not while the first read is under way: drawn here first, it would move under its message as the rows arrive and the opening scroll would go to where it was. */}
-            {deliveryRow === null && (groups.length > 0 || !timeline.loading) ? deliveryCard : null}
             {pending.map((request) => (
               <View key={request.id} onLayout={(event) => follow.reveal(request.id, event.nativeEvent.layout)}>
                 <PermissionCard request={request} asker={asker} theme={theme} compact={compact} onRespond={(response) => respond(request.id, response)} onOpenLink={openLink} />
@@ -1133,6 +1080,11 @@ export function AgentChat({
           </KeyboardRevealProvider>
           {keyboardScroll.room > 0 ? <View style={{ height: keyboardScroll.room }} /> : null}
         </ScrollView>
+        {delivery === undefined ? null : (
+          <DeliverySheet title="Delivery" open={detailsOpen} onOpenChange={setDetailsOpen}>
+            {delivery.card}
+          </DeliverySheet>
+        )}
         {openTool === undefined ? null : <ToolModal tool={openTool} agentId={agent.id} open onOpenChange={(open) => (open ? undefined : setOpenToolKey(null))} theme={theme} />}
         {follow.away ? <JumpToEnd theme={theme} onPress={follow.jumpToEnd} /> : null}
       </View>
@@ -1151,18 +1103,9 @@ export function AgentChat({
           </View>
         ) : (
           <View style={styles.composer}>
-            {firstOnScreen || places !== null || delivery === undefined ? null : (
-              // Accept at hand while the card is scrolled away (TR-131); Show brings the card back.
-              <View style={styles.quick}>
-                <Icon name={delivery.ready ? "PackageCheck" : "PackageX"} size={13} color={delivery.ready ? theme.colors.accent : theme.colors.statusWarning} />
-                <Text style={[styles.lineText, { color: theme.colors.foreground }]} numberOfLines={1}>
-                  {delivery.label}
-                </Text>
-                {delivery.ready ? delivery.accept : null}
-                <Pressable accessibilityRole="button" accessibilityLabel={`Show: ${delivery.label}`} style={styles.show} onPress={jumpToFirst}>
-                  <Text style={styles.showText}>Show</Text>
-                </Pressable>
-              </View>
+            {delivery === undefined ? null : (
+              // The delivery's bar (TR-320): Accept at hand, and Details for the full card; never drawn in the chat.
+              <AcceptBar label={delivery.label} ready={delivery.ready} accept={delivery.accept} onDetails={() => setDetailsOpen(true)} theme={theme} />
             )}
             {places?.first === null || places === null || firstOnScreen ? null : (
               <Pressable accessibilityRole="button" accessibilityLabel={`Show the question: ${places.first.question}`} style={styles.quick} onPress={jumpToFirst}>
