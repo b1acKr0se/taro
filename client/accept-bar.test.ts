@@ -21,7 +21,7 @@ describe("the acceptance card's place", () => {
   });
 
   it("is in the sheet Details opens, drawn only while open", () => {
-    expect(chat).toMatch(/<DeliverySheet title=\{delivery\.label\} open=\{detailsOpen\} onOpenChange=\{setDetailsOpen\}>\s*\{delivery\.card\}/);
+    expect(chat).toMatch(/<DeliverySheet title="Delivery" open=\{detailsOpen\} onOpenChange=\{setDetailsOpen\}>\s*\{delivery\.card\}/);
     expect(bar).toMatch(/\{open \? <KeyboardRevealBoundary>\{children\}<\/KeyboardRevealBoundary> : null\}/);
     expect(chat).toMatch(/if \(delivery === undefined\) setDetailsOpen\(false\);/);
   });
