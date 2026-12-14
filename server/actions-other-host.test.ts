@@ -48,9 +48,7 @@ const buttons: [string, () => Promise<unknown>][] = [
   ["change-spec", () => actions.changeQueuedSpec(paseo, "demo", "DM-1", "more")],
   ["reopen", () => actions.reopenTicket(paseo, "demo", "DM-1", "again")],
   ["close-round", () => actions.closeRound(paseo, "demo", "DM-1")],
-  ["relaunch-owner", () => actions.relaunchOwner(paseo, "demo", "DM-1")],
   ["pause", () => actions.pause(paseo, "demo", "DM-1")],
-  ["resume", () => actions.resume(paseo, "demo", "DM-1")],
   ["decision answer (tracker card)", () => actions.answerDecision(paseo, "tracker:demo/DM-1:c1", "Yes", "")],
   ["decision dismiss (tracker card)", () => actions.dismissDecision(paseo, "tracker:demo/DM-1:c1")],
 ];
@@ -72,6 +70,15 @@ describe("a button on a ticket owned by another host", () => {
     owned("macbook");
     stored = [{ key: "k1", id: "q", project: "demo", ticket: "DM-1", status: "open", options: [] } as unknown as StoredDecision];
     await expect(actions.dismissDecision(paseo, "k1")).rejects.toThrow("This ticket is owned by macbook; use Taro there");
+  });
+
+  // Starting a new owner here is how a ticket moves between hosts.
+  it.each([
+    ["Resume", () => actions.resume(paseo, "demo", "DM-1")],
+    ["Relaunch owner", () => actions.relaunchOwner(paseo, "demo", "DM-1")],
+  ])("allows %s", async (_name, press) => {
+    owned("macbook");
+    await expect(press()).rejects.not.toThrow("use Taro there");
   });
 
   it("gives the exact text", () => {

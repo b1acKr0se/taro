@@ -557,7 +557,6 @@ export class Actions {
   /** A fresh owner in the same workspace, from the ticket's latest handoff or milestone (decision 30). */
   /** `then`: what the new owner does first, after reading in (a hand-off on Accept, TR-141). */
   async relaunchOwner(paseo: PaseoApi, project: string, ticket: string, then = ""): Promise<string> {
-    await this.refuseOtherHost(project, ticket);
     const key = `${project}:${ticket.toUpperCase()}`;
     this.replacing.add(key);
     try {
@@ -733,7 +732,6 @@ export class Actions {
    * from the latest HANDOFF now; otherwise the ticket is queued to resume and the minute check starts it.
    */
   async resume(paseo: PaseoApi, project: string, ticket: string): Promise<{ message: string; agentId: string | null }> {
-    await this.refuseOtherHost(project, ticket);
     // Under the project's tracker lock: two quick Resumes (card and ticket view, phone and desktop) start one owner.
     return serialized(`tracker-changed:${project}`, () => this.resumeTicket(paseo, project, ticket));
   }
