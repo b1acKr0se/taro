@@ -121,7 +121,7 @@ describe("viewTicket", () => {
       implementationPlan: "1. Write it.",
       implementationNotes: "EXECUTION 2026-10-14T15:50:00Z — owner o",
       finalSummary: "Shipped.",
-      subtasks: [{ id: "NA-001.01", title: "CSV", status: "Done" }],
+      subtasks: [{ id: "NA-001.01", title: "CSV", status: "Done", labels: [] }],
       planUpdatedAt: null,
       trackerCards: [],
       trackerAgents: [],

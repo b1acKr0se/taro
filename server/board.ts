@@ -8,8 +8,12 @@ import { sameHost } from "../shared/host-name";
 import { thisHostName } from "./host-setting";
 
 import { latestActivity, type Activity } from "../shared/activity";
+import { backgroundWait, backgroundWorkFromTimeline, type BackgroundWait, type BackgroundWorkItem, type TimelineEntryLike } from "../shared/background-work";
 import { ticketFileAlerts } from "../shared/alerts";
 import { boardColumn, childrenWorking, complexityOf, FIRST_PAGE, hasStarted, newestOwner, PAGED_COLUMNS, pageColumns, questionsForUser, ticketAgents, waitingOnUser } from "../shared/board";
+import { DirectCancelUnavailable } from "./daemon-cancel";
+import { readBackgroundWork } from "./daemon-background-work";
+import { paseoHome } from "./data-dir";
 import { markRestedOwners } from "./rested-owners";
 import { offersCompact } from "../shared/compact";
 import { parseEvidence, type ParsedEvidence } from "../shared/evidence";
@@ -46,6 +50,7 @@ import { serialized } from "./serialize";
 import { pastPlan, previousPlan } from "./plan-history";
 import type { PluginState } from "./state";
 import { agentBrief } from "./summaries";
+import { isHidden } from "../shared/ticket-hide";
 import { childRecords, listTickets, ticketProblems, viewTicket } from "./tickets";
 
 const UNDER_WAY = new Set(["Planning", "In Progress", "Reviewing", "Awaiting acceptance", "Blocked"]);
@@ -139,6 +144,47 @@ function cachedActivity(paseo: PaseoApi, agent: PaseoAgent | null): Promise<Acti
   activityCache.set(agent.id, { at: Date.now(), activity });
   for (const [id, entry] of activityCache) if (Date.now() - entry.at > ACTIVITY_CACHE_MS) activityCache.delete(id);
   return activity;
+}
+
+/**
+ * What a live owner waits on in the background (TR-306). Paseo's own list first: the agent's count when
+ * the plugin API carries it (none skips the rest), else the daemon asked over its websocket; only when
+ * neither answers, the owner's timeline, which can miss a start older than its tail. One read per owner,
+ * reused for a few seconds like the activity.
+ */
+const BACKGROUND_CACHE_MS = 10_000;
+const BACKGROUND_TAIL = 60;
+const backgroundCache = new Map<string, { at: number; wait: Promise<BackgroundWait | null> }>();
+const timelineFallbackReported = new Set<string>();
+
+async function backgroundWorkOf(paseo: PaseoApi, agent: PaseoAgent): Promise<BackgroundWorkItem[]> {
+  const summary: unknown = Reflect.get(agent, "backgroundWork");
+  const count = typeof summary === "object" && summary !== null ? Reflect.get(summary, "count") : undefined;
+  if (count === 0) return [];
+  try {
+    return await readBackgroundWork(agent.id, { home: paseoHome() });
+  } catch (error) {
+    if (!(error instanceof DirectCancelUnavailable)) throw error;
+    // Said once per reason: the board polls, and a daemon that cannot be asked stays that way.
+    if (!timelineFallbackReported.has(error.message)) {
+      timelineFallbackReported.add(error.message);
+      console.warn(`[taro] reading background work from the timeline: ${error.message}`);
+    }
+  }
+  const page = await paseo.agents.ref(agent.id).timeline.refetch({ direction: "tail", limit: BACKGROUND_TAIL, projection: "projected" });
+  return backgroundWorkFromTimeline(page.entries as unknown as TimelineEntryLike[]);
+}
+
+function cachedBackgroundWait(paseo: PaseoApi, agent: PaseoAgent | null): Promise<BackgroundWait | null> {
+  if (agent === null || agent.status === "error" || agent.status === "closed") return Promise.resolve(null);
+  const cached = backgroundCache.get(agent.id);
+  if (cached !== undefined && Date.now() - cached.at < BACKGROUND_CACHE_MS) return cached.wait;
+  const wait = backgroundWorkOf(paseo, agent)
+    .then(backgroundWait)
+    .catch(() => null);
+  backgroundCache.set(agent.id, { at: Date.now(), wait });
+  for (const [id, entry] of backgroundCache) if (Date.now() - entry.at > BACKGROUND_CACHE_MS) backgroundCache.delete(id);
+  return wait;
 }
 
 /** TR-250: the default PR template applies to pull-request delivery in a repository with no template of its own. */
@@ -240,12 +286,13 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
 
   const childrenOf = new Map<string, { id: string; title: string; status: string }[]>();
   for (const ticket of tickets) {
-    if (ticket.parentTaskId !== null) childrenOf.set(ticket.parentTaskId, [...(childrenOf.get(ticket.parentTaskId) ?? []), { id: ticket.id, title: ticket.title, status: ticket.status }]);
+    if (!isHidden(ticket) && ticket.parentTaskId !== null) childrenOf.set(ticket.parentTaskId, [...(childrenOf.get(ticket.parentTaskId) ?? []), { id: ticket.id, title: ticket.title, status: ticket.status }]);
   }
 
   // Placing a ticket needs only the list, live agents and under-way records; a full card is built only for the page (TR-082).
   const placed = await Promise.all(
-    tickets.map(async (ticket) => {
+    // A hidden ticket is off the board and out of its parent's children, but the queue still sees it as a dependency.
+    tickets.filter((ticket) => !isHidden(ticket)).map(async (ticket) => {
       const { owner, subagents: ownSubagents, childSubagents, columnAgent, askers } = ticketAgents(ticket.id, ticket.parentTaskId, byTicket, ticket.status, (childrenOf.get(ticket.id) ?? []).map((child) => child.id));
       // A parent's detail also lists its children's live subagents (TR-212).
       const liveSubagents = [...ownSubagents, ...childSubagents];
@@ -351,6 +398,7 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
         pastAgents: past,
         latestMilestone: UNDER_WAY.has(ticket.status) ? facts?.latestMilestone ?? null : null,
         activity: UNDER_WAY.has(ticket.status) ? await cachedActivity(paseo, owner) : null,
+        backgroundWait: UNDER_WAY.has(ticket.status) ? await cachedBackgroundWait(paseo, owner) : null,
         evidence,
         accepted,
         notMerged: ticket.status === "Awaiting acceptance" ? facts?.notMerged ?? null : null,
@@ -510,7 +558,7 @@ export async function loadTicketDetail(paseo: PaseoApi, project: string, ticketI
     trackerCards: detail.trackerCards,
     trackerAgents: detail.trackerAgents,
     dependencies: detail.dependencies,
-    children: await Promise.all(detail.subtasks.map(async (child) => ({ id: child.id, title: child.title, status: child.status, evidence: await childEvidence(project, tracker, child.id) }))),
+    children: await Promise.all(detail.subtasks.filter((child) => !isHidden(child)).map(async (child) => ({ id: child.id, title: child.title, status: child.status, evidence: await childEvidence(project, tracker, child.id) }))),
     evidence: hasRecord || detail.status === "Awaiting acceptance" ? await ticketEvidence(project, detail.id, detail.implementationNotes, detail.labels, detail.status) : null,
     mockups: await ticketMockups(project, detail.id, detail.implementationPlan),
     pullRequestBodyWarning: (await defaultTemplateApplies(await readProjectConfig(project).catch(() => null)))

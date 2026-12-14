@@ -38,6 +38,7 @@ export const RECORD_KINDS: ReadonlySet<string> = new Set([
   "TOOL-MISS",
   "CONTEXT",
   "PR-TEMPLATE",
+  "FOLLOW-UP",
   "ESCAPE",
   "CORRECTION",
   // A host's claim on a Queued ticket: `CLAIM <time>Z — host <name>`.
@@ -92,11 +93,11 @@ export function claimedBy(notes: string | null): string | null {
   return null;
 }
 
-/** The owners named in every round's EXECUTION records (`owner <id>`), oldest first, each once. */
+/** The owners named in every round's EXECUTION records (`owner <id>`, also `owner agent <id>`), oldest first, each once. */
 export function executionOwners(notes: string | null): string[] {
   const owners = noteRecords(notes)
     .filter((record) => /^EXECUTION\b/.test(record))
-    .flatMap((record) => [...record.matchAll(/\bowner[\s:=`*"']+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi)].map((match) => (match[1] ?? "").toLowerCase()));
+    .flatMap((record) => [...record.matchAll(/\bowner(?:\s+agent)?(?:\s+id)?[\s:=`*"']+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi)].map((match) => (match[1] ?? "").toLowerCase()));
   return [...new Set(owners)];
 }
 
@@ -139,6 +140,21 @@ function newestRecordMatch(notes: string | null, pattern: RegExp): string | null
  */
 export function reviewHead(notes: string | null): string | null {
   return newestRecordMatch(notes, new RegExp(REVIEW_HEAD.source, "gi"))?.toLowerCase() ?? null;
+}
+
+/**
+ * The commits the owner named in FOLLOW-UP records written after the newest delivery
+ * (`FOLLOW-UP <time> — head <sha>: <what>`): changes the user asked for, which their Accept covers.
+ * Abbreviated shas count from seven characters; the record's own time and prose never match.
+ */
+export function followUpHeads(notes: string | null): string[] {
+  if (notes === null) return [];
+  const deliveries = [...notes.matchAll(new RegExp(REVIEW_HEAD.source, "gi"))];
+  const last = deliveries[deliveries.length - 1];
+  if (last === undefined) return [];
+  const heads: string[] = [];
+  for (const record of notes.slice(last.index).matchAll(/^FOLLOW-UP [^\n]*?\bhead[ :=`*"']*([0-9a-f]{7,40})(?![0-9a-z])/gim)) heads.push((record[1] ?? "").toLowerCase());
+  return heads;
 }
 
 /** `review-head: <full sha>` as owners write it; one pattern, so presenting again and merging agree. */

@@ -102,6 +102,11 @@ describe("every button has a command that calls the same RPC with an input its c
     [["ticket", "relaunch-owner", "TR-7"], relaunchOwner, { project: "notes-app", ticket: "TR-7" }],
     [["decision", "answer", "q1", "--label", "Approve"], answerDecision, { key: "q1", label: "Approve", text: "" }],
     [["decision", "answer", "q1", "--text", "per trade"], answerDecision, { key: "q1", label: null, text: "per trade" }],
+    [
+      ["decision", "answer", "q1", "--answer", "Layout=Tabs", "--answer-text", "Names=per trade", "--answer", "Sort = Newest"],
+      answerDecision,
+      { key: "q1", label: null, text: "", answers: [{ header: "Layout", label: "Tabs", text: "" }, { header: "Sort", label: "Newest", text: "" }, { header: "Names", label: null, text: "per trade" }] },
+    ],
     [["decision", "dismiss", "q1"], dismissManagerQuestion, { project: "notes-app", key: "q1" }],
     [["project", "start-new"], chooseProjectStart, { project: "notes-app", choice: "new" }],
     [["project", "start-existing", "--project", "other"], chooseProjectStart, { project: "other", choice: "existing" }],
@@ -168,7 +173,7 @@ describe("words", () => {
 
   it("refuses empty words and an answer with neither option nor text, before calling the daemon", async () => {
     const requests = stubDaemon(() => ({ output: {} }));
-    for (const args of [["ticket", "reopen", "TR-7"], ["ticket", "reopen", "TR-7", "--note", ""], ["ticket", "request-changes", "TR-7", "--text", "-"], ["decision", "answer", "q1"]]) {
+    for (const args of [["ticket", "reopen", "TR-7"], ["ticket", "reopen", "TR-7", "--note", ""], ["ticket", "request-changes", "TR-7", "--text", "-"], ["decision", "answer", "q1"], ["decision", "answer", "q1", "--answer", "Layout"], ["decision", "answer", "q1", "--answer", "Layout="], ["decision", "answer", "q1", "--answer", "A=b", "--label", "x"]]) {
       expect((await run(args)).code).toBe(2);
     }
     expect(requests).toEqual([]);

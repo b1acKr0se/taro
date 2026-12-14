@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MANAGER_ACTION_LABELS, managerPaneNotice, managerSettingsActions, offersReplaceManager, PROMPT_CACHE_MS, replaceFirstDialog, replaceManagerNotice } from "./manager-actions";
+import { MANAGER_ACTION_LABELS, managerPaneNotice, managerSettingsActions, replaceFirstDialog, replaceManagerNotice, replaceManagerOffered } from "./manager-actions";
 
 describe("managerSettingsActions", () => {
   it("offers only Start manager when there is none", () => {
@@ -36,59 +36,73 @@ function kinds(): string[] {
   return managerSettingsActions({ status: "error" }).kinds.map((kind) => MANAGER_ACTION_LABELS[kind]);
 }
 
-describe("offersReplaceManager (TR-128)", () => {
+describe("replaceManagerOffered (TR-128, TR-145)", () => {
   const now = Date.parse("2026-01-05T12:00:00Z");
-  const ago = (ms: number) => new Date(now - ms).toISOString();
-  const idle = (contextUsedTokens: number | null, status = "idle") => ({ status, contextUsedTokens });
+  const model = "claude-opus-5-5";
+  /** A manager whose newest request was `agoMs` ago and whose cache lives `lifetimeMs`. */
+  const manager = (agoMs: number, values: { tokens?: number | null; status?: string; lifetimeMs?: number } = {}) => ({
+    status: values.status ?? "idle",
+    contextUsedTokens: values.tokens === undefined ? 500_000 : values.tokens,
+    model,
+    cache: { lifetimeMs: values.lifetimeMs ?? 60 * 60_000, lastRequestAt: new Date(now - agoMs).toISOString(), cachedTokens: null, model },
+  });
+  const minute = 60_000;
 
-  it("offers it once idle for the whole cache hour with over 100k tokens", () => {
-    expect(offersReplaceManager(idle(100_001), ago(PROMPT_CACHE_MS), now)).toBe(true);
-    expect(offersReplaceManager(idle(950_000), ago(3 * PROMPT_CACHE_MS), now)).toBe(true);
+  it("offers it once the manager's own cache expired, whatever its lifetime, and says how long ago", () => {
+    expect(replaceManagerOffered(manager(60 * minute), now)).toEqual({ reason: "expired", agoMs: 0 });
+    expect(replaceManagerOffered(manager(70 * minute), now)).toEqual({ reason: "expired", agoMs: 10 * minute });
+    expect(replaceManagerOffered(manager(8 * minute, { lifetimeMs: 5 * minute }), now)).toEqual({ reason: "expired", agoMs: 3 * minute });
   });
 
-  it("not within the hour, while the cache is still warm", () => {
-    expect(offersReplaceManager(idle(500_000), ago(PROMPT_CACHE_MS - 1), now)).toBe(false);
-    expect(offersReplaceManager(idle(500_000), ago(0), now)).toBe(false);
+  it("offers it as cold, not expired, when the manager's model changed", () => {
+    expect(replaceManagerOffered({ ...manager(10 * minute), model: "claude-sonnet-5-5" }, now)).toEqual({ reason: "model", agoMs: 10 * minute });
+  });
+
+  it("not while the cache is warm", () => {
+    expect(replaceManagerOffered(manager(60 * minute - 1), now)).toBeNull();
+    expect(replaceManagerOffered(manager(6 * minute, { lifetimeMs: 60 * minute }), now)).toBeNull();
+    expect(replaceManagerOffered(manager(0), now)).toBeNull();
   });
 
   it("not at 100k or under, nor with no usage reported", () => {
-    expect(offersReplaceManager(idle(100_000), ago(2 * PROMPT_CACHE_MS), now)).toBe(false);
-    expect(offersReplaceManager(idle(0), ago(2 * PROMPT_CACHE_MS), now)).toBe(false);
-    expect(offersReplaceManager(idle(null), ago(2 * PROMPT_CACHE_MS), now)).toBe(false);
+    for (const tokens of [100_000, 0, null]) expect(replaceManagerOffered(manager(2 * 60 * minute, { tokens }), now)).toBeNull();
   });
 
   it("not unless idle: mid-turn, starting, crashed or absent", () => {
-    for (const status of ["running", "initializing", "error", "closed"]) expect(offersReplaceManager(idle(500_000, status), ago(2 * PROMPT_CACHE_MS), now)).toBe(false);
-    expect(offersReplaceManager(null, ago(2 * PROMPT_CACHE_MS), now)).toBe(false);
+    for (const status of ["running", "initializing", "error", "closed"]) expect(replaceManagerOffered(manager(2 * 60 * minute, { status }), now)).toBeNull();
+    expect(replaceManagerOffered(null, now)).toBeNull();
   });
 
-  it("not when the last turn's end is unknown or unreadable", () => {
-    expect(offersReplaceManager(idle(500_000), null, now)).toBe(false);
-    expect(offersReplaceManager(idle(500_000), "not a time", now)).toBe(false);
+  it("not when its cache is unknown", () => {
+    expect(replaceManagerOffered({ ...manager(2 * 60 * minute), cache: null }, now)).toBeNull();
+    expect(replaceManagerOffered({ status: "idle", contextUsedTokens: 500_000, model }, now)).toBeNull();
   });
 
-  it("says why and what replacing keeps", () => {
-    const text = replaceManagerNotice("142k");
+  it("says how long the cache has been cold, why and what replacing keeps", () => {
+    const text = replaceManagerNotice("142k", { reason: "expired", agoMs: 12 * minute });
+    expect(text).toContain("expired 12m ago");
     expect(text).toContain("142k tokens");
     expect(text).toContain("uncached");
     expect(text).toContain("tickets are kept");
+    expect(replaceManagerNotice("142k", { reason: "model", agoMs: 60_000 })).toContain("Its model changed, so its prompt cache is cold with 142k tokens");
   });
 });
 
 describe("replaceFirstDialog", () => {
+  const notice = replaceManagerNotice("142k", { reason: "expired", agoMs: 600_000 });
   it("explains the cold cache with the context's size and recommends replacing, whatever was pressed", () => {
     for (const action of ["catch-up", "compact", "suggestion", "send"] as const) {
-      const { title, body } = replaceFirstDialog(action, "142k");
+      const { title, body } = replaceFirstDialog(action, notice);
       expect(title).toBe("Replace the manager first?");
-      expect(body).toContain(replaceManagerNotice("142k"));
+      expect(body).toContain(notice);
       expect(body).toMatch(/Replacing it first is recommended\.$/);
     }
   });
 
   it("names going ahead after the press it stands for", () => {
-    expect(replaceFirstDialog("catch-up", "142k").goAhead).toBe("Catch up anyway");
-    expect(replaceFirstDialog("compact", "142k").goAhead).toBe("Compact anyway");
-    expect(replaceFirstDialog("suggestion", "142k").goAhead).toBe("Send suggestion anyway");
-    expect(replaceFirstDialog("send", "142k").goAhead).toBe("Send anyway");
+    expect(replaceFirstDialog("catch-up", notice).goAhead).toBe("Catch up anyway");
+    expect(replaceFirstDialog("compact", notice).goAhead).toBe("Compact anyway");
+    expect(replaceFirstDialog("suggestion", notice).goAhead).toBe("Send suggestion anyway");
+    expect(replaceFirstDialog("send", notice).goAhead).toBe("Send anyway");
   });
 });

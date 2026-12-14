@@ -6,6 +6,8 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
 import { ActivitySchema } from "./activity";
+import { BackgroundWaitSchema } from "./background-work";
+import { AgentCacheSchema } from "./prompt-cache";
 import { OutgoingAttachmentsSchema, OutgoingFileSchema, OutgoingImageSchema } from "./attachments";
 import { ChatMessageIdSchema } from "./pending-sends";
 import { ColumnIdSchema } from "./board";
@@ -55,6 +57,8 @@ export const AgentBriefSchema = z.object({
   createdAt: z.string().nullable().default(null),
   /** When its current turn started, while one runs (TR-080): what it said before is the previous turn's. */
   turnStartedAt: z.string().nullable().default(null),
+  /** What its newest request said about its prompt cache; null when unknown (another provider, no transcript yet). */
+  cache: AgentCacheSchema.nullable().optional(),
 });
 export type AgentBrief = z.infer<typeof AgentBriefSchema>;
 
@@ -73,8 +77,6 @@ export type SyncResolution = z.infer<typeof SyncResolutionSchema>;
 export const ProjectSummarySchema = z.object({
   config: ProjectConfigSchema,
   manager: AgentBriefSchema.nullable(),
-  /** When the manager's last turn ended, as the plugin saw it: the pane's Replace manager offer (TR-128). */
-  managerLastTurnEndedAt: z.string().nullable().default(null),
   trackerSyncProblem: TrackerSyncProblemSchema.nullable(),
   /** Cards in Needs you or Stalled, plus a paused ticket sync, for the sidebar badge and tabs. */
   needsYou: z.number().int(),
@@ -271,6 +273,8 @@ export const CardSchema = z.object({
   latestMilestone: MilestoneSchema.nullable().default(null),
   /** The running owner's latest tool call in a few words (TR-080); null while it is idle. */
   activity: ActivitySchema.nullable().default(null),
+  /** What the owner waits on in the background, a command or a Monitor (TR-306); null when nothing runs. */
+  backgroundWait: BackgroundWaitSchema.nullable().default(null),
   /** The judged evidence, set only while the ticket is Awaiting acceptance. */
   evidence: EvidenceViewSchema.nullable().default(null),
   /** Set from the ACCEPTED record while the ticket is still Awaiting acceptance: the ticket is merging (TR-031, the plugin merges since TR-141). */

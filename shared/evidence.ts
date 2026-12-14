@@ -47,7 +47,7 @@ export function splitAtSeparator(text: string): [string, string] {
 const EVIDENCE_LINE = /^(checks?|review|ux|coverage|screenshots?)\s*:/i;
 
 /** The EVIDENCE records of the round in progress (TR-229), each with the capitalised evidence lines `noteRecords` split off it. */
-function evidenceRecords(notes: string | null): string[] {
+export function evidenceRecords(notes: string | null): string[] {
   const records: string[] = [];
   let open = false;
   for (const record of roundRecords(notes)) {
@@ -108,6 +108,9 @@ export function isBareFileName(file: string): boolean {
   return file !== "" && !/[\\/]/.test(file) && !file.includes("..");
 }
 
+/** The only reason that skips screenshots: the change draws nothing the user sees. */
+const NOTHING_DRAWN = /^nothing drawn\b/i;
+
 export function judgeEvidence(
   parsed: ParsedEvidence | null,
   options: {
@@ -130,8 +133,9 @@ export function judgeEvidence(
   if (!options.investigation) {
     if (parsed.review === null) missing.push("the review outcome");
     if (screenshots.length === 0) {
-      if (parsed.screenshotsNone === null) missing.push("screenshots (or screenshots: none with a reason)");
-      else if (parsed.screenshotsNone === "") missing.push("a reason after screenshots: none");
+      // A visible change always has screenshots (TR-305): "none" is for a change with nothing drawn, and says so.
+      if (parsed.screenshotsNone === null) missing.push("screenshots (a visible change always has them; for a change with nothing drawn: screenshots: none — nothing drawn: <why>)");
+      else if (!(options.accepted ?? false) && !NOTHING_DRAWN.test(parsed.screenshotsNone)) missing.push("screenshots: a reason is not enough to skip them for a visible change; take them, or if nothing is drawn write screenshots: none — nothing drawn: <why>");
     } else {
       // Screenshots are not proof until someone looked at them with the user's eyes (TR-060).
       if (parsed.ux === null) missing.push("the visual check (ux:)");

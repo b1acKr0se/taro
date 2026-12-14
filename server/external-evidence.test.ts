@@ -11,7 +11,7 @@ import { createTicketStore } from "./ticket-store";
 
 const BIN = resolve(import.meta.dirname, "..", "bin", "taro");
 const TIMEOUT_MS = 60_000;
-const EVIDENCE = "EVIDENCE 2026-11-22T11:00Z — verified\ncheck: npm test — 12 passed\nreview: none — worked alone outside Paseo\nscreenshots: none — no visible change";
+const EVIDENCE = "EVIDENCE 2026-11-22T11:00Z — verified\ncheck: npm test — 12 passed\nreview: none — worked alone outside Paseo\nscreenshots: none — nothing drawn: no visible change";
 const FINAL = "## What changed\n- Notes keep their order.\n\nRevision: <full SHA> on <branch> · PR: <URL>";
 
 let scratch = "";

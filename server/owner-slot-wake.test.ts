@@ -327,10 +327,10 @@ describe("the dependency-cleared message", () => {
     const text = await realMessage(TEMPLATES.dependencyCleared, { ticket: "DM-1", status: "Awaiting acceptance", dependents: "DM-4", afterDone, recount });
     expect(text).not.toContain("{{");
     expect(text).toContain("DM-1 is now Awaiting acceptance");
-    expect(text).toContain("Merge: merged 0a1b2c3. Do what your standing orders ask once a ticket is Done");
+    expect(text).toContain("Merge: merged 0a1b2c3.\nBefore anything else, do what your standing orders ask once a ticket is Done");
     expect(text).toContain("Tickets that depend on it: DM-4; they can start only once DM-1 is Done.");
-    expect(text).toContain("trust it over your own count: owners counting towards the cap 1 of 2 (DM-2), so 1 free; threads 820 of 2048 (40%).");
-    expect(text).toContain("startable now (no unmet dependency, no HOLD), oldest first: DM-3. Waiting on dependencies: DM-4 (on DM-1). Held: DM-5 (exclusive rewrite DM-2 first). Queued but already with an owner (counted above): DM-6.");
+    expect(text).toContain("trust it over your own count:\n- Owners counting towards the cap: 1 of 2 (DM-2), so 1 free. Threads: 820 of 2048 (40%).");
+    expect(text).toContain("startable now (no unmet dependency, no HOLD), oldest first: DM-3.\n- Waiting on dependencies: DM-4 (on DM-1). Held: DM-5 (exclusive rewrite DM-2 first).\n- Queued but already with an owner (counted above): DM-6.");
   });
 
   it("fills every placeholder of the short Done message (TR-147)", async () => {
@@ -338,7 +338,7 @@ describe("the dependency-cleared message", () => {
     const afterDone = await realMessage(TEMPLATES.afterDone, { merge: "not merged — GitHub refused the squash" });
     const text = await realMessage(TEMPLATES.ticketDone, { ticket: "DM-1", afterDone });
     expect(text).not.toContain("{{");
-    expect(text).toMatch(/^DM-1 is Done\. Merge: not merged — GitHub refused the squash\. Do what your standing orders ask/);
+    expect(text).toMatch(/^DM-1 is Done\. Merge: not merged — GitHub refused the squash\.\nBefore anything else, do what your standing orders ask/);
     // Only what the plugin checked: an accepted ticket's slot was freed (and announced) at Awaiting acceptance.
     expect(text).toContain("This Done clears no dependents and frees no new owner slot, so it starts nothing new");
   });

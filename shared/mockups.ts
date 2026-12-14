@@ -1,7 +1,7 @@
 /**
- * The mockups of a plan (TR-235): a plan that adds or changes UI shows the user what would change
- * before they approve it. The plan's "Mockups" section holds one `file — what changes` line per
- * screenshot, or `none — <why there is no UI change>`. The files sit in the ticket's evidence
+ * The mockups of a plan (TR-235): a plan that adds new UI whose design is undecided may show the user
+ * what would change before they approve it. The plan's "Mockups" section, optional, holds one
+ * `file — what changes` line per image, or `none — <why>`; only a listed image is checked. The files sit in the ticket's evidence
  * folder; whether they exist is told by the caller. Pure.
  */
 import { isBareFileName, splitAtSeparator } from "./evidence";
@@ -50,9 +50,6 @@ export function judgeMockups(plan: ParsedPlan | null, existingFiles: ReadonlySet
     return { ...image, present: usable && existingFiles.has(image.file), path: usable ? `${folder}/${image.file}` : "" };
   });
   const missing: string[] = [];
-  if (section === null) missing.push("a Mockups section (the screenshots of what changes, or `none — <why there is no UI change>`)");
-  else if (images.length === 0 && section.none === null) missing.push("a mockup line (`file — what changes`) or `none — <why>` under Mockups");
-  else if (images.length === 0 && section.none === "") missing.push("a reason after `none —` under Mockups");
   images.forEach((image) => {
     if (!isBareFileName(image.file)) missing.push(`a plain file name for mockup ${image.file} (no folders)`);
     else if (!image.present) missing.push(`mockup file ${image.file} in the evidence folder`);

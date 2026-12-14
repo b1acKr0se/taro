@@ -1,4 +1,5 @@
-<!-- The description of the "Shape <project>" ticket: the user's answers, in their words, so the Shape owner never asks them again. -->
+<!-- The description of the "Shape <project>" ticket, written by the manager.
+Write the user's answers in their words, so the Shape owner never asks them again. -->
 ## User's answers
 
 - What it is and who it is for: <their words>

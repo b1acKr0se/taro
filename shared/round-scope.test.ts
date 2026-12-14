@@ -38,7 +38,7 @@ const ROUND_ONE = [
   'ANSWER 2026-10-01T10:30:00.000Z — scope-approval: "Approve the plan for TR-9?" → Approve ("Approve the plan for TR-9")',
   'APPROVAL 2026-10-01T10:31Z — user: "Approve the plan for TR-9"',
   `EXECUTION 2026-10-01T12:00Z — review-head: ${OLD_HEAD}; pr: ${OLD_PR}`,
-  "EVIDENCE 2026-10-01T12:05Z — delivery\ncheck: npm test — 120 passed\nreview: clean\nscreenshots: none — server only",
+  "EVIDENCE 2026-10-01T12:05Z — delivery\ncheck: npm test — 120 passed\nreview: clean\nscreenshots: none — nothing drawn: server only",
   "PAUSE-REQUESTED 2026-10-01T12:10Z — the user pressed Park",
   "HOLD 2026-10-01T12:20Z — parked by the user; no handoff",
   "RELEASE 2026-10-01T13:00Z — resumed by the user; queued to resume: no free slot (owners 2 of 2)",
@@ -110,7 +110,7 @@ describe("the new round's records", () => {
     `EXECUTION 2026-10-10T08:10Z — owner ${NEW_OWNER}, workspace wks_new2, branch taro/tr-9-2, host devbox-new`,
     'APPROVAL 2026-10-10T08:30Z — user: "Approve the plan for TR-9"',
     `EXECUTION 2026-10-10T09:00Z — review-head: ${NEW_HEAD}; pr: ${NEW_PR}`,
-    "EVIDENCE 2026-10-10T09:05Z — delivery\ncheck: npm test — 121 passed\ncheck: curl prod — 200\nreview: clean\nscreenshots: none — server only",
+    "EVIDENCE 2026-10-10T09:05Z — delivery\ncheck: npm test — 121 passed\ncheck: curl prod — 200\nreview: clean\nscreenshots: none — nothing drawn: server only",
   ];
   const presented = `${reopenedNotes}\n\n${roundTwo.join("\n\n")}`;
 

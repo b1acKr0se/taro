@@ -7,11 +7,13 @@
  * Runs under plain `node` type stripping (the `taro` command): erasable TypeScript only, `.ts` import
  * extensions, Node builtins only, nothing of Paseo's or zod.
  */
+import { isHidden } from "../shared/ticket-hide.ts";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { boardText, buildBoard, type Board, type StateFile } from "../shared/board-text.ts";
+import { parseTicket } from "../shared/ticket-format.ts";
 import { readAgents, readCards } from "../shared/tracker-cards.ts";
 import type { TicketStore } from "./ticket-store.ts";
 
@@ -32,6 +34,8 @@ export interface BoardOptions {
   project: string | null;
   json: boolean;
   watch: boolean;
+  /** Also list hidden tickets (a Cancelled one with the `hidden` label). */
+  hidden?: boolean;
   /** Clears the terminal before each reprint (a terminal, not a pipe). */
   clear?: boolean;
   /** How often `--watch` looks again with no file changed (tests shorten it). */
@@ -76,12 +80,13 @@ async function snapshot(options: BoardOptions, io: BoardIo): Promise<Snapshot> {
   const listed = await options.store.list();
   const problems = listed.problems.map((problem) => `${problem.file}:${problem.line}: ${problem.message}`);
   const tickets = await Promise.all(
-    listed.tickets.map(async (summary) => {
+    listed.tickets.filter((summary) => options.hidden === true || !isHidden(summary)).map(async (summary) => {
       const text = await readFile(join(options.trackerPath, summary.file), "utf8").catch(() => "");
       const cards = readCards(text);
       const agents = readAgents(text);
       for (const problem of [...cards.problems, ...agents.problems]) problems.push(`${summary.file}:${problem.line}: ${problem.message} (${summary.id})`);
-      return { id: summary.id, title: summary.title, status: summary.status, cards: cards.items, agents: agents.items };
+      const parsed = parseTicket(text, summary.file);
+      return { id: summary.id, title: summary.title, status: summary.status, parent: summary.parent, notes: parsed.ok ? parsed.ticket.notes : null, cards: cards.items, agents: agents.items };
     }),
   );
   const directory = paseoStateDirectory(io.env);

@@ -2,12 +2,14 @@
  * What agents read is kept short on purpose: an owner once read about 9,600 words before its first
  * command, and rules in the text were still missed. Each page has a budget here, so growth is a
  * visible choice (raise the number in the same change, with the reason in its commit), and the
- * pages a trivial or low owner reads before its first command stay under 3,000 words in all.
+ * pages a trivial or low owner reads before its first command have one budget in all: their sum at
+ * the last rewrite plus 10%.
  * History (which ticket added a rule) lives in the tracker, never in this text.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ROLES, startPages } from "../tools/start-reads-parse.ts";
 
 const SKILL = import.meta.dirname;
 
@@ -25,43 +27,48 @@ function pages(directory = SKILL): string[] {
 }
 
 const BUDGETS: Record<string, number> = {
-  "SKILL.md": 540,
-  "roles/owner.md": 1040,
-  "roles/manager.md": 2050,
-  "roles/reviewer.md": 1280,
-  "roles/implementer.md": 370,
-  "roles/researcher.md": 300,
-  "levels/light.md": 300,
-  "levels/medium.md": 470,
-  "levels/high.md": 490,
-  "levels/shape.md": 260,
-  "levels/spec-task.md": 300,
-  "phases/build.md": 430,
-  "phases/review.md": 630,
-  "phases/delivery.md": 1045,
-  "phases/accept.md": 780,
-  "reference/formats.md": 730,
-  "reference/images.md": 240,
-  "reference/several-questions.md": 330,
-  "reference/shell.md": 480,
-  "reference/new-project.md": 260,
-  "reference/tickets.md": 2290,
-  "reference/paseo.md": 460,
-  "reference/model-tiers.md": 280,
-  "reference/actions.md": 360,
-  "reference/follow-up.md": 330,
-  "hosts/outside-paseo.md": 750,
-  "templates/plan.md": 430,
-  "templates/final.md": 225,
-  "templates/definition-of-done.md": 470,
-  "templates/brief.md": 240,
-  "templates/spec.md": 200,
-  "templates/shape-ticket.md": 120,
-  "templates/handoff.md": 150,
+  "SKILL.md": 470,
+  "roles/owner.md": 909,
+  "roles/manager.md": 1562,
+  "roles/reviewer.md": 1180,
+  "roles/implementer.md": 600,
+  "roles/researcher.md": 520,
+  "levels/light.md": 303,
+  "levels/medium.md": 416,
+  "levels/high.md": 550,
+  "levels/shape.md": 273,
+  "levels/spec-task.md": 256,
+  "phases/build.md": 467,
+  "phases/review.md": 552,
+  "phases/delivery.md": 754,
+  "phases/accept.md": 875,
+  "reference/formats.md": 740,
+  "reference/images.md": 823,
+  "reference/several-questions.md": 414,
+  "reference/shell.md": 350,
+  "reference/shell-permissions.md": 170,
+  "reference/review-later-round.md": 330,
+  "reference/new-project.md": 229,
+  "reference/tickets.md": 1540,
+  "reference/paseo.md": 603,
+  "reference/model-tiers.md": 288,
+  "reference/actions.md": 678,
+  "reference/follow-up.md": 341,
+  "hosts/outside-paseo.md": 552,
+  "templates/plan.md": 487,
+  "templates/final.md": 239,
+  "templates/definition-of-done.md": 378,
+  "templates/brief.md": 237,
+  "templates/spec.md": 165,
+  "templates/shape-ticket.md": 115,
+  "templates/handoff.md": 151,
   "templates/pull-request.md": 150,
-  "templates/review-comment.md": 460,
-  "templates/re-review-comment.md": 415,
-  "templates/verdict-comment.md": 300,
+  "templates/review-comment.md": 471,
+  "templates/re-review-comment.md": 441,
+  "templates/verdict-comment.md": 299,
+  "reference/records.md": 1068,
+  "reference/manager-cases.md": 386,
+  "reference/investigation.md": 141,
 };
 
 /**
@@ -103,6 +110,36 @@ describe("word budgets", () => {
   });
 });
 
+/**
+ * What each role reads before its first command: the pages its role page's "Before your first command
+ * read only …;" sentence names (the parser tools/start-reads.ts uses), summed, plus 5%. One line per
+ * role; the sum at the last rewrite is in the comment. A role page with the sentence needs a line.
+ */
+const START_READ_BUDGETS: Record<string, number> = {
+  implementer: 969, // 923
+  reviewer: 1561, // 1486
+  researcher: 884, // 842
+  owner: 2492, // 2373
+  manager: 4685, // 4461
+};
+
+function startRead(role: string): number {
+  const named = startPages(role, readFileSync(join(SKILL, "roles", `${role}.md`), "utf8")) ?? [];
+  return named.reduce((sum, page) => sum + words(page), 0);
+}
+
+describe("start-read budgets", () => {
+  it("give every role page with a read-first sentence a line", () => {
+    const withSentence = ROLES.filter((role) => startPages(role, readFileSync(join(SKILL, "roles", `${role}.md`), "utf8")) !== undefined);
+    expect(Object.keys(START_READ_BUDGETS).sort()).toEqual(withSentence.sort());
+  });
+
+  it.each(Object.entries(START_READ_BUDGETS))("keep what the %s reads first within %i words", (role, budget) => {
+    expect(startRead(role)).toBeGreaterThan(0);
+    expect(startRead(role)).toBeLessThanOrEqual(budget);
+  });
+});
+
 /** The neutral example prefixes the text may use (`SH-012`, `NA-14`); any other id is a real ticket. */
 const EXAMPLE_PREFIXES = new Set(["SH", "NA"]);
 
@@ -120,5 +157,86 @@ describe("no history in the skill", () => {
 
   it("would catch a real ticket number and a numbered decision, however it is written", () => {
     expect(historyIn("the plugin holds it (TR-146), as SH-012 and NA-14 show; Decision 53 and decisions 7")).toEqual(["TR-146", "Decision 53", "decisions 7"]);
+  });
+});
+
+/**
+ * The plugin's messages (templates/messages/): what happened, what to do and where the rule lives,
+ * in a few lines. A message for a rule the plugin enforces carries that rule in full. Each has a budget
+ * here, its leading comment included, so growth is a visible choice.
+ */
+const MESSAGES = join(SKILL, "..", "templates", "messages");
+const MESSAGE_BUDGETS: Record<string, number> = {
+  "accept-fresh-owner.md": 86,
+  "accept-question-refused.md": 77,
+  "accept-unfinished.md": 133,
+  "accept.md": 58,
+  "accepting-too-early.md": 73,
+  "after-done.md": 78,
+  "answer.md": 18,
+  "approval-repeated.md": 152,
+  "carried-questions.md": 145,
+  "catch-up.md": 94,
+  "compact-instructions.md": 60,
+  "crash-recovery.md": 109,
+  "decision-correction.md": 52,
+  "decision-held.md": 133,
+  "delivery-missing.md": 67,
+  "delivery-with-open-question.md": 95,
+  "dependency-cleared.md": 95,
+  "evidence-missing.md": 70,
+  "handoff-request.md": 69,
+  "headroom-recovered.md": 39,
+  "interrupted.md": 110,
+  "manager-compact-instructions.md": 100,
+  "manager-compact-request.md": 83,
+  "manager-handoff-request.md": 124,
+  "manager-opening.md": 77,
+  "manager-queue-restart.md": 111,
+  "manager-reload.md": 68,
+  "manager-restart.md": 59,
+  "manager-resumed.md": 90,
+  "new-project.md": 58,
+  "no-approval.md": 117,
+  "no-plan.md": 134,
+  "nudge.md": 63,
+  "owner-slot-freed.md": 91,
+  "pause.md": 131,
+  "permission-denied.md": 136,
+  "plan-changes.md": 87,
+  "plan-lint.md": 149,
+  "plan-without-mockups.md": 117,
+  "planning-question.md": 68,
+  "question-dismissed.md": 57,
+  "queue-idle.md": 94,
+  "recount.md": 129,
+  "relaunch-owner.md": 135,
+  "reload.md": 72,
+  "request-changes.md": 117,
+  "spec-change.md": 84,
+  "step-accept.md": 54,
+  "step-build.md": 56,
+  "step-delivery.md": 63,
+  "step-level.md": 44,
+  "step-review.md": 59,
+  "step-shape.md": 45,
+  "step-spec-task.md": 49,
+  "subagent-crashed.md": 101,
+  "subagent-question-gated.md": 112,
+  "subagent-report.md": 33,
+  "ticket-done.md": 71,
+  "ticket-queued.md": 68,
+  "ticket-reopened.md": 73,
+  "unlabelled-agent.md": 100,
+  "unparked-held.md": 94,
+};
+
+describe("message word budgets", () => {
+  it("give every message a budget", () => {
+    expect(readdirSync(MESSAGES).filter((name) => name.endsWith(".md")).sort()).toEqual(Object.keys(MESSAGE_BUDGETS).sort());
+  });
+
+  it.each(Object.entries(MESSAGE_BUDGETS))("keep %s within %i words", (name, budget) => {
+    expect(words(relative(SKILL, join(MESSAGES, name)))).toBeLessThanOrEqual(budget);
   });
 });

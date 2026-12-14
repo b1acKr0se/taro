@@ -83,6 +83,7 @@ function card(parts: Partial<Card>): Card {
     pastAgents: [],
     latestMilestone: null,
     activity: null,
+    backgroundWait: null,
     evidence: null,
     accepted: null,
     notMerged: null,
@@ -97,6 +98,39 @@ function card(parts: Partial<Card>): Card {
 }
 
 describe("cardNowLine", () => {
+  // TR-306: what an owner waits on in the background.
+  describe("a background wait", () => {
+    const wait = { kind: "command" as const, what: "npm test > /tmp/t.log", since: "2026-01-01T11:48:00Z", more: 1 };
+
+    it("is the idle owner's line, with what it runs, how long and how many more", () => {
+      expect(cardNowLine(card({ owner, lastStatus: status, backgroundWait: wait }), NOW)).toEqual({
+        kind: "background",
+        headline: "Waiting on a background command",
+        detail: "npm test > /tmp/t.log · running 12m · 1 more running",
+      });
+    });
+
+    it("names a monitor", () => {
+      const line = cardNowLine(card({ owner, backgroundWait: { kind: "monitor", what: "daemon log", since: "2026-01-01T11:57:00Z", more: 0 } }), NOW);
+      expect(line).toMatchObject({ kind: "background", headline: "Waiting on a monitor", detail: "daemon log · running 3m" });
+    });
+
+    it("only joins the detail of an owner mid-turn", () => {
+      const running = { ...owner, status: "running", turnStartedAt: "2026-01-01T11:59:00Z" };
+      const line = cardNowLine(card({ owner: running, lastStatus: status, backgroundWait: wait, activity: { text: "running tests", at: "2026-01-01T11:59:30Z" } }), NOW);
+      expect(line).toMatchObject({ kind: "working", headline: "Running tests" });
+      expect(line?.detail).toContain("waiting on a background command running 12m");
+    });
+
+    it("gives way to a subagent the owner waits on", () => {
+      expect(cardNowLine(card({ owner, lastStatus: status, backgroundWait: wait, subagents: [implementer({})] }), NOW)).toMatchObject({ kind: "subagent" });
+    });
+
+    it("leaves a card without one as it was", () => {
+      expect(cardNowLine(card({ owner, lastStatus: status }), NOW)).toMatchObject({ kind: "status" });
+    });
+  });
+
   it("says nothing for a queued card with no status", () => {
     expect(cardNowLine(card({ column: "queued", owner: null }), NOW)).toBeNull();
   });

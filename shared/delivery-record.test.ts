@@ -5,7 +5,7 @@ import { deliveryRecorded, evidenceFromChecks, planDelivery, revisionLine, withR
 const HEAD = "c".repeat(40);
 const PR = "https://github.com/example/notes-app/pull/7";
 const FINAL = "## What changed\n- The export works.\n\nRevision: <full SHA> on <branch> · PR: <URL>";
-const EVIDENCE = "EVIDENCE 2026-11-12T07:00Z — verified\ncheck: npm test — 12 passed\nreview: clean, reviewer abc\nscreenshots: none — no visible change";
+const EVIDENCE = "EVIDENCE 2026-11-12T07:00Z — verified\ncheck: npm test — 12 passed\nreview: clean, reviewer abc\nscreenshots: none — nothing drawn: no visible change";
 
 function input(overrides: Partial<DeliveryInput> = {}, ticket: Partial<DeliveryInput["ticket"]> = {}): DeliveryInput {
   return {
@@ -69,7 +69,7 @@ describe("planDelivery", () => {
         "check: npm test — exit 0; Tests 14 passed",
         "check: npm run typecheck — exit 0",
         "review: clean, reviewer abc",
-        "screenshots: none — no visible change",
+        "screenshots: none — nothing drawn: no visible change",
       ].join("\n"),
     );
     expect(plan.missing).toEqual([]);

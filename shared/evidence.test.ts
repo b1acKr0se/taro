@@ -32,27 +32,27 @@ describe("parseEvidence and judgeEvidence", () => {
   });
 
   it("lets the newest record win over an older complete one", () => {
-    const older = record("check: npm test — ok", "review: self", "screenshots: none — no visible change");
+    const older = record("check: npm test — ok", "review: self", "screenshots: none — nothing drawn: no visible change");
     const notes = `${older}\n\nEVIDENCE 2026-10-13T12:00Z — again\ncheck: npm run typecheck — clean`;
-    expect(judge(notes).missing).toEqual(["the review outcome", "screenshots (or screenshots: none with a reason)"]);
+    expect(judge(notes).missing).toEqual(["the review outcome", "screenshots (a visible change always has them; for a change with nothing drawn: screenshots: none — nothing drawn: <why>)"]);
   });
 
   it("accepts each separator, any label case and a bullet", () => {
     for (const separator of [" — ", " -- ", " - "]) {
-      const judged = judge(record(`- CHECK: npm test${separator}12 passed`, `Review: self${separator}clean`, `Screenshots: none${separator}no visible change`));
+      const judged = judge(record(`- CHECK: npm test${separator}12 passed`, `Review: self${separator}clean`, `Screenshots: none${separator}nothing drawn: no visible change`));
       expect(judged.checks).toEqual([{ command: "npm test", result: "12 passed" }]);
-      expect(judged.screenshotsNone).toBe("no visible change");
+      expect(judged.screenshotsNone).toBe("nothing drawn: no visible change");
       expect(judged.complete).toBe(true);
     }
   });
 
   it("keeps capitalised labels without a bullet inside the record", () => {
-    const judged = judge(record("CHECK: npm test — 5 passed", "REVIEW: clean", "SCREENSHOTS: none — no visible change"));
+    const judged = judge(record("CHECK: npm test — 5 passed", "REVIEW: clean", "SCREENSHOTS: none — nothing drawn: no visible change"));
     expect(judged.checks).toEqual([{ command: "npm test", result: "5 passed" }]);
     expect(judged.review).toBe("clean");
     expect(judged.complete).toBe(true);
     // A real REVIEW record after the evidence is not taken into it.
-    const later = judge(`${record("check: npm test — 5 passed", "review: clean", "screenshots: none — no ui")}\n\nREVIEW 2026-10-13T12:00Z — reviewer r over main..taro/sh-12 (\"fix first\"): F1 open\nfindings: claude-sonnet-5-5 — high 1, medium 0, low 0\nverdict: findings`);
+    const later = judge(`${record("check: npm test — 5 passed", "review: clean", "screenshots: none — nothing drawn: no ui")}\n\nREVIEW 2026-10-13T12:00Z — reviewer r over main..taro/sh-12 (\"fix first\"): F1 open\nfindings: claude-sonnet-5-5 — high 1, medium 0, low 0\nverdict: findings`);
     expect(later.review).toBe("clean");
   });
 
@@ -78,7 +78,7 @@ describe("parseEvidence and judgeEvidence", () => {
   });
 
   it("does not ask for the visual check without screenshots or for an investigation", () => {
-    expect(judge(record("check: npm test — ok", "review: self", "screenshots: none — no visible change")).complete).toBe(true);
+    expect(judge(record("check: npm test — ok", "review: self", "screenshots: none — nothing drawn: no visible change")).complete).toBe(true);
     expect(judge(record("check: grep -rn x src — 2 hits", "screenshot: a.png — c"), { investigation: true, existingFiles: new Set(["a.png"]) }).complete).toBe(true);
   });
 
@@ -111,26 +111,35 @@ describe("parseEvidence and judgeEvidence", () => {
       const judged = judge(record("check: x — ok", "review: self", line));
       expect(judged.complete).toBe(false);
       expect(judged.screenshotsNone).toBeNull();
-      expect(judged.missing).toEqual(["a reason after screenshots: none"]);
+      expect(judged.missing).toHaveLength(1);
     }
   });
 
+  it("takes `screenshots: none` only as nothing drawn, whatever the other reason (TR-305)", () => {
+    const skipped = judge(record("check: x — ok", "review: self", "ux: not looked at", "screenshots: none — needs a running agent, not run"));
+    expect(skipped.complete).toBe(false);
+    expect(skipped.missing[0]).toContain("nothing drawn");
+    expect(judge(record("check: x — ok", "review: self", "screenshots: none — Nothing drawn: server only")).complete).toBe(true);
+    // Accepted tickets keep the reasons they were accepted with.
+    expect(judge(record("check: x — ok", "review: self", "screenshots: none — API only"), { investigation: false, existingFiles: new Set(), accepted: true }).complete).toBe(true);
+  });
+
   it("holds a listed screenshot to its file even beside `none`", () => {
-    const notes = record("check: x — ok", "review: self", "ux: own pass fixed 2; reviewer — nothing open", "screenshots: none — headless", "coverage: the list — a.png", "screenshot: a.png — c");
+    const notes = record("check: x — ok", "review: self", "ux: own pass fixed 2; reviewer — nothing open", "screenshots: none — nothing drawn: headless", "coverage: the list — a.png", "screenshot: a.png — c");
     expect(judge(notes).missing).toEqual(["screenshot file a.png"]);
     expect(judge(notes, change(["a.png"])).complete).toBe(true);
   });
 
   it("reads `screenshot: none` like `screenshots: none`", () => {
-    const judged = judge(record("check: npm test — ok", "review: self-review — clean", "screenshot: none — no visible change"));
+    const judged = judge(record("check: npm test — ok", "review: self-review — clean", "screenshot: none — nothing drawn: no visible change"));
     expect(judged.screenshots).toEqual([]);
-    expect(judged.screenshotsNone).toBe("no visible change");
+    expect(judged.screenshotsNone).toBe("nothing drawn: no visible change");
     expect(judged.complete).toBe(true);
   });
 
   it("does not count a check without a result", () => {
     for (const line of ["check: npm test", "check: npm test — ", "check: npm test -"]) {
-      const judged = judge(record(line, "review: self", "screenshots: none — x"));
+      const judged = judge(record(line, "review: self", "screenshots: none — nothing drawn: x"));
       expect(judged.checks).toEqual([]);
       expect(judged.missing).toEqual(["a check with its result"]);
     }
@@ -153,7 +162,7 @@ describe("parseEvidence and judgeEvidence", () => {
   });
 
   it("asks no coverage map without screenshots, of an investigation, or of an accepted ticket", () => {
-    expect(judge(record("check: npm test — ok", "review: self", "screenshots: none — skill text only")).complete).toBe(true);
+    expect(judge(record("check: npm test — ok", "review: self", "screenshots: none — nothing drawn: skill text only")).complete).toBe(true);
     const shots = record("check: npm test — ok", "review: self", "ux: nothing open", "screenshot: a.png — c");
     expect(judge(shots, { investigation: true, existingFiles: new Set(["a.png"]) }).complete).toBe(true);
     expect(judge(shots, { ...change(["a.png"]), accepted: true }).complete).toBe(true);
@@ -175,12 +184,12 @@ describe("evidenceSummary", () => {
   });
 
   it("gives the reason when there are no screenshots, and only a check for an investigation", () => {
-    expect(evidenceSummary(judge(record("check: npm test — ok", "review: clean", "screenshots: none — no visible change")))).toBe("1 check · review · no screenshots: no visible change");
+    expect(evidenceSummary(judge(record("check: npm test — ok", "review: clean", "screenshots: none — nothing drawn: no visible change")))).toBe("1 check · review · no screenshots: nothing drawn: no visible change");
     expect(evidenceSummary(judge(record("check: grep -rn retry src — 3 call sites"), { investigation: true, existingFiles: new Set() }))).toBe("1 check");
   });
 
   it("names what is missing when incomplete", () => {
     expect(evidenceSummary(judge(null))).toBe("Evidence missing: an EVIDENCE record");
-    expect(evidenceSummary(judge(record("check: npm test — ok")))).toBe("Evidence missing: the review outcome, screenshots (or screenshots: none with a reason)");
+    expect(evidenceSummary(judge(record("check: npm test — ok")))).toBe("Evidence missing: the review outcome, screenshots (a visible change always has them; for a change with nothing drawn: screenshots: none — nothing drawn: <why>)");
   });
 });

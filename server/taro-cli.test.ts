@@ -890,7 +890,7 @@ function ownerWorld() {
 }
 
 const EXECUTION_LINE = `EXECUTION 2026-11-01T10:00Z — owner ${OWNER} (claude/claude-sonnet-5-5), workspace wks_abc, branch taro/tr-050, host devbox`;
-const COMPLETE_EVIDENCE = "EVIDENCE 2026-11-01T11:00Z — verified\ncheck: npm test — 12 passed\nreview: clean (independent reviewer)\nscreenshots: none — no visible change";
+const COMPLETE_EVIDENCE = "EVIDENCE 2026-11-01T11:00Z — verified\ncheck: npm test — 12 passed\nreview: clean (independent reviewer)\nscreenshots: none — nothing drawn: no visible change";
 const FINAL_TEXT = "## What changed\n- Notes keep their order.\n\nRevision: <full SHA> on <branch> · PR: <URL>";
 
 function deliverableTicket(overrides: Partial<Ticket> = {}): void {
@@ -1188,7 +1188,50 @@ describe("taro check and taro deliver", { timeout: CLI_TIMEOUT_MS }, () => {
     const notes = readTicket("TR-050").notes;
     expect(notes).toContain("check lines from the check log (taro check)");
     expect(notes).toContain(`check: sh -c 'echo "1 failed" >&2; exit 3' — exit 3; 1 failed`);
-    expect(notes).toContain("check: npm test — 12 passed\nreview: clean (independent reviewer)\nscreenshots: none — no visible change");
+    expect(notes).toContain("check: npm test — 12 passed\nreview: clean (independent reviewer)\nscreenshots: none — nothing drawn: no visible change");
+  });
+
+  it("taro evidence writes the screenshot, coverage and ux lines from one list, then delivers", () => {
+    const world = ownerWorld();
+    deliverableTicket({ notes: `${EXECUTION_LINE}\n\nEVIDENCE 2026-11-01T11:00Z — before FINAL\ncheck: npm test — 12 passed\nreview: clean (independent reviewer)\nscreenshots: none — a reason that is not nothing drawn` });
+    const folder = join(world.data, "evidence", "notes-app", "TR-050");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "list-light.png"), "x");
+    writeFileSync(join(folder, "list-dark.png"), "x");
+    const list = { ux: "list rows line up; no placeholder text", shots: [
+      { file: "list-light.png", caption: "the list, light", covers: "notes list" },
+      { file: "list-dark.png", caption: "the list, dark", covers: "notes list" },
+    ] };
+    writeFileSync(join(scratch, "shots.json"), JSON.stringify(list));
+    expect(world.run(["evidence", "TR-050", "--list", join(scratch, "missing.json")]).code).toBe(2);
+    writeFileSync(join(scratch, "bad.json"), JSON.stringify({ ...list, shots: [{ file: "nope.png", caption: "c", covers: "x" }] }));
+    const absent = world.run(["evidence", "TR-050", "--list", join(scratch, "bad.json")]);
+    expect(absent.code).toBe(1);
+    expect(absent.stderr).toContain("nope.png");
+    expect(world.run(["check", "--", "true"]).code).toBe(0);
+    const result = world.run(["evidence", "TR-050", "--list", join(scratch, "shots.json"), "--deliver"], { STUB_GH: "ok", STUB_GH_HEAD: world.head() });
+    expect(result.stderr).toBe("");
+    const notes = readTicket("TR-050").notes;
+    expect(notes).toContain("ux: list rows line up; no placeholder text\ncoverage: notes list — list-light.png, list-dark.png\nscreenshot: list-light.png — the list, light\nscreenshot: list-dark.png — the list, dark");
+    expect(notes).toContain("review: clean (independent reviewer)");
+  });
+
+  it("taro evidence keeps hand-written check lines and writes one record for a repeat after a refused delivery", () => {
+    const world = ownerWorld();
+    deliverableTicket({ notes: `${EXECUTION_LINE}\n\nEVIDENCE 2026-11-01T11:00Z — before FINAL\ncheck: npm test — 12 passed\nreview: clean (independent reviewer)\nscreenshots: none — a reason that is not nothing drawn` });
+    const folder = join(world.data, "evidence", "notes-app", "TR-050");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "list.png"), "x");
+    writeFileSync(join(scratch, "one.json"), JSON.stringify({ ux: "rows line up", shots: [{ file: "list.png", caption: "the list", covers: "notes list" }] }));
+    // No logged check, so --deliver refuses after the record is written.
+    const first = world.run(["evidence", "TR-050", "--list", join(scratch, "one.json"), "--deliver"], { STUB_GH: "ok", STUB_GH_HEAD: world.head() });
+    expect(first.code).toBe(1);
+    expect(first.stderr).toContain("EVIDENCE record above is written");
+    const second = world.run(["evidence", "TR-050", "--list", join(scratch, "one.json"), "--deliver"], { STUB_GH: "ok", STUB_GH_HEAD: world.head() });
+    expect(second.stdout).toContain("already holds this list");
+    const notes = readTicket("TR-050").notes ?? "";
+    expect(notes.split("(from the shot list)").length - 1).toBe(1);
+    expect(notes.slice(notes.indexOf("(from the shot list)"))).toContain("check: npm test — 12 passed");
   });
 
   it("checks the ticket the branch names, or --ticket, and needs one", () => {

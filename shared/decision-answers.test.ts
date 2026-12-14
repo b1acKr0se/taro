@@ -50,6 +50,17 @@ describe("severalAnswers (TR-207)", () => {
     expect(() => severalAnswers(QUESTIONS.slice(0, 1), [{ header: "Tags", label: null, text: "  " }])).toThrow(/Type an answer/);
   });
 
+  it("an answer for a header the card does not ask, or an option the question does not offer, is refused", () => {
+    const all = [
+      { header: "Tags", label: "YAML", text: "" },
+      { header: "Folders", label: "Flat", text: "" },
+      { header: "Images", label: "Copy", text: "" },
+    ];
+    expect(() => severalAnswers(QUESTIONS, [...all, { header: "Colours", label: null, text: "red" }])).toThrow(/No question is headed "Colours"/);
+    expect(() => severalAnswers(QUESTIONS, [{ ...all[0]!, header: "tags" }, all[1]!, all[2]!])).toThrow(/No question is headed "tags"/);
+    expect(() => severalAnswers(QUESTIONS, [{ ...all[0]!, label: "Yaml" }, all[1]!, all[2]!])).toThrow(/"Yaml" is not an option of Tags: YAML, Hashtags/);
+  });
+
   it("one question left empty refuses the whole card and names it", () => {
     const answers = [
       { header: "Tags", label: "YAML", text: "" },

@@ -34,9 +34,11 @@ describe("parseMockups", () => {
 describe("judgeMockups", () => {
   const files = new Set(["a-phone.png", "a-desktop.png"]);
 
-  it("asks for a section when the plan has none", () => {
-    expect(judgeMockups(plan(null), files, folder).missing).toHaveLength(1);
-    expect(judgeMockups(null, files, folder).missing).toHaveLength(1);
+  it("asks for nothing when the plan has no section, an empty one or a bare none", () => {
+    expect(judgeMockups(plan(null), files, folder).missing).toEqual([]);
+    expect(judgeMockups(null, files, folder).missing).toEqual([]);
+    expect(judgeMockups(plan(""), files, folder).missing).toEqual([]);
+    expect(judgeMockups(plan("- none"), files, folder).missing).toEqual([]);
   });
 
   it("accepts images that exist with a description, and none with a reason", () => {
@@ -46,9 +48,7 @@ describe("judgeMockups", () => {
     expect(judgeMockups(plan("- none — wording only"), files, folder)).toMatchObject({ missing: [], none: "wording only" });
   });
 
-  it("refuses an empty section, a none without a reason, a missing file, no description and a path", () => {
-    expect(judgeMockups(plan(""), files, folder).missing).toHaveLength(1);
-    expect(judgeMockups(plan("- none"), files, folder).missing).toEqual(["a reason after `none —` under Mockups"]);
+  it("refuses a missing file, no description and a path", () => {
     expect(judgeMockups(plan("- gone.png — x"), files, folder).missing).toEqual(["mockup file gone.png in the evidence folder"]);
     expect(judgeMockups(plan("- a-phone.png"), files, folder).missing).toEqual(["a description for mockup a-phone.png"]);
     const escaping = judgeMockups(plan("- ../a-phone.png — x"), files, folder);

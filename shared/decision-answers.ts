@@ -28,6 +28,16 @@ export function answerWords(option: Pick<DecisionOption, "prompt"> | null, text:
  * a question has no answer, as half an answer would leave the agent guessing the rest.
  */
 export function severalAnswers(questions: readonly DecisionQuestion[], answers: readonly QuestionAnswer[]): { message: string; answers: QuestionAnswer[]; record: string } {
+  // A header no question has, or a label its question does not offer, is a typo: refused, not read as typed words or dropped.
+  const strays = answers.filter((answer) => !questions.some((question) => question.header === answer.header));
+  if (strays.length > 0) {
+    throw new Error(`No question is headed ${strays.map((answer) => `"${answer.header}"`).join(", ")}; the card asks ${questions.map((question) => `"${question.header}"`).join(", ")}.`);
+  }
+  for (const answer of answers) {
+    if (answer.label === null) continue;
+    const options = questions.filter((question) => question.header === answer.header).flatMap((question) => question.options.map((option) => option.label));
+    if (!options.includes(answer.label)) throw new Error(`"${answer.label}" is not an option of ${answer.header}: ${options.join(", ")}.`);
+  }
   const matched = matchAnswers(questions, answers);
   const unanswered = questions.filter((_, index) => matched[index] === undefined);
   if (unanswered.length > 0) {

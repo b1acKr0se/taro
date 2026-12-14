@@ -87,7 +87,7 @@ function interfaceName(text: string): string {
 
 interface Interfaces {
   provides: { name: string; examples: number }[];
-  uses: { name: string; existing: boolean }[];
+  uses: { name: string; existing: boolean; text: string }[];
 }
 
 const PROVIDE = /^\s*(?:[-*+]\s+)?\**provides?\**:?\s*(.*)$/i;
@@ -109,7 +109,7 @@ function interfacesOf(lines: readonly string[]): Interfaces {
       result.provides.push(last);
     } else if (use !== null) {
       last = null;
-      result.uses.push({ name: interfaceName(use[1] ?? ""), existing: /\bexisting\b/i.test(use[1] ?? "") });
+      result.uses.push({ name: interfaceName(use[1] ?? ""), existing: /\bexisting\b/i.test(use[1] ?? ""), text: use[1] ?? "" });
     } else if (EXAMPLE.test(line) && last !== null) {
       last.examples += 1;
     }
@@ -119,7 +119,12 @@ function interfacesOf(lines: readonly string[]): Interfaces {
 
 /** A file an Owns line names, as written apart from a leading `./`. */
 function ownedFile(line: string): string {
-  return named(line).replace(/^\.\//, "");
+  return named(line).replace(/^\.\//, "").replace(/\s*\(\s*shared\b[^)]*\)\s*$/i, "");
+}
+
+/** Whether an Owns line says its file is shared: `<file> (shared: <the part this child changes>)`. */
+function marksShared(line: string): boolean {
+  return /\(\s*shared\b/i.test(line);
 }
 
 /** Every child that `id` depends on, directly or through others. */
@@ -169,7 +174,7 @@ export function lintPlan(ticket: LintTicket): string[] {
   plan.parts.forEach((part) => direct.set(part.id, [...part.dependsOn]));
   ticket.children.forEach((child) => direct.set(child.id, [...new Set([...(direct.get(child.id) ?? []), ...child.dependencies])]));
 
-  const specs: { id: string; owns: string[]; interfaces: Interfaces }[] = [];
+  const specs: { id: string; owns: string[]; sharedOwns: Set<string>; interfaces: Interfaces; specified: boolean }[] = [];
   plan.parts.forEach((part) => {
     if (part.size === "") gaps.push(`a size (S, M or L) on ${part.id}'s Parts line`);
     else if (!SIZES.has(part.size)) gaps.push(`a split of ${part.id}: sized ${part.size}, over L (make it two or more children)`);
@@ -191,15 +196,33 @@ export function lintPlan(ticket: LintTicket): string[] {
     if (child.labels.includes("risk") && (focus === null || focus.length === 0)) gaps.push(`a Review Focus in ${part.id}'s definition of done (it is labelled risk: each risky input with the test that covers it)`);
     const read = interfacesOf(interfaces ?? []);
     read.provides.filter((each) => each.examples === 0).forEach((each) => gaps.push(`examples for ${part.id}'s \`${each.name}\` under Interfaces (two or three \`e.g. <call> → <result>\` lines)`));
-    specs.push({ id: part.id, owns: (owns ?? []).map(ownedFile).filter((file) => file !== "" && !/^none$/i.test(file)), interfaces: read });
+    const ownLines = (owns ?? []).filter((line) => ownedFile(line) !== "" && !/^none$/i.test(ownedFile(line)) && !ownedFile(line).startsWith("<"));
+    specs.push({ id: part.id, owns: ownLines.map(ownedFile), sharedOwns: new Set(ownLines.filter(marksShared).map(ownedFile)), interfaces: read, specified: lacking.length === 0 });
   });
 
-  // Two children that may run at the same time must not change one file.
+  // Two children that may run at the same time must not change one file, unless both say it is
+  // shared (each changes its own part, and git joins the two branches).
   specs.forEach((left, leftIndex) => {
     specs.slice(leftIndex + 1).forEach((right) => {
       if (dependenciesOf(left.id, direct).has(right.id) || dependenciesOf(right.id, direct).has(left.id)) return;
-      const shared = [...new Set(left.owns.filter((file) => right.owns.includes(file)))];
-      if (shared.length > 0) gaps.push(`an owner for ${shared.map((file) => `\`${file}\``).join(", ")}: both ${left.id} and ${right.id} own it and neither depends on the other (give it to one, or add a dependency)`);
+      const clashing = [...new Set(left.owns.filter((file) => right.owns.includes(file) && !(left.sharedOwns.has(file) && right.sharedOwns.has(file))))];
+      if (clashing.length > 0) gaps.push(`an owner for ${clashing.map((file) => `\`${file}\``).join(", ")}: both ${left.id} and ${right.id} own it and neither depends on the other (mark it \`(shared: <the part it changes>)\` in both Owns lines if they change different parts, give it to one, or add a dependency)`);
+    });
+  });
+
+  // A child waits for another only for a reason: it uses what that child provides, or they change
+  // one file. "Do this first" and a final end-to-end run are not reasons; children run at once.
+  specs.forEach((spec) => {
+    (direct.get(spec.id) ?? []).forEach((dependencyId) => {
+      const dependency = specs.find((each) => each.id === dependencyId);
+      if (dependency === undefined || !spec.specified || !dependency.specified) return;
+      // Already implied through another dependency: it changes no order, so it needs no reason.
+      if ((direct.get(spec.id) ?? []).some((other) => other !== dependencyId && dependenciesOf(other, direct).has(dependencyId))) return;
+      const provides = new Set(dependency.interfaces.provides.map((each) => each.name));
+      const named = new RegExp(`${dependencyId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![0-9A-Za-z])`);
+      const uses = spec.interfaces.uses.some((use) => provides.has(use.name) || named.test(use.text));
+      const sameFile = spec.owns.some((file) => dependency.owns.includes(file));
+      if (!uses && !sameFile) gaps.push(`a reason for ${spec.id} to depend on ${dependencyId}: it uses nothing ${dependencyId} provides and they share no file (drop the dependency so they run at once, or add the Use line)`);
     });
   });
 
