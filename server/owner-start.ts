@@ -32,6 +32,8 @@ export async function markOwnerStarted(paseo: PaseoApi, agentId: string, now: ()
     const claim = await claimTicket(tracker, identity.ticket, await thisHostName(), now);
     if (!claim.won) {
       console.warn(`[taro] ${identity.ticket}: claimed by ${claim.by}; this host's owner ${agentId} did not start it`);
+      // Left running it would work a ticket another host owns; the ticket stays Queued.
+      await paseo.agents.ref(agentId).archive().catch((error: unknown) => console.warn(`[taro] ${identity.ticket}: could not archive owner ${agentId} after a lost claim: ${error instanceof Error ? error.message : String(error)}`));
       return null;
     }
     return (await startPlanning(tracker, identity.ticket, ownerStartedRecord(now().toISOString(), agentId))) ? identity.ticket : null;

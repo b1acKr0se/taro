@@ -61,6 +61,18 @@ describe("markOwnerStarted (TR-173)", () => {
     expect(detail.implementationNotes).toBe(`CLAIM 2026-10-14T09:00Z — host devbox\n\nOWNER-STARTED 2026-10-14T09:00:00.000Z — the plugin set Planning: owner ${id} started on this Queued ticket`);
   });
 
+  it("archives the owner on a lost claim, keeps the ticket Queued, and archives nothing on a won one", async () => {
+    const archive = vi.fn(async () => undefined);
+    const archiving = { agents: { ref: () => ({ archive }) } } as unknown as PaseoApi;
+    queued({ notes: "CLAIM 2026-10-14T08:55Z — host macbook" });
+    expect(await markOwnerStarted(archiving, liveAgent(owner), now)).toBeNull();
+    expect(archive).toHaveBeenCalledTimes(1);
+    expect((await viewTicket(tracker, "NA-003")).status).toBe("Queued");
+    queued();
+    expect(await markOwnerStarted(archiving, liveAgent(owner), now)).toBe("NA-003");
+    expect(archive).toHaveBeenCalledTimes(1);
+  });
+
   it("looks at each agent once: a later turn neither reads Paseo nor writes again", async () => {
     const id = liveAgent(owner);
     await markOwnerStarted(paseo, id, now);
