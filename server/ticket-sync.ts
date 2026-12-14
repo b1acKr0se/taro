@@ -5,15 +5,15 @@
  * to origin and the change is made again on what they wrote. There is no rebase or merge, so there
  * is never a file conflict to resolve.
  *
- * The tracker lock is not reentrant and `change` takes it through the store's own writes, so it is
- * never held across `change`: the pull step and the push step each take it briefly. Correctness
- * comes from the rejected push, not from the lock.
+ * One attempt (pull, change, commit, push) holds the tracker lock, which the store's own writes
+ * inside `change` may take again, so a write another process makes meanwhile waits and is never
+ * swept into a branch reset. Correctness across hosts still comes from the rejected push.
  *
  * Runs under plain `node` type stripping too (the `taro` command): erasable TypeScript only, `.ts`
  * import extensions, Node builtins only, git only through `process.ts`.
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { parseTicket, serializeTicket } from "../shared/ticket-format.ts";
 import { commandError, runCommand } from "./process.ts";
@@ -22,7 +22,8 @@ import { createTicketStore } from "./ticket-store.ts";
 const BRANCH = "taro/tickets";
 const REMOTE_REF = `refs/remotes/origin/${BRANCH}`;
 const MAX_TRIES = 3;
-const GIT_TIMEOUT_MS = 120_000;
+// Network steps run under the tracker lock, so an unreachable origin must not hold it past the lock's own 30 s wait.
+const GIT_TIMEOUT_MS = 20_000;
 const TICKET_PATH = /^tickets\/([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)*)\.md$/;
 
 export interface SyncOutcome<T> {
@@ -58,6 +59,16 @@ async function commitPending(trackerPath: string, git: Git): Promise<void> {
   await gitOut(git, ["-c", "user.name=Taro", "-c", "user.email=taro@localhost", "commit", "--no-verify", "-q", "-m", "taro: update tracker"]);
 }
 
+/** A project that keeps its tickets local (its `taro.json` beside the tracker) never talks to origin; no config at all (a scratch tracker) syncs. */
+async function keepsLocal(trackerPath: string): Promise<boolean> {
+  try {
+    const config = JSON.parse(await readFile(join(dirname(trackerPath), "taro.json"), "utf8")) as { trackerSync?: unknown };
+    return config.trackerSync !== "remote";
+  } catch {
+    return false;
+  }
+}
+
 async function hasOrigin(git: Git): Promise<boolean> {
   const result = await git(["remote"]);
   return result.code === 0 && result.stdout.split("\n").map((line) => line.trim()).includes("origin");
@@ -85,9 +96,11 @@ function rootOf(id: string): string {
 /**
  * Makes the working tree origin's branch plus the work `localRef` has that origin lacks, committed on
  * top. Tickets new here whose number origin already uses are renumbered; a ticket changed on both
- * sides keeps origin's file and the local text is kept under `.taro/unsynced/`. Returns what it did.
+ * sides keeps origin's file and the local text is kept under `.taro/unsynced/`, or with "leave" nothing is
+ * touched, so the watch's own rebase finds the conflict and the board offers its keep-local / keep-remote
+ * choice. Returns what it did.
  */
-async function integrate(trackerPath: string, git: Git, localRef: string): Promise<string[]> {
+async function integrate(trackerPath: string, git: Git, localRef: string, onBothChanged: "keep-origin" | "leave" = "keep-origin"): Promise<string[]> {
   if (!(await refExists(git, REMOTE_REF))) return [];
   const notes: string[] = [];
   if (await isAncestor(git, REMOTE_REF, localRef)) {
@@ -109,6 +122,7 @@ async function integrate(trackerPath: string, git: Git, localRef: string): Promi
     if (status === "A") added.push(path);
     else if (status === "M") modified.push(path);
   }
+  if (onBothChanged === "leave" && modified.some((path) => remoteChanged.has(path))) return [];
   const contents = new Map<string, string>();
   for (const path of [...added, ...modified]) contents.set(path, (await git(["show", `${localRef}:${path}`])).stdout);
 
@@ -186,12 +200,12 @@ async function integrate(trackerPath: string, git: Git, localRef: string): Promi
  */
 export async function pullStep(trackerPath: string): Promise<{ reached: boolean; notes: string[] }> {
   const git = gitIn(trackerPath);
-  if (!(await hasOrigin(git))) return { reached: false, notes: [] };
+  if ((await keepsLocal(trackerPath)) || !(await hasOrigin(git))) return { reached: false, notes: [] };
   const store = createTicketStore(trackerPath);
   return store.withLock(async () => {
     await commitPending(trackerPath, git);
     if ((await fetchOrigin(git)) === "unreachable") return { reached: false, notes: [] };
-    return { reached: true, notes: await integrate(trackerPath, git, "HEAD") };
+    return { reached: true, notes: await integrate(trackerPath, git, "HEAD", "leave") };
   });
 }
 
@@ -216,30 +230,34 @@ async function pushStep(trackerPath: string, git: Git): Promise<"pushed" | "reje
 export async function pullThenPush<T>(trackerPath: string, change: () => Promise<T>): Promise<SyncOutcome<T>> {
   const git = gitIn(trackerPath);
   const notes: string[] = [];
+  if (await keepsLocal(trackerPath)) return { result: await change(), synced: false, notes };
   if (!(await hasOrigin(git))) {
     // A tracker that is no git repository at all (a scratch folder) is not meant to sync: nothing to say.
     if ((await git(["rev-parse", "--git-dir"])).code === 0) notes.push("Not synced: this tracker has no origin.");
     return { result: await change(), synced: false, notes };
   }
+  const store = createTicketStore(trackerPath);
   for (let attempt = 1; attempt <= MAX_TRIES; attempt += 1) {
-    const pulled = await pullStep(trackerPath);
-    notes.push(...pulled.notes);
-    if (!pulled.reached) {
-      notes.push("Not synced: origin could not be reached; it is pushed by the next sync.");
-      return { result: await change(), synced: false, notes };
-    }
-    const before = await gitOut(git, ["rev-parse", "HEAD"]);
-    const result = await change();
-    const pushed = await pushStep(trackerPath, git);
-    if (pushed === "pushed") return { result, synced: true, notes };
-    if (pushed === "unreachable") {
-      notes.push("Not synced: origin could not be reached; it is pushed by the next sync.");
-      return { result, synced: false, notes };
-    }
-    // Rejected: put the branch back on origin plus the work made before this change, then make the change again.
-    await createTicketStore(trackerPath).withLock(async () => {
+    const done = await store.withLock(async (): Promise<SyncOutcome<T> | null> => {
+      const pulled = await pullStep(trackerPath);
+      notes.push(...pulled.notes);
+      if (!pulled.reached) {
+        notes.push("Not synced: origin could not be reached; it is pushed by the next sync.");
+        return { result: await change(), synced: false, notes };
+      }
+      const before = await gitOut(git, ["rev-parse", "HEAD"]);
+      const result = await change();
+      const pushed = await pushStep(trackerPath, git);
+      if (pushed === "pushed") return { result, synced: true, notes };
+      if (pushed === "unreachable") {
+        notes.push("Not synced: origin could not be reached; it is pushed by the next sync.");
+        return { result, synced: false, notes };
+      }
+      // Rejected: put the branch back on origin plus the work made before this change, then make the change again.
       if ((await fetchOrigin(git)) === "reached") notes.push(...(await integrate(trackerPath, git, before)));
+      return null;
     });
+    if (done !== null) return done;
   }
   throw new Error(`Origin's tickets changed ${MAX_TRIES} times while this change was pushed (the push was rejected each time); the change was not made. Run it again.`);
 }

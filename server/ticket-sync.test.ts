@@ -142,4 +142,46 @@ describe("pullThenPush", { timeout: 30_000 }, () => {
     expect(results[0].synced).toBe(true);
     expect(idsIn(one).length).toBeGreaterThanOrEqual(1);
   }, 30_000);
+
+  it("keeps a write another process makes while the change runs when the push is rejected", async () => {
+    const one = clone("one", true);
+    await pullThenPush(one, create(one, "Seed"));
+    const two = clone("two", false);
+    // Made from outside the sync's call (a daemon's write), 400 ms in: while `change` is still running.
+    const other = new Promise<void>((resolve) => setTimeout(() => createTicketStore(one).edit("TR-001", { appendNotes: ["MILESTONE 2026-12-14T05:00Z — made meanwhile"] }).then(() => resolve()), 400));
+    const outcome = await pullThenPush(one, async () => {
+      // Another host pushes first, so this host's push is rejected and the change runs again.
+      if (idsIn(two).length < 2) await pullThenPush(two, create(two, "Theirs"));
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      return createTicketStore(one).create({ title: "Mine" });
+    });
+    await other;
+    expect(outcome.synced).toBe(true);
+    expect((await createTicketStore(one).read("TR-001")).notes).toContain("made meanwhile");
+    expect(idsIn(one)).toHaveLength(3);
+  });
+
+  it("never talks to origin for a project that keeps its tickets local", async () => {
+    const one = clone("one", true);
+    const two = clone("two", false);
+    writeFileSync(join(scratch, "taro.json"), JSON.stringify({ trackerSync: "local" }));
+    const outcome = await pullThenPush(one, create(one, "Private"));
+    expect(outcome).toMatchObject({ synced: false, notes: [] });
+    git(two, "fetch", "-q", "origin");
+    expect(git(two, "ls-tree", "--name-only", "origin/taro/tickets", "tickets/")).not.toContain("TR-001");
+    expect((await pullStep(one)).reached).toBe(false);
+  });
+
+  it("leaves a ticket changed on both hosts to the watch's rebase instead of setting this host's copy aside", async () => {
+    const one = clone("one", true);
+    await pullThenPush(one, create(one, "Shared"));
+    const two = clone("two", false);
+    await pullThenPush(two, () => createTicketStore(two).edit("TR-001", { appendNotes: ["MILESTONE 2026-12-14T05:00Z — theirs"] }));
+    await createTicketStore(one).edit("TR-001", { appendNotes: ["MILESTONE 2026-12-14T05:01Z — mine"] });
+    const stepped = await pullStep(one);
+    expect(stepped.notes).toEqual([]);
+    expect(existsSync(join(one, ".taro", "unsynced"))).toBe(false);
+    expect(readFileSync(join(one, "tickets", "TR-001.md"), "utf8")).toContain("mine");
+    expect(readFileSync(join(one, "tickets", "TR-001.md"), "utf8")).not.toContain("theirs");
+  });
 });

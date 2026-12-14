@@ -15,7 +15,7 @@ import { SCOPE_APPROVAL } from "../shared/decision-view";
 import { questionHoldingAccept } from "../shared/delivery-end";
 import { doneTicketOf, planRelease } from "../shared/done-release";
 import { EXTERNAL_HOST_LABEL, externalHostRefusal, isExternalHostTicket, otherHostRefusal } from "../shared/external-host";
-import { sameHost } from "../shared/host-name";
+import { hostName, sameHost } from "../shared/host-name";
 import { acceptanceText, handoffText, ownerIsWarm, type AcceptOutcome, type Handover } from "../shared/accept-merge";
 import { acceptanceMerge, acceptedRecord, acceptedRecordText, claimedBy, deliveryMissing, executionBranch, executionMachine, executionWorkspace, localMergeInstruction, pluginAcceptPending, pullRequestMergeInstruction, pullRequestUrl, reviewHead } from "../shared/execution";
 import { ownerRelaunchedText, ownerRelaunchFailedText, ticketsWithClosedOwner } from "../shared/closed-owner";
@@ -162,7 +162,7 @@ export class Actions {
       // An unreadable or missing ticket is the action's own error to report.
       return;
     }
-    if (owner !== null && !sameHost(owner, await thisHostName(), hostname())) throw new Error(otherHostRefusal(ticket, owner));
+    if (owner !== null && !sameHost(owner, await thisHostName(), hostname())) throw new Error(otherHostRefusal(ticket, hostName(owner, null)));
   }
 
   /** The same refusal for a question that belongs to a ticket: a tracker card by its key, an open decision by its record. */

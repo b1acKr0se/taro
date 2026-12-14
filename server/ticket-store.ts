@@ -8,6 +8,7 @@
  * Runs under plain `node` type stripping too (the `taro` command): erasable TypeScript only, `.ts`
  * import extensions, Node builtins only.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, stat, unlink } from "node:fs/promises";
 import { hostname } from "node:os";
@@ -154,6 +155,9 @@ export class TicketInvalid extends Error {
 }
 
 const DEFAULT_LOCK_TIMEOUT_MS = 30_000;
+
+/** Tracker lock folders the current async call already holds: a write made inside `withLock` must not wait on its own lock. */
+const heldLocks = new AsyncLocalStorage<ReadonlySet<string>>();
 const OWNERLESS_LOCK_STALE_MS = 10_000;
 /** A breaker holds its mutex for a few file operations; one older than this died mid-break. */
 const BREAKER_STALE_MS = 5_000;
@@ -371,13 +375,15 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
 
   /** The one write path: lock, sweep stray temp files, run the change, unlock. */
   function locked<T>(work: () => Promise<T>): Promise<T> {
+    // Already held by this call (a sync that holds the lock across its change): run inside it, as the queue would wait forever.
+    if (heldLocks.getStore()?.has(lockDirectory) === true) return work();
     const run = async (): Promise<T> => {
       const token = await acquireLock();
       try {
         await removeStrayTemps(ticketsDirectory);
         await removeStrayTemps(taroDirectory);
         await removeBrokenLocks();
-        return await work();
+        return await heldLocks.run(new Set([...(heldLocks.getStore() ?? []), lockDirectory]), work);
       } finally {
         await releaseLock(token);
       }

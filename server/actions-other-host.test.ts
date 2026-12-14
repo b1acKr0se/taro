@@ -94,4 +94,9 @@ describe("a button on a ticket owned by another host", () => {
     vi.mocked(viewTicket).mockResolvedValue({ title: "Demo", status: "Queued", implementationNotes: null, finalSummary: null, labels: [] } as never);
     await expect(actions.pause(paseo, "demo", "DM-1")).rejects.not.toThrow("use Taro there");
   });
+
+  it("names the host as the cards do, not the raw hostname the record holds", async () => {
+    owned("MacBook-Pro.local");
+    await expect(actions.accept(paseo, "demo", "DM-1")).rejects.toThrow(otherHostRefusal("DM-1", "macbook-pro"));
+  });
 });

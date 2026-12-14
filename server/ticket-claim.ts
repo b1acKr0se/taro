@@ -4,24 +4,20 @@
  * pull. Runs under plain `node` type stripping too: erasable TypeScript, `.ts` imports, no packages.
  */
 import { claimedBy, claimRecordText } from "../shared/execution.ts";
-import { runCommand } from "./process.ts";
 import { createTicketStore } from "./ticket-store.ts";
-import { pullStep, pullThenPush } from "./ticket-sync.ts";
-
-const offline = (id: string) => new Error(`Cannot claim ${id} offline: origin could not be reached, so another host might claim it too. Try again when the network is back.`);
+import { pullThenPush } from "./ticket-sync.ts";
 
 export type ClaimResult = { won: true } | { won: false; by: string };
 
 /**
  * Claims the ticket for `host` on top of origin's current state. Another host's claim wins and nothing
- * is written; this host's own claim wins again. With origin unreachable it refuses, as a claim nobody
- * else can see settles nothing; a tracker with no origin at all has one host, so the claim is local.
+ * is written; this host's own claim wins again. With no origin, a project that keeps tickets local or
+ * origin unreachable the claim is local and pushed by a later sync: refusing would leave a single host's
+ * owner stuck in Queued whenever the network is down, at the price that two hosts offline at once can
+ * both claim (the later sync keeps origin's ticket and sets this host's copy aside in `.taro/unsynced`).
  */
 export async function claimTicket(trackerPath: string, id: string, host: string, now: () => Date = () => new Date()): Promise<ClaimResult> {
   const store = createTicketStore(trackerPath);
-  // Refused before anything is written, so no unpushed claim is left to surface later.
-  const remotes = await runCommand("git", ["-C", trackerPath, "remote"], { timeoutMs: 10_000 });
-  if (remotes.code === 0 && remotes.stdout.split("\n").map((line) => line.trim()).includes("origin") && !(await pullStep(trackerPath)).reached) throw offline(id);
   const outcome = await pullThenPush<ClaimResult>(trackerPath, async () => {
     const ticket = await store.read(id);
     const notes = ticket.notes.trim() === "" ? null : ticket.notes;
@@ -30,8 +26,6 @@ export async function claimTicket(trackerPath: string, id: string, host: string,
     if (holder === null) await store.edit(id, { appendNotes: [claimRecordText(now(), host)] });
     return { won: true };
   });
-  if (!outcome.synced && outcome.notes.some((note) => note.includes("could not be reached"))) {
-    throw offline(id);
-  }
+  for (const note of outcome.notes) console.warn(`[taro] ${id} claim: ${note}`);
   return outcome.result;
 }

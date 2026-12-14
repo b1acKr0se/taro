@@ -70,10 +70,10 @@ describe("claimTicket", { timeout: 30_000 }, () => {
     expect(await claimTicket(two, "TR-001", "macbook")).toEqual({ won: true });
   });
 
-  it("refuses offline with a clear message and writes nothing", async () => {
+  it("claims locally when origin cannot be reached, so a single host's owner is never stuck in Queued", async () => {
     const { one } = await twoClones();
     git(one, "remote", "set-url", "origin", join(scratch, "missing.git"));
-    await expect(claimTicket(one, "TR-001", "devbox")).rejects.toThrow(/cannot claim TR-001 offline/i);
-    expect(await notesOf(one)).not.toContain("CLAIM");
+    expect(await claimTicket(one, "TR-001", "devbox")).toEqual({ won: true });
+    expect(claimedBy(await notesOf(one))).toBe("devbox");
   });
 });
