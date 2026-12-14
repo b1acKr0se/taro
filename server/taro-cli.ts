@@ -395,7 +395,7 @@ async function createVerb({ store, trackerPath, io, parsed }: VerbContext): Prom
   }));
   const ticket = created.result;
   for (const note of created.notes) io.stderr(`${note}\n`);
-  io.stdout(has(parsed, "json") ? json({ ticket, synced: created.synced }) : `Created ${ticket.id}\n`);
+  io.stdout(has(parsed, "json") ? json({ ticket }) : `Created ${ticket.id}\n`);
   return EXIT_OK;
 }
 

@@ -217,7 +217,8 @@ export async function pullThenPush<T>(trackerPath: string, change: () => Promise
   const git = gitIn(trackerPath);
   const notes: string[] = [];
   if (!(await hasOrigin(git))) {
-    notes.push("Not synced: this tracker has no origin.");
+    // A tracker that is no git repository at all (a scratch folder) is not meant to sync: nothing to say.
+    if ((await git(["rev-parse", "--git-dir"])).code === 0) notes.push("Not synced: this tracker has no origin.");
     return { result: await change(), synced: false, notes };
   }
   for (let attempt = 1; attempt <= MAX_TRIES; attempt += 1) {

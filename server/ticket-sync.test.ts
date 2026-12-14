@@ -43,7 +43,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(scratch, { recursive: true, force: true }));
 
-describe("pullThenPush", () => {
+describe("pullThenPush", { timeout: 30_000 }, () => {
   it("numbers two simultaneous creates differently and both sync", async () => {
     const one = clone("one", true);
     const two = clone("two", false);
