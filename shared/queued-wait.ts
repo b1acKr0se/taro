@@ -36,6 +36,8 @@ export const QueuedWaitSchema = z.object({
   slot: QueuedSlotSchema.nullable().default(null),
   /** The other host a `host-<name>` label sends it to, else null: this host never starts it. */
   needsHost: z.string().nullable().default(null),
+  /** The other host that claimed it, else null: this host never starts it. */
+  claimedBy: z.string().nullable().default(null),
 });
 export type QueuedWait = z.infer<typeof QueuedWaitSchema>;
 
@@ -54,8 +56,11 @@ export function queuedWait(input: {
   slot?: QueuedSlot | null;
   /** `Recount.needsHost`'s host for this ticket, else null. */
   needsHost?: string | null;
+  /** `Recount.claimed`'s host for this ticket, else null. */
+  claimedBy?: string | null;
 }): QueuedWait | null {
-  if (input.needsHost !== undefined && input.needsHost !== null) return { on: [], dependencies: [], hold: null, slot: null, needsHost: input.needsHost };
+  if (input.needsHost !== undefined && input.needsHost !== null) return { on: [], dependencies: [], hold: null, slot: null, needsHost: input.needsHost, claimedBy: null };
+  if (input.claimedBy !== undefined && input.claimedBy !== null) return { on: [], dependencies: [], hold: null, slot: null, needsHost: null, claimedBy: input.claimedBy };
   const hold = input.holdReason !== null && !isParkReason(input.holdReason) ? input.holdReason : null;
   // Ids as the tracker writes them, so a dependency written "tr-131" and a HOLD naming TR-131 are one ticket.
   const ticketOf = (id: string) => input.tickets.find((ticket) => dependsOn([id], ticket.id)) ?? null;
@@ -63,11 +68,11 @@ export function queuedWait(input: {
   const dependencies = unmetDependencies(input.dependencies, input.tickets).map(tracked);
   if (hold === null && dependencies.length === 0) {
     const slot = input.slot ?? null;
-    return slot === null ? null : { on: [], dependencies: [], hold: null, slot, needsHost: null };
+    return slot === null ? null : { on: [], dependencies: [], hold: null, slot, needsHost: null, claimedBy: null };
   }
   const named = hold === null ? [] : namedTicketIds(hold).map(tracked).filter((id) => id !== input.id);
   const ids = [...new Set([...dependencies, ...named])];
-  return { on: ids.map((id) => ({ id, status: ticketOf(id)?.status ?? null })), dependencies, hold, slot: null, needsHost: null };
+  return { on: ids.map((id) => ({ id, status: ticketOf(id)?.status ?? null })), dependencies, hold, slot: null, needsHost: null, claimedBy: null };
 }
 
 /**
