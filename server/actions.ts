@@ -7,15 +7,17 @@
  * startable ticket, and the escalation ladder when the manager still does not dispatch.
  */
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 
 import { carriedSlot } from "../shared/chat-queue";
 import { answerWords, severalAnswers, type QuestionAnswer } from "../shared/decision-answers";
 import { SCOPE_APPROVAL } from "../shared/decision-view";
 import { questionHoldingAccept } from "../shared/delivery-end";
 import { doneTicketOf, planRelease } from "../shared/done-release";
-import { EXTERNAL_HOST_LABEL, externalHostRefusal, isExternalHostTicket } from "../shared/external-host";
+import { EXTERNAL_HOST_LABEL, externalHostRefusal, isExternalHostTicket, otherHostRefusal } from "../shared/external-host";
+import { sameHost } from "../shared/host-name";
 import { acceptanceText, handoffText, ownerIsWarm, type AcceptOutcome, type Handover } from "../shared/accept-merge";
-import { acceptanceMerge, acceptedRecord, acceptedRecordText, deliveryMissing, executionBranch, executionWorkspace, localMergeInstruction, pluginAcceptPending, pullRequestMergeInstruction, pullRequestUrl, reviewHead } from "../shared/execution";
+import { acceptanceMerge, acceptedRecord, executionMachine, acceptedRecordText, deliveryMissing, executionBranch, executionWorkspace, localMergeInstruction, pluginAcceptPending, pullRequestMergeInstruction, pullRequestUrl, reviewHead } from "../shared/execution";
 import { ownerRelaunchedText, ownerRelaunchFailedText, ticketsWithClosedOwner } from "../shared/closed-owner";
 import { dependsOn, holdsSlot, shouldWakeManager, statusChanges, withRecordedStatuses, type StatusChange } from "../shared/owner-cap";
 import {
@@ -150,11 +152,32 @@ export class Actions {
     private readonly queue: ChatQueue | null = null,
   ) {}
 
+  /** A ticket whose owner runs on another host is worked there: a button here would change a record that host's owner is writing. */
+  private async refuseOtherHost(project: string, ticket: string): Promise<void> {
+    let owner: string | null;
+    try {
+      const { implementationNotes } = await viewTicket((await projectPaths(project)).tracker, ticket);
+      owner = executionMachine(implementationNotes);
+    } catch {
+      // An unreadable or missing ticket is the action's own error to report.
+      return;
+    }
+    if (owner !== null && !sameHost(owner, await thisHostName(), hostname())) throw new Error(otherHostRefusal(ticket, owner));
+  }
+
+  /** The same refusal for a question that belongs to a ticket: a tracker card by its key, an open decision by its record. */
+  private async refuseOtherHostDecision(key: string, tracker: { project: string; ticket: string } | null): Promise<void> {
+    if (tracker !== null) return this.refuseOtherHost(tracker.project, tracker.ticket);
+    const decision = await this.state.decision(key);
+    if (decision !== null && decision.ticket !== null) await this.refuseOtherHost(decision.project, decision.ticket);
+  }
+
   async answerDecision(paseo: PaseoApi, key: string, label: string | null, text: string, from: "screen" | "tab" = "screen", answers?: QuestionAnswer[]): Promise<void> {
     if (this.answering.has(key)) throw new Error("That decision is already being answered.");
     this.answering.add(key);
     try {
       const tracker = parseTrackerKey(key);
+      await this.refuseOtherHostDecision(key, tracker);
       if (tracker !== null) await answerTracker(tracker, label, text, from, answers ?? []);
       else await this.answerOpenDecision(paseo, key, label, text, from, answers ?? []);
     } finally {
@@ -213,6 +236,7 @@ export class Actions {
     try {
       // A card asked outside Paseo is withdrawn in its ticket file; no agent is told, as none of Paseo's asked it.
       const tracker = parseTrackerKey(key);
+      await this.refuseOtherHostDecision(key, tracker);
       if (tracker !== null) {
         await withdrawTrackerCard((await projectPaths(tracker.project)).tracker, tracker.ticket, tracker.cardId);
         return;
@@ -295,6 +319,7 @@ export class Actions {
    * merges) and runs the steps after answering; a surprise goes to an owner (`handOffAccept`).
    */
   async accept(paseo: PaseoApi, project: string, ticket: string): Promise<void> {
+    await this.refuseOtherHost(project, ticket);
     const key = acceptKey(project, ticket);
     if (this.accepting.has(key) || this.ticketCalls.get(key) === "accept") throw new Error(`${ticket} is already being accepted.`);
     if (this.ticketCalls.get(key) === "changes") throw new Error(`${ticket}'s changes are being sent to its owner: Accept is off until they are.`);
@@ -420,6 +445,7 @@ export class Actions {
   }
 
   async requestChanges(paseo: PaseoApi, project: string, ticket: string, text: string): Promise<void> {
+    await this.refuseOtherHost(project, ticket);
     const key = acceptKey(project, ticket);
     // Changes sent while the merge runs would send the owner to work the merge then closes as Done.
     if (this.accepting.has(key) || this.ticketCalls.get(key) === "accept") throw new Error(`${ticket} is being accepted: wait for the merge to finish.`);
@@ -450,6 +476,7 @@ export class Actions {
 
   /** Change spec… (TR-129): only while the ticket waits in Queued with no owner; an owner takes changes in its own chat. */
   async changeQueuedSpec(paseo: PaseoApi, project: string, ticket: string, text: string): Promise<void> {
+    await this.refuseOtherHost(project, ticket);
     const words = text.trim();
     if (words === "") throw new Error("Say what to change first.");
     const paths = await projectPaths(project);
@@ -473,6 +500,7 @@ export class Actions {
    * is no failure: the ticket is Queued, so the queue check wakes or restarts one as for any other.
    */
   async reopenTicket(paseo: PaseoApi, project: string, ticket: string, note: string): Promise<string> {
+    await this.refuseOtherHost(project, ticket);
     const paths = await projectPaths(project);
     const words = note.trim();
     // An owner that set Done and is still in its last turn is released only while the ticket stays Done (review S1).
@@ -511,6 +539,7 @@ export class Actions {
    * workspaces of agents it archives itself, so the round owner's emptied workspace is archived here.
    */
   async closeRound(paseo: PaseoApi, project: string, ticket: string): Promise<string> {
+    await this.refuseOtherHost(project, ticket);
     // Under the project's tracker lock, with Resume and the minute check, so no owner starts on the round as it closes.
     return serialized(`tracker-changed:${project}`, async () => {
       const paths = await projectPaths(project);
@@ -528,6 +557,7 @@ export class Actions {
   /** A fresh owner in the same workspace, from the ticket's latest handoff or milestone (decision 30). */
   /** `then`: what the new owner does first, after reading in (a hand-off on Accept, TR-141). */
   async relaunchOwner(paseo: PaseoApi, project: string, ticket: string, then = ""): Promise<string> {
+    await this.refuseOtherHost(project, ticket);
     const key = `${project}:${ticket.toUpperCase()}`;
     this.replacing.add(key);
     try {
@@ -620,6 +650,7 @@ export class Actions {
    * the minute check finish the pause (`advancePauses`). With no live owner it pauses at once.
    */
   async pause(paseo: PaseoApi, project: string, ticket: string): Promise<string> {
+    await this.refuseOtherHost(project, ticket);
     // Under the project's tracker lock, with the minute check and the turn-end hook, so a pause is never finished twice.
     return serialized(`tracker-changed:${project}`, () => this.pauseTicket(paseo, project, ticket));
   }
@@ -702,6 +733,7 @@ export class Actions {
    * from the latest HANDOFF now; otherwise the ticket is queued to resume and the minute check starts it.
    */
   async resume(paseo: PaseoApi, project: string, ticket: string): Promise<{ message: string; agentId: string | null }> {
+    await this.refuseOtherHost(project, ticket);
     // Under the project's tracker lock: two quick Resumes (card and ticket view, phone and desktop) start one owner.
     return serialized(`tracker-changed:${project}`, () => this.resumeTicket(paseo, project, ticket));
   }

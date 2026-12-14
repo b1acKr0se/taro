@@ -31,6 +31,8 @@ function find(id: string): FakeTicket {
   return ticket;
 }
 
+// These tickets' EXECUTION records name host box: this is box.
+vi.mock("./host-setting", () => ({ thisHostName: async () => "box" }));
 vi.mock("./agents", () => ({
   projectAgents: vi.fn(async (_paseo: unknown, _project: string, role?: string) => live.filter((agent) => role === undefined || agent.labels["taro.role"] === role)),
   listTaroAgents: vi.fn(async (_paseo: unknown, labels: Record<string, string>) => live.filter((agent) => Object.entries(labels).every(([key, value]) => agent.labels[key] === value))),
