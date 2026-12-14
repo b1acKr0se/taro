@@ -35,7 +35,7 @@ const KEPT: Record<string, string[]> = {
     "NO-PLAN", "NO-APPROVAL", "APPROVAL-REPEATED", "check:", "review:", "ux:", "coverage:",
     "screenshots: none — nothing drawn:", "verdict: clean", "findings:", "## Records the plugin writes", "## EVIDENCE"],
   "skill/templates/plan.md": [
-    "## Goal", "## Choices I made", "## What you'll see", "## Mockups", "## Out of scope", "## Parts",
+    "## Goal", "## Summary", "## Choices I made", "## What you'll see", "## Out of scope", "## Parts",
     "## Risks", "## How I'll prove it", "## Size", "— default:", "— depends on:",
   ],
   "skill/templates/final.md": [

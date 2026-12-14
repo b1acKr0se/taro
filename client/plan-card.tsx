@@ -1,33 +1,36 @@
 /**
- * A scope approval as a compact plan card (TR-061, design B): the question, a tinted box of
- * labelled rows (Goal, the choices the user must check, Size) read from the ticket's plan, then
+ * A scope approval as a compact plan card (TR-061, design B): the question, the plan's Goal as a
+ * headline and its Summary (TR-311), a tinted box of labelled rows (the choices the user must check,
+ * one mockup, Size) read from the ticket's plan, then
  * Approve, Request changes… and View plan side by side, the other real options beside them; Request
  * changes… opens the change box in place of the buttons, as on the acceptance card (TR-112). The plan comes from the
  * ticket (`loadTicket`, shared with the Ticket tab); while it loads, or when it does not follow the
- * template, the usual decision card shows. The full plan, with its sections
- * folded past their limits, is `PlanBody`, shown in the Ticket tab. Given `onOpen`, the whole card opens
+ * template, the usual decision card shows. The full plan, as a page, is `PlanBody`
+ * (`./plan-body`), shown in the Ticket tab. Given `onOpen`, the whole card opens
  * the ticket's chat, where it lands on the plan's message, as the other cards that wait for the user do (TR-126).
  * A plan asked again shows what is new or changed since the plan the user last answered in green, under a
  * caption saying so (TR-151), on the card and in `PlanBody`.
  */
 import type { PluginTheme } from "@getpaseo/plugin";
-import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
-import { Icon, useToast } from "@getpaseo/plugin/client/react-native";
+import { useRpc } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 
 import { answerDecision, loadTicket, type MockupsView, type TicketDetailView } from "../shared/contracts";
 import { SCOPE_APPROVAL, planCardOptions, planChangeBox, type PlanActionsPlace } from "../shared/decision-view";
-import { choiceDefault, parsePlan, splitChoice, type ParsedPlan, type PlanSection } from "../shared/plan";
+import { parsePlan, type ParsedPlan } from "../shared/plan";
+import { cardImageOrder, choiceRow } from "../shared/plan-layout";
 import { noPlanChanges, planChanges, planChangesCaption, type PlanChanges } from "../shared/plan-changes";
 import type { StoredDecision } from "../shared/state";
 import { ChangeBox } from "./change-box";
 import { Pressable } from "./focus";
 import { MockupList } from "./mockup-view";
-import { errorText, formatClock, formatDay } from "./format";
+import { formatClock, formatDay } from "./format";
 import { useRevealFocused } from "./keyboard";
-import { Markdown, MarkdownInline } from "./markdown";
+import { MarkdownInline } from "./markdown";
+import { ChangesCaption, PlanBody, useOpenLink, YourAnswerTag, type PlanMarks } from "./plan-body";
 import { deliveryRecords, type DeliveryRecord } from "./finished-cards";
 import { planAnswers, type PlanAnswer } from "./plan-lines";
 import { useViewPlan } from "./plan-navigation";
@@ -43,7 +46,7 @@ import { polled } from "./polling";
 const STACK_BELOW_WIDTH = 460;
 const LABEL_COLUMN = 84;
 /** On the board the card stays short (a 240 px column): Goal, each choice and Size clamp to these lines, and View plan has the rest. */
-const BRIEF_LINES = { goal: 3, choice: 2, size: 1 } as const;
+const BRIEF_LINES = { goal: 3, summary: 3, choice: 2, size: 1 } as const;
 /** The narrowest a button of the action row gets before the row wraps; in a narrow row (a board column) without icons. */
 const BUTTON_MIN_WIDTH = 120;
 const NARROW_BUTTON_MIN_WIDTH = 80;
@@ -69,11 +72,6 @@ export function useTicketPlan(project: string, ticket: string | null, enabled = 
   return useMemo(() => parsePlan(source), [source]);
 }
 
-/** What the plan marks green, and the caption saying since when; null caption when nothing changed. */
-export interface PlanMarks {
-  changes: PlanChanges;
-  caption: string | null;
-}
 
 /** The marks of `plan` against the plan the user last answered (TR-151); none for a first plan. */
 export function usePlanMarks(plan: ParsedPlan | null, previous: TicketDetailView["previousPlan"] | undefined): PlanMarks | null {
@@ -239,17 +237,10 @@ function PlanCard({
   );
 }
 
-/** The line above a plan with changes saying what its green means (TR-151). */
-function ChangesCaption({ caption, theme, lines }: { caption: string | null; theme: PluginTheme; lines?: number | undefined }) {
-  if (caption === null) return null;
-  return (
-    <Text style={{ color: theme.colors.statusSuccess, fontSize: FONT_SIZE.caption, fontWeight: "600" }} numberOfLines={lines}>
-      {caption}
-    </Text>
-  );
-}
-
-/** Goal, the choices and Size as labelled rows in a tinted box; labels above their text where the box is narrow. */
+/**
+ * The plan in short (TR-311): the Goal as a headline and the Summary under it, then the choices, the
+ * first mockup and Size as labelled rows in a tinted box; labels above their text where the box is narrow.
+ */
 function PlanSummary({ plan, marks, mockups, theme, compact, brief }: { plan: ParsedPlan; marks: PlanMarks; mockups: MockupsView | null; theme: PluginTheme; compact: boolean; brief: boolean }) {
   const [width, setWidth] = useState<number | null>(null);
   const stacked = width === null ? compact : width < STACK_BELOW_WIDTH;
@@ -270,52 +261,56 @@ function PlanSummary({ plan, marks, mockups, theme, compact, brief }: { plan: Pa
         // Level with the first line of the text beside it.
         lineHeight: stacked ? undefined : lineHeightFor(FONT_SIZE.small),
       },
-      content: { flex: stacked ? undefined : 1, minWidth: 0, gap: SPACE.xxs },
-      goal: { color: colors.foreground, fontSize: FONT_SIZE.small, fontWeight: "700" as const, lineHeight: lineHeightFor(FONT_SIZE.small) },
+      content: { flex: stacked ? undefined : 1, minWidth: 0, gap: SPACE.xs },
+      headline: { color: colors.foreground, fontSize: FONT_SIZE.subtitle, fontWeight: "700" as const, lineHeight: Math.round(FONT_SIZE.subtitle * 1.35) },
+      summary: { color: colors.foreground, fontSize: FONT_SIZE.small, lineHeight: lineHeightFor(FONT_SIZE.small) },
       text: { color: colors.foreground, fontSize: FONT_SIZE.small, lineHeight: lineHeightFor(FONT_SIZE.small) },
       muted: { color: colors.foregroundMuted },
       bullet: { flexDirection: "row" as const, gap: SPACE.sm },
       marker: { color: colors.foregroundMuted, fontSize: FONT_SIZE.small, lineHeight: lineHeightFor(FONT_SIZE.small) },
-      bulletText: { flex: 1, minWidth: 0 },
+      bulletText: { flex: 1, minWidth: 0, gap: SPACE.xxs },
       more: { color: colors.foregroundMuted, fontSize: FONT_SIZE.caption },
       changed: { color: colors.statusSuccess },
       outer: { gap: SPACE.sm },
+      lead: { gap: SPACE.xs },
     }),
     [colors, stacked],
   );
   const { changes } = marks;
+  const summaryIndex = plan.sections.findIndex((section) => section.key === "summary");
+  const summaryChanged = changes.sections[summaryIndex]?.prose === true;
   const shownChoices = plan.choices.slice(0, 4);
   const hiddenNew = changes.choices.slice(shownChoices.length).filter(Boolean).length;
   const rows: { label: string; content: ReactNode }[] = [];
-  rows.push({
-    label: "GOAL",
-    content: (
-      <Text style={[styles.goal, changes.goal ? styles.changed : null]} numberOfLines={brief ? BRIEF_LINES.goal : undefined}>
-        <MarkdownInline text={plan.goal} theme={theme} fontSize={FONT_SIZE.small} onOpenLink={openLink} wholeIds />
-      </Text>
-    ),
-  });
   if (plan.choices.length > 0) {
     rows.push({
       label: "CHOICES",
       content: (
         <>
-          {shownChoices.map((choice, index) => (
-            <View key={`${index}:${choice.choice}`} style={styles.bullet}>
-              <Text style={[styles.marker, changes.choices[index] === true ? styles.changed : null]}>•</Text>
-              <Text style={[styles.text, styles.bulletText, changes.choices[index] === true ? styles.changed : null]} numberOfLines={brief ? BRIEF_LINES.choice : undefined}>
-                <MarkdownInline text={choice.choice} theme={theme} fontSize={FONT_SIZE.small} onOpenLink={openLink} wholeIds />
-                {choice.why === "" || (brief && choiceDefault(choice) === "") ? null : (
-                  // inherits colour: inside the choice's Text, muted unless changed
-                  <Text style={changes.choices[index] === true ? null : styles.muted}>
-                    {brief ? " — default: " : " — "}
-                    {/* The short card shows a high plan choice's default alone, so the user sees what they approve; View plan has the why. */}
-                    <MarkdownInline text={brief ? choiceDefault(choice) : choice.why} theme={theme} fontSize={FONT_SIZE.small} onOpenLink={openLink} wholeIds />
+          {shownChoices.map((choice, index) => {
+            const row = choiceRow(choice);
+            const green = changes.choices[index] === true;
+            // The short card shows a high plan choice's default alone, so the user sees what they approve; View plan has the why.
+            const after = brief ? row.chosen : row.chosen === "" ? row.why : `default: ${row.chosen}${row.why === "" ? "" : ` — ${row.why}`}`;
+            return (
+              <View key={`${index}:${choice.choice}`} style={styles.bullet}>
+                <Text style={[styles.marker, green ? styles.changed : null]}>•</Text>
+                <View style={styles.bulletText}>
+                  <Text style={[styles.text, green ? styles.changed : null]} numberOfLines={brief ? BRIEF_LINES.choice : undefined}>
+                    <MarkdownInline text={row.choice} theme={theme} fontSize={FONT_SIZE.small} onOpenLink={openLink} wholeIds />
+                    {after === "" ? null : (
+                      // inherits colour: inside the choice's Text, muted unless changed
+                      <Text style={green ? null : styles.muted}>
+                        {brief ? " — default: " : " — "}
+                        <MarkdownInline text={after} theme={theme} fontSize={FONT_SIZE.small} onOpenLink={openLink} wholeIds />
+                      </Text>
+                    )}
                   </Text>
-                )}
-              </Text>
-            </View>
-          ))}
+                  {row.yourAnswer && !brief ? <YourAnswerTag theme={theme} /> : null}
+                </View>
+              </View>
+            );
+          })}
           {plan.choices.length > shownChoices.length ? (
             <Text style={styles.more}>
               +{plan.choices.length - shownChoices.length} more in the plan
@@ -326,7 +321,7 @@ function PlanSummary({ plan, marks, mockups, theme, compact, brief }: { plan: Pa
       ),
     });
   }
-  if (mockups !== null) rows.push({ label: "MOCKUPS", content: <MockupList mockups={mockups} theme={theme} limit={1} stacked={stacked} /> });
+  if (mockups !== null) rows.push({ label: "MOCKUPS", content: <MockupList mockups={{ ...mockups, images: cardImageOrder(mockups.images) }} theme={theme} limit={1} stacked={stacked} /> });
   if (plan.size !== "") {
     rows.push({
       label: "SIZE",
@@ -340,14 +335,26 @@ function PlanSummary({ plan, marks, mockups, theme, compact, brief }: { plan: Pa
   return (
     <View style={styles.outer}>
       <ChangesCaption caption={marks.caption} theme={theme} lines={brief ? 3 : undefined} />
-      <View style={styles.box} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-        {rows.map((row, index) => (
-          <View key={row.label} style={[styles.row, index === 0 ? null : styles.divider]}>
-            <Text style={styles.label}>{row.label}</Text>
-            <View style={styles.content}>{row.content}</View>
-          </View>
-        ))}
+      <View style={styles.lead}>
+        <Text style={[styles.headline, changes.goal ? styles.changed : null]} numberOfLines={brief ? BRIEF_LINES.goal : undefined}>
+          <MarkdownInline text={plan.goal} theme={theme} fontSize={FONT_SIZE.subtitle} onOpenLink={openLink} wholeIds />
+        </Text>
+        {plan.summary === "" ? null : (
+          <Text style={[styles.summary, summaryChanged ? styles.changed : null]} numberOfLines={brief ? BRIEF_LINES.summary : undefined}>
+            <MarkdownInline text={plan.summary} theme={theme} fontSize={FONT_SIZE.small} onOpenLink={openLink} wholeIds />
+          </Text>
+        )}
       </View>
+      {rows.length === 0 ? null : (
+        <View style={styles.box} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+          {rows.map((row, index) => (
+            <View key={row.label} style={[styles.row, index === 0 ? null : styles.divider]}>
+              <Text style={styles.label}>{row.label}</Text>
+              <View style={styles.content}>{row.content}</View>
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -486,116 +493,3 @@ export function PlanActions({
   );
 }
 
-function useOpenLink(): (url: string) => void {
-  const toast = useToast();
-  return (url) => void openExternalUrl(url).catch((caught: unknown) => toast.error(errorText(caught)));
-}
-
-/**
- * The whole plan, section by section in template order: a small bold heading, its bullets (a
- * choice's why muted), and a "+N more" fold past the section's limit. `proof` goes under How I'll
- * prove it (an older ticket's criteria), in a section of its own when the plan has none.
- */
-export function PlanBody({ plan, marks = null, theme, proof = null, mockups = null }: { plan: ParsedPlan; marks?: PlanMarks | null; theme: PluginTheme; proof?: ReactNode; mockups?: MockupsView | null }) {
-  const openLink = useOpenLink();
-  const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set());
-  const { colors } = theme;
-  const styles = useMemo(
-    () => ({
-      body: { gap: SPACE.md },
-      section: { gap: SPACE.xs },
-      heading: { color: colors.foreground, fontSize: FONT_SIZE.small, fontWeight: "700" as const },
-      text: { color: colors.foreground, fontSize: FONT_SIZE.small, lineHeight: lineHeightFor(FONT_SIZE.small) },
-      muted: { color: colors.foregroundMuted },
-      bullet: { flexDirection: "row" as const, gap: SPACE.sm },
-      marker: { color: colors.foregroundMuted, fontSize: FONT_SIZE.small, lineHeight: lineHeightFor(FONT_SIZE.small) },
-      bulletText: { flex: 1, minWidth: 0 },
-      more: { color: colors.accent, fontSize: FONT_SIZE.caption, fontWeight: "600" as const, paddingVertical: SPACE.xxs },
-      changed: { color: colors.statusSuccess },
-      // Markdown keeps its own text colour: changed prose of more than one line gets a green rule beside it.
-      changedBlock: { borderLeftWidth: 2, borderLeftColor: colors.statusSuccess, paddingLeft: SPACE.sm },
-    }),
-    [colors],
-  );
-  const inline = (text: string) => <MarkdownInline text={text} theme={theme} fontSize={FONT_SIZE.small} onOpenLink={openLink} wholeIds />;
-
-  function bulletText(section: PlanSection, item: string, changed: boolean): ReactNode {
-    if (section.key !== "choices") return inline(item);
-    const choice = splitChoice(item);
-    if (choice.why === "") return inline(item);
-    return (
-      <>
-        {inline(choice.choice)}
-        {/* inherits colour: inside the bullet's Text, green when changed */}
-        <Text style={changed ? null : styles.muted}>
-          {" — "}
-          {inline(choice.why)}
-        </Text>
-      </>
-    );
-  }
-
-  function toggle(sectionIndex: number): void {
-    setUnfolded((current) => {
-      const next = new Set(current);
-      if (next.has(sectionIndex)) next.delete(sectionIndex);
-      else next.add(sectionIndex);
-      return next;
-    });
-  }
-
-  const hasProof = plan.sections.some((section) => section.key === "proof");
-  return (
-    <View style={styles.body}>
-      {plan.intro === "" ? null : <Markdown source={plan.intro} theme={theme} fontSize={FONT_SIZE.small} onOpenLink={openLink} wholeIds />}
-      <ChangesCaption caption={marks?.caption ?? null} theme={theme} />
-      {plan.sections.map((section, sectionIndex) => {
-        const open = unfolded.has(sectionIndex);
-        const changes = marks?.changes.sections[sectionIndex];
-        // Goal and Size are lines: a long one is shown whole, and the template's limit is the owner's to keep.
-        const foldable = section.limit !== null && section.key !== "goal" && section.key !== "size" && section.items.length > section.limit;
-        const shown = foldable && !open ? section.items.slice(0, section.limit ?? undefined) : section.items;
-        return (
-          <View key={`${sectionIndex}:${section.heading}`} style={styles.section}>
-            <Text accessibilityRole="header" style={styles.heading}>
-              {section.heading}
-            </Text>
-            {section.prose === "" || (section.key === "mockups" && mockups !== null) ? null : changes?.prose === true && !section.prose.includes("\n") ? (
-              <Text style={[styles.text, styles.changed]}>{inline(section.prose)}</Text>
-            ) : changes?.prose === true ? (
-              <View style={styles.changedBlock}>
-                <Markdown source={section.prose} theme={theme} fontSize={FONT_SIZE.small} onOpenLink={openLink} wholeIds />
-              </View>
-            ) : (
-              <Markdown source={section.prose} theme={theme} fontSize={FONT_SIZE.small} onOpenLink={openLink} wholeIds />
-            )}
-            {section.key === "mockups" && mockups !== null ? <MockupList mockups={mockups} theme={theme} /> : null}
-            {(section.key === "mockups" && mockups !== null ? [] : shown).map((item, index) => {
-              const changed = changes?.items[index] === true;
-              return (
-                <View key={`${index}:${item}`} style={styles.bullet}>
-                  <Text style={[styles.marker, changed ? styles.changed : null]}>•</Text>
-                  <Text style={[styles.text, styles.bulletText, changed ? styles.changed : null]}>{bulletText(section, item, changed)}</Text>
-                </View>
-              );
-            })}
-            {foldable ? (
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => toggle(sectionIndex)}>
-                <Text style={styles.more}>{open ? "Show less" : `+${section.items.length - shown.length} more`}</Text>
-              </Pressable>
-            ) : null}
-            {section.key === "proof" ? proof : null}
-          </View>
-        );
-      })}
-      {proof === null || hasProof ? null : (
-        <View style={styles.section}>
-          <Text accessibilityRole="header" style={styles.heading}>
-            How I’ll prove it
-          </Text>
-          {proof}
-        </View>
-      )}
-    </View>
-  );
-}

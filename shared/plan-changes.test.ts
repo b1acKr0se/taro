@@ -89,7 +89,7 @@ describe("planChanges", () => {
     );
     const changes = planChanges(plan(FIRST), plan(next));
     expect(changes.choices).toEqual([false, true, true]);
-    expect(changes.sections[1]?.items).toEqual([false, true, true]);
+    expect(changes.sections[2]?.items).toEqual([false, true, true]);
     expect(changes.goal).toBe(false);
     expect(changes.size).toBe(false);
     expect(changes.any).toBe(true);
@@ -99,15 +99,15 @@ describe("planChanges", () => {
     const next = FIRST.replace("Notes sort by the date they were last edited.", "Notes sort by edit date, pinned ones first.").replace("Low: self-review; about 1 hour.", "- Medium: one review; about 2 hours.");
     const changes = planChanges(plan(FIRST), plan(next));
     expect(changes.goal).toBe(true);
-    expect(changes.sections[0]).toEqual({ prose: true, items: [] });
+    expect(changes.sections[0]).toEqual({ prose: true, items: [], subsections: [] });
     expect(changes.size).toBe(true);
-    expect(changes.sections[5]).toEqual({ prose: false, items: [true] });
+    expect(changes.sections[5]).toEqual({ prose: false, items: [true], subsections: [] });
   });
 
   it("does not mark Size when only how it is written changed", () => {
     const changes = planChanges(plan(FIRST), plan(FIRST.replace("Low: self-review; about 1 hour.", "- Low: self-review; about 1 hour.")));
     expect(changes.size).toBe(false);
-    expect(changes.sections[5]).toEqual({ prose: false, items: [false] });
+    expect(changes.sections[5]).toEqual({ prose: false, items: [false], subsections: [] });
   });
 
   it("marks every bullet of a section the earlier plan lacked, and matches unknown sections by heading", () => {
@@ -123,9 +123,9 @@ describe("planChanges", () => {
 
   it("marks changed prose in a section but not prose that stayed or is empty", () => {
     const before = FIRST.replace("## What you'll see\n", "## What you'll see\nOn every screen with notes.\n");
-    expect(planChanges(plan(before), plan(before)).sections[2]?.prose).toBe(false);
-    expect(planChanges(plan(before), plan(before.replace("On every screen", "On the list screen"))).sections[2]?.prose).toBe(true);
-    expect(planChanges(plan(before), plan(FIRST)).sections[2]?.prose).toBe(false);
+    expect(planChanges(plan(before), plan(before)).sections[1]?.prose).toBe(false);
+    expect(planChanges(plan(before), plan(before.replace("On every screen", "On the list screen"))).sections[1]?.prose).toBe(true);
+    expect(planChanges(plan(before), plan(FIRST)).sections[1]?.prose).toBe(false);
   });
 
   it("does not mark a removed bullet or section anywhere", () => {
@@ -161,3 +161,20 @@ describe("planChangesCaption with a day", () => {
     expect(planChangesCaption("answered", null, null)).toBe("Green: new or changed since the plan you answered");
   });
 });
+
+describe("planChanges, screens", () => {
+  const page = (board: string) => parsePlan(`## Goal\nG\n## What you'll see\n### The board\n${board}\n### A phone\nThe list is a sheet.\n- phone.png — After\n## Size\nS`) as ParsedPlan;
+
+  it("marks a screen whose text, bullets or images changed, and leaves the others", () => {
+    const changes = planChanges(page("A button.\n- board.png — After"), page("A button on each card.\n- board.png — After"));
+    const see = changes.sections.findIndex((_, index) => page("x").sections[index]?.key === "see");
+    expect(changes.sections[see]?.subsections).toEqual([true, false]);
+    expect(changes.any).toBe(true);
+    expect(planChanges(page("A button.\n- board.png — After"), page("A button.\n- board.png — After")).any).toBe(false);
+  });
+
+  it("marks nothing on a first plan", () => {
+    expect(noPlanChanges(page("A button.")).sections.map((section) => section.subsections)).toEqual([[], [false, false], []]);
+  });
+});
+

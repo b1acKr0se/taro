@@ -22,7 +22,7 @@ The plan is complete when the brainstorm ends: the one approval settles every ch
    If a child touches money, auth, contracts or stored data: add `-l risk` and a Review Focus.
    Put a child's decisions, mockups and proof in the parent's plan.
 6. **Find the holes.** Writing the definitions shows children that disagree and choices nobody made: ask about them before the card.
-7. **Make the mockups** for visible UI (`reference/images.md`, Plan mockups; if the project cannot render it, say so in Mockups and draw it as that page says).
+7. **Make the mockups** for visible UI (`reference/images.md`, Plan mockups; if the project cannot render it, say so under the screen and draw it as that page says).
 8. **Have the plan reviewed.** One independent reviewer reads the plan and the child specs for coverage of every criterion, interfaces that agree, and Review Focus gaps.
    Fix its findings, then record the review as below.
 9. **Ask for approval** as `levels/medium.md`, The approval, says.

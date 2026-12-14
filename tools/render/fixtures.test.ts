@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { FIXTURES as BOARDS } from "./fixtures/board";
-import { PLANS, decision, detail } from "./fixtures/plan";
+import { mayBuildBeforePlan } from "../../shared/no-plan";
+import { parsePlan } from "../../shared/plan";
+import { planChanges } from "../../shared/plan-changes";
+import { PLANS, decision, delivered, detail } from "./fixtures/plan";
 import { FIXTURES } from "./fixtures/ticket-card";
 import { FIXTURE_NAMES } from "./registry";
 
@@ -33,6 +36,9 @@ describe("render fixtures", () => {
     expect(FIXTURE_NAMES.board).toEqual(Object.keys(BOARDS));
     expect(FIXTURE_NAMES["plan-card"]).toEqual(Object.keys(PLANS));
     expect(FIXTURE_NAMES["ticket-view"]).toEqual(Object.keys(PLANS));
+    expect(FIXTURE_NAMES["plan-page"]).toEqual(Object.keys(PLANS));
+    expect(FIXTURE_NAMES["plan-card-phone"]).toEqual(Object.keys(PLANS));
+    expect(FIXTURE_NAMES["accept-card"]).toEqual(Object.keys(PLANS));
     expect(BOARDS.empty!.cards).toEqual([]);
     expect(BOARDS.default!.cards.map((card) => card.column)).toEqual(expect.arrayContaining(["working", "stalled", "queued", "done"]));
     for (const name of Object.keys(PLANS)) expect(detail(name).plan).toContain("## Goal");
@@ -54,5 +60,33 @@ describe("render fixtures", () => {
     expect(seen).not.toMatch(/ — default: /);
     for (const card of [...BOARDS.default!.cards, FIXTURES.error!].filter((one) => one.stalled)) expect(card.owner?.status).not.toBe("running");
     expect(BOARDS.default!.cards.some((card) => card.column === "needs-you" && card.decisions.length > 0)).toBe(true);
+  });
+
+  it("draw a plan as a page: a Summary, screens with one present image per state, a choice the user answered", () => {
+    const page = detail("page");
+    expect(page.plan).toContain("## Summary");
+    expect(page.plan).toMatch(/^### /m);
+    expect(page.mockups?.images.map((image) => image.present)).toEqual([true, true, true]);
+    expect(page.mockups?.images.every((image) => image.path.startsWith("data:image/svg+xml;base64,"))).toBe(true);
+    expect(page.plan).toMatch(/ — your answer\.$/m);
+    expect(detail("default").mockups).toBeNull();
+  });
+
+  it("mark a page plan asked again: its Summary changed and one screen new since the first", () => {
+    const changed = detail("page-changed");
+    const previous = parsePlan(changed.previousPlan?.plan ?? null);
+    const plan = parsePlan(changed.plan)!;
+    const changes = planChanges(previous, plan);
+    const index = (key: string) => plan.sections.findIndex((section) => section.key === key);
+    expect(changes.sections[index("summary")]?.prose).toBe(true);
+    expect(changes.goal).toBe(false);
+    expect(changes.sections[index("see")]?.subsections).toEqual([false, true]);
+  });
+
+  it("deliver a low ticket at Accept, so the Accept card shows its plan", () => {
+    const ticket = delivered("page");
+    expect(mayBuildBeforePlan(ticket.labels)).toBe(true);
+    expect(ticket.finalSummary).toMatch(/^FINAL /);
+    expect(ticket.mockups?.images).toHaveLength(3);
   });
 });

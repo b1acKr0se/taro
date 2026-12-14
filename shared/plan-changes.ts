@@ -8,7 +8,7 @@
 import { z } from "zod";
 
 import type { PlanAnswerKind } from "./approval-gate";
-import type { ParsedPlan, PlanSection } from "./plan";
+import type { ParsedPlan, PlanSection, PlanSubsection } from "./plan";
 
 /** How the user last answered a plan: Approve (or an APPROVAL record), Request changes, or another option. */
 export const PlanAnswerKindSchema = z.enum(["approved", "changes requested", "answered"]);
@@ -21,6 +21,8 @@ export interface SectionChanges {
   prose: boolean;
   /** Per bullet, in order: new or changed. */
   items: boolean[];
+  /** Per `###` part (a screen), in order: its title, text, bullets or images new or changed. */
+  subsections: boolean[];
 }
 
 export interface PlanChanges {
@@ -38,6 +40,11 @@ function words(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
+/** A screen's whole text, for "is it the same as before". */
+function partWords(part: PlanSubsection): string {
+  return words([part.title, part.prose, ...part.items, ...part.images.map((image) => `${image.file} ${image.description}`)].join(" "));
+}
+
 function sameSection(left: PlanSection, right: PlanSection): boolean {
   if (left.key !== null || right.key !== null) return left.key === right.key;
   return words(left.heading).toLowerCase() === words(right.heading).toLowerCase();
@@ -46,7 +53,7 @@ function sameSection(left: PlanSection, right: PlanSection): boolean {
 /** Nothing marked: a first plan, or one the user has not answered since it changed. */
 export function noPlanChanges(plan: ParsedPlan): PlanChanges {
   return {
-    sections: plan.sections.map((section) => ({ prose: false, items: section.items.map(() => false) })),
+    sections: plan.sections.map((section) => ({ prose: false, items: section.items.map(() => false), subsections: section.subsections.map(() => false) })),
     goal: false,
     size: false,
     choices: plan.choices.map(() => false),
@@ -60,9 +67,11 @@ export function planChanges(previous: ParsedPlan | null, current: ParsedPlan): P
   const sections = current.sections.map((section) => {
     const before = previous.sections.find((each) => sameSection(each, section));
     const earlierItems = new Set((before?.items ?? []).map(words));
+    const earlierParts = new Set((before?.subsections ?? []).map(partWords));
     return {
       prose: words(section.prose) !== "" && words(section.prose) !== words(before?.prose ?? ""),
       items: section.items.map((item) => !earlierItems.has(words(item))),
+      subsections: section.subsections.map((part) => !earlierParts.has(partWords(part))),
     };
   });
   // Goal and Size are one line each, whether written as prose or as a bullet.
@@ -72,12 +81,12 @@ export function planChanges(previous: ParsedPlan | null, current: ParsedPlan): P
     const index = current.sections.findIndex((section) => section.key === key);
     const section = current.sections[index];
     if (section === undefined) return;
-    sections[index] = { prose: changed && words(section.prose) !== "", items: section.items.map(() => changed) };
+    sections[index] = { prose: changed && words(section.prose) !== "", items: section.items.map(() => changed), subsections: section.subsections.map(() => false) };
   };
   lineSection("goal", goal);
   lineSection("size", size);
   const choices = sections[current.sections.findIndex((section) => section.key === "choices")]?.items ?? current.choices.map(() => false);
-  return { sections, goal, size, choices, any: goal || size || sections.some((section) => section.prose || section.items.some(Boolean)) };
+  return { sections, goal, size, choices, any: goal || size || sections.some((section) => section.prose || section.items.some(Boolean) || section.subsections.some(Boolean)) };
 }
 
 /**

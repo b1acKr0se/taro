@@ -18,7 +18,7 @@ and screen, and the theme when it matters.
 | Image | Name | Caption |
 | --- | --- | --- |
 | delivery screenshot | `after-desktop-board.png`, `before-phone-inbox.png`, `after-desktop-dark-board.png` | the text after ` — ` on its EVIDENCE `screenshot:` line |
-| plan mockup | `mockup-<what>-<device>.png` | the plan's Mockups line, `file — description`, saying what changes, not just what is shown (`templates/plan.md`) |
+| plan mockup | `mockup-<what>-<state>-<device>.png` | the `file — what that state shows` line under its screen in the plan's What you'll see (`templates/plan.md`) |
 | decision option | `option-<letter>-<what>-<device>.png` | the text after ` — ` on the option's `images:` line |
 | image in a message | as above | the alt text: `![the board on a phone](/absolute/path/after-phone-board.png)` |
 
@@ -35,17 +35,17 @@ options:
 
 | Case | Mockup |
 | --- | --- |
-| The plan adds or changes visible UI, a new element or state on an existing screen included | one side-by-side image of the changed component, before and after or the options, shown with the plan before approval; never skip one as "a small tweak" |
+| The plan adds or changes visible UI, a new element or state on an existing screen included | one image per state of the changed component (before, after, each option), never a strip, shown with the plan before approval (the plan page sets them side by side); never skip one as "a small tweak" |
 | Work that is not UI, a bug fix that restores the intended look, any change request after approval | none |
 
 1. Render the changed component in a scratch copy (`mktemp -d`, removed afterwards); never draw it,
    because a drawing misleads. Use the project's real code, styles, theme and fixture data at the
    users' screen size: once on the base branch for before, once with a throwaway version of the
    change for after.
-   If the project cannot render it: say so in Mockups and have a top-tier subagent draw it (`reference/model-tiers.md`).
+   If the project cannot render it: say so under the screen and have a top-tier subagent draw it (`reference/model-tiers.md`).
 2. Capture only the changed component (a story, a test renderer, a clipped screenshot), reusing a
    running preview or dev server.
-3. Join before and after into one image.
+3. Keep each state its own image.
 4. Keep the capture script in the repository, so the delivery screenshots run it again.
 
 ## Screenshots

@@ -1,30 +1,31 @@
 <!-- The plan of every ticket, trivial included, written with `taro ticket edit <ID> --plan`.
-Keep the seven sections, in this order, with these headings; a high plan adds Parts and Risks after Out of scope.
+Keep the sections, in this order, with these headings; a high plan adds Parts and Risks after Out of scope.
 A trivial or low plan asks no approval and may be written after the build: the Accept card shows it.
 Goal and Size are one line each.
 The bullet sections have no count limit: every bullet earns its place.
 Merge near-duplicate bullets into one.
-The approval card shows Goal, Choices I made, the mockups and Size; View plan shows the rest. -->
+The approval card shows Goal, Summary, Choices I made, one mockup and Size. -->
 ## Goal
-<the user outcome, one line>
+<the outcome, one line: the plan's headline>
+
+## Summary
+<two or three plain sentences: what changes and why, for someone who has not read the ticket>
+
+## What you'll see
+### <a screen or area>
+<a short paragraph: what changes there, in the user's terms>
+- <mockup-what-state-device.png> — <what this state shows>
+<one `###` part per screen or area that changes, so nothing visible is missing; no internal mechanisms>
+<a line per image, one per state (before, after, each option), as `reference/images.md` (Plan mockups) says>
+<no visible UI: bullets of what the user will notice, no parts>
+<the plugin does not show the approval card while a listed image is missing>
 
 ## Choices I made
 - <a choice the user did not make> — <one-line why>
 <high: `- <decision> — default: <what I chose> — <why>`>
 <every decision the user must check: an interpretation, a design, a fix approach, a scope boundary they did not state>
 <never something they already decided, or a detail they need not judge>
-
-## What you'll see
-- <a user-visible change>
-<one bullet per change the user will see or do differently, so nothing visible is missing>
-<in their terms (screens, wording, behaviour), never internal mechanisms>
-
-## Mockups
-- <mockup-what-device.png> — <what changes on that screen>
-<leave this section out unless the plan adds or changes visible UI, a new element or state on an existing screen included>
-<one line per side-by-side image of the changed component: before and after, or the options>
-<save each in `$TARO_EVIDENCE/<ID>/`, and describe what is new or different in the user's terms>
-<the plugin does not show the approval card while a listed image is missing>
+<one the user answered ends `— your answer`: shown as a tag>
 
 ## Out of scope
 - <what this does not do>

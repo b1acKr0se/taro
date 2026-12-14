@@ -9,7 +9,7 @@ Never test against the real daemon (below). Pick the cheapest tool that can show
 
 1. **One Taro component, no daemon** (3 to 6 seconds): `tools/render.mjs` bundles it with
    `react-native-web`, fakes the host hooks (`useRpc` answers from the fixture) and screenshots it in
-   headless Chromium. Mountable: `ticket-card`, `board`, `plan-card`, `ticket-view` (View plan);
+   headless Chromium. Mountable: `ticket-card`, `board`, `plan-card` (`plan-card-phone` = on a phone's board), `ticket-view` (View plan), `plan-page` (the plan alone at a wide pane's width), `accept-card`;
    `--list` names their fixtures; fixtures and palettes live in `tools/render/` (`tools/render/README.md`).
 
        TARO_PLAYWRIGHT=<playwright module dir> node tools/render.mjs ticket-card long-title dark out.png
@@ -44,6 +44,8 @@ Subagents here can use `taro daemon start <ID>` and `taro daemon stop <ID>` inst
   <playwright module> out.png [click text…]`; a field with the keyboard open `node tools/keyboard.cjs
   <playwright module> http://127.0.0.1:$PORT/ out "<placeholder>" [click text…]`. Find a Playwright
   module with `find / -path '*/node_modules/playwright/package.json' 2>/dev/null`.
+  Only a part of a long view (a plan, a card): `node tools/clip-shot.cjs <playwright module> <url> out.png
+  "<from text>" "<to text>" [click text…]` clips from one text to another in a tall window (`PHONE=1` for a phone).
 - Delivery screenshots in one browser: `node tools/shots.cjs <playwright module> shots.json
   $TARO_EVIDENCE/<ID>` captures every shot of the list `taro evidence <ID> --list shots.json` reads
   (fields in its header; `skill/reference/images.md`, Screenshots), e.g.

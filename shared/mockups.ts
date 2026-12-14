@@ -1,7 +1,7 @@
 /**
- * The mockups of a plan (TR-235): a plan that adds new UI whose design is undecided may show the user
- * what would change before they approve it. The plan's "Mockups" section, optional, holds one
- * `file — what changes` line per image, or `none — <why>`; only a listed image is checked. The files sit in the ticket's evidence
+ * The mockups of a plan (TR-235): a plan that adds or changes visible UI shows the user what would
+ * change before they approve it. Each screen in What you'll see lists its images as `file — what it
+ * shows` lines (TR-311); an older plan has a "Mockups" section of such lines, or `none — <why>`. Only a listed image is checked. The files sit in the ticket's evidence
  * folder; whether they exist is told by the caller. Pure.
  */
 import { isBareFileName, splitAtSeparator } from "./evidence";
@@ -26,12 +26,18 @@ export interface JudgedMockups {
   missing: string[];
 }
 
-/** The plan's Mockups section, its bullets read as lines (backticks around a file name allowed). */
+/**
+ * The plan's mockups: the image lines under What you'll see (each screen's states, TR-311), then an
+ * older plan's Mockups section, its bullets read as lines (backticks around a file name allowed).
+ * Null section when the plan has neither.
+ */
 export function parseMockups(plan: ParsedPlan | null): ParsedMockups {
+  const see = plan?.sections.find((each) => each.key === "see");
+  const inline: PlanMockup[] = see === undefined ? [] : [...see.images, ...see.subsections.flatMap((part) => part.images)];
   const section = plan?.sections.find((each) => each.key === "mockups");
-  if (section === undefined) return { section: null };
+  if (section === undefined) return { section: inline.length === 0 ? null : { images: inline, none: null } };
   const lines = [...section.items, ...section.prose.split("\n")].map((line) => line.trim()).filter((line) => line !== "");
-  const images: PlanMockup[] = [];
+  const images: PlanMockup[] = [...inline];
   let none: string | null = null;
   lines.forEach((line) => {
     const [first, rest] = splitAtSeparator(line);
