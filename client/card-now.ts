@@ -161,6 +161,7 @@ function callLines(call: CardCall, others: readonly CardCall[], now: number): Li
  * the owner slot or threads it waits for (TR-142).
  */
 export function queuedWaitLines(wait: QueuedWait): Lines {
+  if (wait.needsHost !== null) return { headline: `Needs host-${wait.needsHost}`, detail: null };
   if (wait.slot !== null && wait.dependencies.length === 0 && wait.hold === null) return queuedSlotLines(wait.slot);
   if (wait.on.length === 0) return { headline: "Held by the manager", detail: wait.hold === null ? null : capitalised(wait.hold) };
   // Ids only, once: the status of each is in the ticket view, and a long list is a count (TR-247).

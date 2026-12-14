@@ -29,7 +29,7 @@ describe("queuedWait", () => {
   });
 
   it("names unfinished dependencies with their status and leaves Done ones out", () => {
-    expect(wait(["NA-024", "NA-031"], null)).toEqual({ on: [{ id: "NA-031", status: "Planning" }], dependencies: ["NA-031"], hold: null, slot: null });
+    expect(wait(["NA-024", "NA-031"], null)).toEqual({ on: [{ id: "NA-031", status: "Planning" }], dependencies: ["NA-031"], hold: null, slot: null, needsHost: null });
   });
 
   it("names the tickets a manager's HOLD names, its own id left out", () => {
@@ -39,6 +39,7 @@ describe("queuedWait", () => {
       dependencies: [],
       hold: "overlaps NA-031, which reworks the card NA-035 changes; start NA-035 once NA-031 is Done.",
       slot: null,
+      needsHost: null,
     });
   });
 
@@ -57,9 +58,9 @@ describe("queuedWait", () => {
   });
 
   it("keeps a hold that names no ticket, and ignores a user's pause", () => {
-    expect(wait([], "HOLD 2026-01-01T10:00Z — one rewrite at a time")).toEqual({ on: [], dependencies: [], hold: "one rewrite at a time", slot: null });
+    expect(wait([], "HOLD 2026-01-01T10:00Z — one rewrite at a time")).toEqual({ on: [], dependencies: [], hold: "one rewrite at a time", slot: null, needsHost: null });
     expect(wait([], "HOLD 2026-01-01T10:00Z — paused by the user; see NA-031")).toBeNull();
-    expect(wait(["NA-031"], "HOLD 2026-01-01T10:00Z — paused by the user")).toEqual({ on: [{ id: "NA-031", status: "Planning" }], dependencies: ["NA-031"], hold: null, slot: null });    // Its TR-166 words too.
+    expect(wait(["NA-031"], "HOLD 2026-01-01T10:00Z — paused by the user")).toEqual({ on: [{ id: "NA-031", status: "Planning" }], dependencies: ["NA-031"], hold: null, slot: null, needsHost: null });    // Its TR-166 words too.
     expect(wait([], "HOLD 2026-01-01T10:00Z — parked by the user before it started: never start it until the user resumes it")).toBeNull();
   });
 });
@@ -77,15 +78,15 @@ describe("queued slot (TR-142)", () => {
     { id: "TR-8", status: "Queued", parentTaskId: null },
     { id: "TR-3.01", status: "Queued", parentTaskId: "TR-3" },
   ];
-  const count = recount({
+  const count = recount({ thisHost: "devbox",
     owners: [owner("TR-1"), owner("TR-2"), owner("TR-3"), owner("TR-8"), owner("TR-9", "closed")],
     tickets: board,
     queued: [
-      { id: "TR-4", dependencies: [], notes: null },
-      { id: "TR-5", dependencies: ["TR-1"], notes: null },
-      { id: "TR-6", dependencies: [], notes: "HOLD 2026-01-01T10:00Z — after TR-2" },
-      { id: "TR-7", dependencies: [], notes: "HOLD 2026-01-01T10:00Z — paused by the user" },
-      { id: "TR-8", dependencies: [], notes: null },
+      { id: "TR-4", dependencies: [], notes: null, labels: [] },
+      { id: "TR-5", dependencies: ["TR-1"], notes: null, labels: [] },
+      { id: "TR-6", dependencies: [], notes: "HOLD 2026-01-01T10:00Z — after TR-2", labels: [] },
+      { id: "TR-7", dependencies: [], notes: "HOLD 2026-01-01T10:00Z — paused by the user", labels: [] },
+      { id: "TR-8", dependencies: [], notes: null, labels: [] },
     ],
     cap: 3,
     threads: { current: 900, max: 2048 },
@@ -103,8 +104,8 @@ describe("queued slot (TR-142)", () => {
   it("is the wait only when no dependency or hold stands first", () => {
     const slot = queuedSlot(count, "TR-4", true);
     const at = (dependencies: string[], notes: string | null) => queuedWait({ id: "TR-4", dependencies, holdReason: holdReason(notes), tickets: board, slot });
-    expect(at([], null)).toEqual({ on: [], dependencies: [], hold: null, slot });
-    expect(at(["TR-1"], null)).toEqual({ on: [{ id: "TR-1", status: "In Progress" }], dependencies: ["TR-1"], hold: null, slot: null });
+    expect(at([], null)).toEqual({ on: [], dependencies: [], hold: null, slot, needsHost: null });
+    expect(at(["TR-1"], null)).toEqual({ on: [{ id: "TR-1", status: "In Progress" }], dependencies: ["TR-1"], hold: null, slot: null, needsHost: null });
     expect(queuedWait({ id: "TR-4", dependencies: [], holdReason: null, tickets: board, slot: null })).toBeNull();
     expect(queuedWait({ id: "TR-4", dependencies: [], holdReason: null, tickets: board })).toBeNull();
   });

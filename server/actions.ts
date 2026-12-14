@@ -84,6 +84,7 @@ import { restartManager, tellManager } from "./manager";
 import { bypassModeId } from "./models";
 import { TEMPLATES, message, skillDirectory } from "./package-files";
 import { listProjectConfigs, projectPaths, requireProjectConfig } from "./projects";
+import { thisHostName } from "./host-setting";
 import { runCommand } from "./process";
 import { serialized } from "./serialize";
 import { sendFromPlugin, sendUserAnswer, sendWithoutInterrupting } from "./send";
@@ -1129,7 +1130,7 @@ export class Actions {
         continue;
       }
       const detail = await viewTicket(paths.tracker, ticket.id);
-      const entry = { id: ticket.id, dependencies: detail.dependencies, notes: detail.implementationNotes ?? null };
+      const entry = { id: ticket.id, dependencies: detail.dependencies, notes: detail.implementationNotes ?? null, labels: ticket.labels };
       if (ticket.updatedAt !== null) this.queuedDetails.set(key, { updatedAt: ticket.updatedAt, ticket: entry });
       queued.push(entry);
     }
@@ -1137,7 +1138,8 @@ export class Actions {
     const counted = withOwners || queued.length > 0;
     const owners = !counted ? [] : await markRestedOwners((await projectAgents(paseo, project)).filter((agent) => agent.labels[TARO_LABELS.role] === "owner" && agent.id !== excluding), this.state);
     const headroom = !counted ? null : await readHeadroom();
-    return recount({ owners, tickets, queued, cap, threads: headroom === null ? null : { current: headroom.current, max: headroom.max } });
+    const thisHost = await thisHostName();
+    return recount({ thisHost, owners, tickets, queued, cap, threads: headroom === null ? null : { current: headroom.current, max: headroom.max } });
   }
 
   private queueWatch(project: string): QueueWatch {

@@ -30,7 +30,7 @@ import {
 
 const ticket = (id: string, status: string, parentTaskId: string | null = null) => ({ id, status, parentTaskId });
 const owner = (ticketId: string, status = "idle") => ({ status, labels: { "taro.role": "owner", "taro.ticket": ticketId } });
-const queued = (id: string, dependencies: string[] = [], notes: string | null = null): QueuedTicket => ({ id, dependencies, notes });
+const queued = (id: string, dependencies: string[] = [], notes: string | null = null): QueuedTicket => ({ id, dependencies, notes, labels: [] });
 
 describe("holdReason", () => {
   it("reads the reason of the newest HOLD record", () => {
@@ -96,6 +96,7 @@ describe("recount", () => {
       queued: [queued("TR-5"), queued("TR-6", ["TR-1"]), queued("TR-7", [], "HOLD 2026-10-14T10:00Z — exclusive rewrite TR-1 first"), queued("TR-8")],
       cap: 3,
       threads: { current: 800, max: 2048 },
+      thisHost: "devbox",
     });
     expect(count).toEqual({
       counting: ["TR-1"],
@@ -106,13 +107,26 @@ describe("recount", () => {
       waiting: [{ id: "TR-6", on: ["TR-1"] }],
       held: [{ id: "TR-7", reason: "exclusive rewrite TR-1 first" }],
       owned: [],
+      needsHost: [],
     });
   });
 
+  it("skips a ticket labelled for another host and lists it in needsHost (host label)", () => {
+    const labelled = (id: string, labels: string[]): QueuedTicket => ({ ...queued(id), labels });
+    const input = { owners: [], tickets, cap: 3, threads: null };
+    const queue = [labelled("TR-5", ["host-macbook"]), labelled("TR-6", [])];
+    const away = recount({ ...input, queued: queue, thisHost: "devbox" });
+    expect(away.startable).toEqual(["TR-6"]);
+    expect(away.needsHost).toEqual([{ id: "TR-5", host: "macbook" }]);
+    const home = recount({ ...input, queued: queue, thisHost: "macbook" });
+    expect(home.startable).toEqual(["TR-5", "TR-6"]);
+    expect(home.needsHost).toEqual([]);
+  });
+
   it("counts a queued ticket that already has a live owner, and never calls it startable", () => {
-    const paused = recount({ owners: [owner("TR-1"), owner("tr-5")], tickets, queued: [queued("TR-5"), queued("TR-8")], cap: 2, threads: null });
+    const paused = recount({ owners: [owner("TR-1"), owner("tr-5")], tickets, queued: [queued("TR-5"), queued("TR-8")], cap: 2, threads: null, thisHost: "devbox" });
     expect(paused).toMatchObject({ counting: ["TR-1", "TR-5"], freeSlot: false, startable: ["TR-8"], owned: ["TR-5"] });
-    const closed = recount({ owners: [owner("TR-5", "closed")], tickets, queued: [queued("TR-5")], cap: 2, threads: null });
+    const closed = recount({ owners: [owner("TR-5", "closed")], tickets, queued: [queued("TR-5")], cap: 2, threads: null, thisHost: "devbox" });
     expect(closed).toMatchObject({ counting: [], startable: ["TR-5"], owned: [] });
   });
 
@@ -124,33 +138,34 @@ describe("recount", () => {
       queued: [queued("TR-5", [], parked), queued("TR-6", [], "HOLD 2026-10-14T10:00Z — paused by the user; resume from the latest HANDOFF"), queued("TR-8")],
       cap: 3,
       threads: null,
+      thisHost: "devbox",
     });
     expect(count.startable).toEqual(["TR-8"]);
     expect(count.held.map((held) => held.id)).toEqual(["TR-5", "TR-6"]);
-    const resumed = recount({ owners: [], tickets, queued: [queued("TR-5", [], `${parked}\n\n${unparkedReleaseText("2026-10-14T11:00Z")}`)], cap: 3, threads: null });
+    const resumed = recount({ owners: [], tickets, queued: [queued("TR-5", [], `${parked}\n\n${unparkedReleaseText("2026-10-14T11:00Z")}`)], cap: 3, threads: null, thisHost: "devbox" });
     expect(resumed.startable).toEqual(["TR-5"]);
   });
 
     it("has no free slot at the cap", () => {
-    expect(recount({ owners: [owner("TR-1")], tickets, queued: [], cap: 1, threads: null }).freeSlot).toBe(false);
+    expect(recount({ owners: [owner("TR-1")], tickets, queued: [], cap: 1, threads: null, thisHost: "devbox" }).freeSlot).toBe(false);
   });
 
   it("has no free slot over the cap (an owner sent back to work)", () => {
     const busy = [ticket("TR-1", "In Progress"), ticket("TR-2", "In Progress")];
-    expect(recount({ owners: [owner("TR-1"), owner("TR-2")], tickets: busy, queued: [], cap: 1, threads: null }).freeSlot).toBe(false);
+    expect(recount({ owners: [owner("TR-1"), owner("TR-2")], tickets: busy, queued: [], cap: 1, threads: null, thisHost: "devbox" }).freeSlot).toBe(false);
   });
 
   it("has no free slot while threads are above 85%", () => {
-    expect(recount({ owners: [], tickets, queued: [], cap: 3, threads: { current: 1800, max: 2048 } }).freeSlot).toBe(false);
-    expect(recount({ owners: [], tickets, queued: [], cap: 3, threads: { current: 1740, max: 2048 } }).freeSlot).toBe(true);
+    expect(recount({ owners: [], tickets, queued: [], cap: 3, threads: { current: 1800, max: 2048 }, thisHost: "devbox" }).freeSlot).toBe(false);
+    expect(recount({ owners: [], tickets, queued: [], cap: 3, threads: { current: 1740, max: 2048 }, thisHost: "devbox" }).freeSlot).toBe(true);
   });
 
   it("has no free slot with a cap of zero", () => {
-    expect(recount({ owners: [], tickets, queued: [], cap: 0, threads: null }).freeSlot).toBe(false);
+    expect(recount({ owners: [], tickets, queued: [], cap: 0, threads: null, thisHost: "devbox" }).freeSlot).toBe(false);
   });
 });
 
-const count = (overrides: Partial<Recount> = {}): Recount => ({ counting: ["TR-1"], cap: 3, threads: null, freeSlot: true, startable: ["TR-5"], waiting: [], held: [], owned: [], ...overrides });
+const count = (overrides: Partial<Recount> = {}): Recount => ({ counting: ["TR-1"], cap: 3, threads: null, freeSlot: true, startable: ["TR-5"], waiting: [], held: [], owned: [], needsHost: [], ...overrides });
 
 describe("shouldWakeIdleManager", () => {
   const now = 10 * 60 * 60_000;

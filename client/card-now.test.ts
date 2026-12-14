@@ -483,9 +483,13 @@ describe("questionContext", () => {
 });
 
 describe("queued wait lines (TR-138)", () => {
-  type Wait = Omit<NonNullable<Card["queuedWait"]>, "slot"> & Partial<Pick<NonNullable<Card["queuedWait"]>, "slot">>;
+  type Wait = Omit<NonNullable<Card["queuedWait"]>, "slot" | "needsHost"> & Partial<Pick<NonNullable<Card["queuedWait"]>, "slot" | "needsHost">>;
   const queued = (wait: Wait | null, parts: Partial<Card> = {}) =>
-    cardNowLine(card({ column: "queued", status: "Queued", owner: null, queuedWait: wait === null ? null : { slot: null, ...wait }, ...parts }), NOW);
+    cardNowLine(card({ column: "queued", status: "Queued", owner: null, queuedWait: wait === null ? null : { slot: null, needsHost: null, ...wait }, ...parts }), NOW);
+
+  it("says a ticket labelled for another host needs it", () => {
+    expect(queued({ on: [], dependencies: [], hold: null, needsHost: "macbook" })?.headline).toBe("Needs host-macbook");
+  });
 
   it("names the dependency and its status, and says it is one", () => {
     expect(queued({ on: [{ id: "NA-031", status: "Planning" }], dependencies: ["NA-031"], hold: null })).toEqual({

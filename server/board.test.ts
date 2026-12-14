@@ -277,8 +277,8 @@ describe("loadBoard", () => {
     expect(waits).toEqual({
       "TR-1": null,
       "TR-2": null,
-      "TR-3": { on: [{ id: "TR-1", status: "Planning" }], dependencies: [], hold: "overlaps TR-1, which reworks the same card; start TR-3 once TR-1 is Done.", slot: null },
-      "TR-4": { on: [{ id: "TR-1", status: "Planning" }], dependencies: ["TR-1"], hold: null, slot: null },
+      "TR-3": { on: [{ id: "TR-1", status: "Planning" }], dependencies: [], hold: "overlaps TR-1, which reworks the same card; start TR-3 once TR-1 is Done.", slot: null, needsHost: null },
+      "TR-4": { on: [{ id: "TR-1", status: "Planning" }], dependencies: ["TR-1"], hold: null, slot: null, needsHost: null },
       "TR-5": null,
       // Parked, so it is not queued and the card says the park; its dependency shows once it is resumed.
       "TR-6": null,
@@ -306,7 +306,7 @@ describe("loadBoard", () => {
     ]);
     const board = await loadBoard({} as PaseoApi, state([]), "taro");
     const waits = Object.fromEntries(board.cards.map((card) => [card.id, card.queuedWait]));
-    expect(waits["TR-3"]).toEqual({ on: [], dependencies: [], hold: null, slot: { running: ["TR-1", "TR-2"], cap: 2, startable: 1, threads: { current: 900, max: 2048 }, managerRunning: true } });
+    expect(waits["TR-3"]).toEqual({ on: [], dependencies: [], hold: null, slot: { running: ["TR-1", "TR-2"], cap: 2, startable: 1, threads: { current: 900, max: 2048 }, managerRunning: true }, needsHost: null });
     expect(waits["TR-4"]?.slot).toBeNull();
     expect(waits["TR-5"]?.slot).toBeNull();
     expect(waits["TR-1"]).toBeNull();
