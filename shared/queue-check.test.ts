@@ -108,7 +108,16 @@ describe("recount", () => {
       held: [{ id: "TR-7", reason: "exclusive rewrite TR-1 first" }],
       owned: [],
       needsHost: [],
+      claimed: [],
     });
+  });
+
+  it("skips a ticket another host claimed and lists it in claimed", () => {
+    const claimed = (id: string, claimedBy: string | null): QueuedTicket => ({ ...queued(id), claimedBy });
+    const input = { owners: [], tickets, cap: 3, threads: null, thisHost: "devbox" };
+    const count = recount({ ...input, queued: [claimed("TR-5", "macbook"), claimed("TR-6", "devbox"), claimed("TR-8", null)] });
+    expect(count.startable).toEqual(["TR-6", "TR-8"]);
+    expect(count.claimed).toEqual([{ id: "TR-5", host: "macbook" }]);
   });
 
   it("skips a ticket labelled for another host and lists it in needsHost (host label)", () => {
@@ -165,7 +174,7 @@ describe("recount", () => {
   });
 });
 
-const count = (overrides: Partial<Recount> = {}): Recount => ({ counting: ["TR-1"], cap: 3, threads: null, freeSlot: true, startable: ["TR-5"], waiting: [], held: [], owned: [], needsHost: [], ...overrides });
+const count = (overrides: Partial<Recount> = {}): Recount => ({ counting: ["TR-1"], cap: 3, threads: null, freeSlot: true, startable: ["TR-5"], waiting: [], held: [], owned: [], needsHost: [], claimed: [], ...overrides });
 
 describe("shouldWakeIdleManager", () => {
   const now = 10 * 60 * 60_000;

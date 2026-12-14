@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { boardColumn } from "./board";
-import { acceptanceMerge, acceptedRecord, acceptedRecordText, deliveryMissing, executionMachine, executionWorkspace, finalSummaryBody, localMergeInstruction, noteRecords, notMergedRecord, pullRequestMergeInstruction, pullRequestMerged, pullRequestUrl, reviewHead, wholeRecords } from "./execution";
+import { acceptanceMerge, acceptedRecord, acceptedRecordText, deliveryMissing, claimedBy, claimRecordText, executionMachine, executionWorkspace, finalSummaryBody, localMergeInstruction, noteRecords, notMergedRecord, pullRequestMergeInstruction, pullRequestMerged, pullRequestUrl, reviewHead, wholeRecords } from "./execution";
 
 const managerRecord = "EXECUTION 2026-10-13T11:22Z — owner agent d86f, workspace wks_67ddffd9312aa95a, machine devbox, worktree /w/tr-001";
 // As a Haiku owner wrote it on the throwaway daemon: the relaunch could not find its workspace (TR-001).
@@ -429,5 +429,28 @@ describe("deliveryMissing (TR-254)", () => {
   it("holds nothing when Accept would not merge", () => {
     expect(deliveryMissing(merging, true, null, null)).toBeNull();
     expect(deliveryMissing({ acceptAlsoMerges: false, delivery: "pull-request" }, false, null, null)).toBeNull();
+  });
+});
+
+describe("claimedBy", () => {
+  it("reads the newest claim's host, and null with none", () => {
+    expect(claimedBy("CLAIM 2026-12-14T04:00Z — host devbox")).toBe("devbox");
+    expect(claimedBy("CLAIM 2026-12-14T04:00Z — host devbox\nCLAIM 2026-12-14T05:00Z — host macbook")).toBe("macbook");
+    expect(claimedBy("MILESTONE 2026-12-14T04:00Z — planned")).toBeNull();
+    expect(claimedBy(null)).toBeNull();
+    expect(claimedBy(claimRecordText(new Date("2026-12-14T04:00:30Z"), "devbox"))).toBe("devbox");
+  });
+
+  it("is superseded by a later RELEASE or EXECUTION record, or a reopened round", () => {
+    const claim = "CLAIM 2026-12-14T04:00Z — host devbox";
+    expect(claimedBy(`${claim}\nRELEASE 2026-12-14T05:00Z — resumed`)).toBeNull();
+    expect(claimedBy(`${claim}\nEXECUTION 2026-12-14T05:00Z — owner started`)).toBeNull();
+    expect(claimedBy(`${claim}\nREOPENED 2026-12-14T05:00Z — again`)).toBeNull();
+  });
+
+  it("keeps a claim without a time as its own record, not joined to the one above", () => {
+    expect(wholeRecords("MILESTONE 2026-12-14T04:00Z — planned\nCLAIM — host devbox")).toHaveLength(2);
+    expect(wholeRecords("MILESTONE 2026-12-14T04:00Z — planned\nNOTAREC — host devbox")).toHaveLength(1);
+    expect(claimedBy("CLAIM — host devbox")).toBeNull();
   });
 });

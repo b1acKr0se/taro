@@ -15,7 +15,7 @@ import { questionHoldingAccept } from "../shared/delivery-end";
 import { doneTicketOf, planRelease } from "../shared/done-release";
 import { EXTERNAL_HOST_LABEL, externalHostRefusal, isExternalHostTicket } from "../shared/external-host";
 import { acceptanceText, handoffText, ownerIsWarm, type AcceptOutcome, type Handover } from "../shared/accept-merge";
-import { acceptanceMerge, acceptedRecord, acceptedRecordText, deliveryMissing, executionBranch, executionWorkspace, localMergeInstruction, pluginAcceptPending, pullRequestMergeInstruction, pullRequestUrl, reviewHead } from "../shared/execution";
+import { acceptanceMerge, acceptedRecord, acceptedRecordText, claimedBy, deliveryMissing, executionBranch, executionWorkspace, localMergeInstruction, pluginAcceptPending, pullRequestMergeInstruction, pullRequestUrl, reviewHead } from "../shared/execution";
 import { ownerRelaunchedText, ownerRelaunchFailedText, ticketsWithClosedOwner } from "../shared/closed-owner";
 import { dependsOn, holdsSlot, shouldWakeManager, statusChanges, withRecordedStatuses, type StatusChange } from "../shared/owner-cap";
 import {
@@ -1130,7 +1130,7 @@ export class Actions {
         continue;
       }
       const detail = await viewTicket(paths.tracker, ticket.id);
-      const entry = { id: ticket.id, dependencies: detail.dependencies, notes: detail.implementationNotes ?? null, labels: ticket.labels };
+      const entry = { id: ticket.id, dependencies: detail.dependencies, notes: detail.implementationNotes ?? null, labels: ticket.labels, claimedBy: claimedBy(detail.implementationNotes ?? null) };
       if (ticket.updatedAt !== null) this.queuedDetails.set(key, { updatedAt: ticket.updatedAt, ticket: entry });
       queued.push(entry);
     }

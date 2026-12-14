@@ -14,7 +14,7 @@ import { markRestedOwners } from "./rested-owners";
 import { offersCompact } from "../shared/compact";
 import { parseEvidence, type ParsedEvidence } from "../shared/evidence";
 import { isExternalHostTicket } from "../shared/external-host";
-import { acceptedRecord, deliveryMissing, executionMachine, notMergedRecord, pullRequestMerged, pullRequestUrl, type AcceptedRecord, type NotMergedRecord } from "../shared/execution";
+import { acceptedRecord, deliveryMissing, claimedBy, executionMachine, notMergedRecord, pullRequestMerged, pullRequestUrl, type AcceptedRecord, type NotMergedRecord } from "../shared/execution";
 import type { Board, BoardPaging, Card, EvidenceView, TicketDetailView } from "../shared/contracts";
 import { latestMilestone, type Milestone } from "../shared/milestones";
 import { deliveredLine, firstAsk } from "../shared/needs-you";
@@ -307,6 +307,7 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
               tickets,
               slot: queue === null ? null : queuedSlot(queue.count, ticket.id, queue.managerRunning),
               needsHost: queue?.count.needsHost.find((entry) => entry.id === ticket.id)?.host ?? null,
+              claimedBy: queue?.count.claimed.find((entry) => entry.id === ticket.id)?.host ?? null,
             })
           : null;
       const evidence = ticket.status === "Awaiting acceptance" && facts !== null ? await judgeTicketEvidence(project, ticket.id, facts.evidenceRecord, investigation) : null;
@@ -396,7 +397,10 @@ async function queueRecount(
   const config = await readProjectConfig(project).catch(() => null);
   if (config === null) return null;
   const queued = await Promise.all(
-    queuedTickets(tickets).map(async (ticket) => ({ id: ticket.id, dependencies: ticket.dependencies, notes: (await cachedRecordedFacts(trackerPath, ticket.id, ticket.updatedAt)).notes, labels: ticket.labels })),
+    queuedTickets(tickets).map(async (ticket) => {
+      const notes = (await cachedRecordedFacts(trackerPath, ticket.id, ticket.updatedAt)).notes;
+      return { id: ticket.id, dependencies: ticket.dependencies, notes, labels: ticket.labels, claimedBy: claimedBy(notes) };
+    }),
   );
   const thisHost = await thisHostName();
   const count = recount({ thisHost, owners: agents, tickets, queued, cap: config.maxParallelOwners, threads: headroom === null ? null : { current: headroom.current, max: headroom.max } });

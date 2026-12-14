@@ -13,6 +13,7 @@ const scratch = mkdtempSync(join(tmpdir(), "taro-owner-start-"));
 const tracker = join(scratch, "tracker");
 
 vi.mock("./agents", () => ({ fetchLiveAgent: vi.fn() }));
+vi.mock("./host-setting", () => ({ thisHostName: async () => "devbox" }));
 vi.mock("./projects", () => ({ projectPaths: async () => ({ tracker }) }));
 vi.mock("./supervision", () => ({
   identityFromLabels: (labels: Record<string, string>) =>
@@ -57,7 +58,7 @@ describe("markOwnerStarted (TR-173)", () => {
     expect(await markOwnerStarted(paseo, id, now)).toBe("NA-003");
     const detail = await viewTicket(tracker, "NA-003");
     expect(detail.status).toBe("Planning");
-    expect(detail.implementationNotes).toBe(`OWNER-STARTED 2026-10-14T09:00:00.000Z — the plugin set Planning: owner ${id} started on this Queued ticket`);
+    expect(detail.implementationNotes).toBe(`CLAIM 2026-10-14T09:00Z — host devbox\n\nOWNER-STARTED 2026-10-14T09:00:00.000Z — the plugin set Planning: owner ${id} started on this Queued ticket`);
   });
 
   it("looks at each agent once: a later turn neither reads Paseo nor writes again", async () => {
