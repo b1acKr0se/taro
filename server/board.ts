@@ -4,6 +4,8 @@
  */
 import { stat } from "node:fs/promises";
 import { hostname } from "node:os";
+import { hostName, sameHost } from "../shared/host-name";
+import { thisHostName } from "./host-setting";
 
 import { latestActivity, type Activity } from "../shared/activity";
 import { backgroundWait, backgroundWorkFromTimeline, type BackgroundWait, type BackgroundWorkItem, type TimelineEntryLike } from "../shared/background-work";
@@ -16,7 +18,7 @@ import { markRestedOwners } from "./rested-owners";
 import { offersCompact } from "../shared/compact";
 import { parseEvidence, type ParsedEvidence } from "../shared/evidence";
 import { isExternalHostTicket } from "../shared/external-host";
-import { acceptedRecord, deliveryMissing, executionMachine, notMergedRecord, pullRequestMerged, pullRequestUrl, type AcceptedRecord, type NotMergedRecord } from "../shared/execution";
+import { acceptedRecord, deliveryMissing, claimedBy, executionMachine, notMergedRecord, pullRequestMerged, pullRequestUrl, type AcceptedRecord, type NotMergedRecord } from "../shared/execution";
 import type { Board, BoardPaging, Card, EvidenceView, TicketDetailView } from "../shared/contracts";
 import { latestMilestone, type Milestone } from "../shared/milestones";
 import { deliveredLine, firstAsk } from "../shared/needs-you";
@@ -73,8 +75,9 @@ async function recordedFacts(
   try {
     const detail = await viewTicket(trackerPath, ticketId);
     const host = executionMachine(detail.implementationNotes);
+    const thisHost = await thisHostName();
     return {
-      hostElsewhere: host !== null && host !== hostname() ? host : null,
+      hostElsewhere: host !== null && !sameHost(host, thisHost, hostname()) ? hostName(host, null) : null,
       pullRequest: pullRequestUrl(detail.implementationNotes, detail.finalSummary),
       pullRequestMerged: pullRequestMerged(detail.implementationNotes),
       latestMilestone: latestMilestone(detail.implementationNotes),
@@ -350,6 +353,8 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
               holdReason: holdReason(pageFacts?.notes ?? null),
               tickets,
               slot: queue === null ? null : queuedSlot(queue.count, ticket.id, queue.managerRunning),
+              needsHost: queue?.count.needsHost.find((entry) => entry.id === ticket.id)?.host ?? null,
+              claimedBy: queue?.count.claimed.find((entry) => entry.id === ticket.id)?.host ?? null,
             })
           : null;
       const evidence = ticket.status === "Awaiting acceptance" && facts !== null ? await judgeTicketEvidence(project, ticket.id, facts.evidenceRecord, investigation) : null;
@@ -433,16 +438,20 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
 async function queueRecount(
   project: string,
   trackerPath: string,
-  tickets: readonly { id: string; status: string; parentTaskId: string | null; dependencies: readonly string[]; updatedAt: string | null }[],
+  tickets: readonly { id: string; status: string; parentTaskId: string | null; dependencies: readonly string[]; updatedAt: string | null; labels: readonly string[] }[],
   agents: readonly PaseoAgent[],
   headroom: { current: number; max: number } | null,
 ): Promise<{ count: Recount; managerRunning: boolean } | null> {
   const config = await readProjectConfig(project).catch(() => null);
   if (config === null) return null;
   const queued = await Promise.all(
-    queuedTickets(tickets).map(async (ticket) => ({ id: ticket.id, dependencies: ticket.dependencies, notes: (await cachedRecordedFacts(trackerPath, ticket.id, ticket.updatedAt)).notes })),
+    queuedTickets(tickets).map(async (ticket) => {
+      const notes = (await cachedRecordedFacts(trackerPath, ticket.id, ticket.updatedAt)).notes;
+      return { id: ticket.id, dependencies: ticket.dependencies, notes, labels: ticket.labels, claimedBy: claimedBy(notes) };
+    }),
   );
-  const count = recount({ owners: agents, tickets, queued, cap: config.maxParallelOwners, threads: headroom === null ? null : { current: headroom.current, max: headroom.max } });
+  const thisHost = await thisHostName();
+  const count = recount({ thisHost, owners: agents, tickets, queued, cap: config.maxParallelOwners, threads: headroom === null ? null : { current: headroom.current, max: headroom.max } });
   const managerRunning = config.managerAgentId !== "" && agents.some((agent) => agent.id === config.managerAgentId && agent.status !== "closed");
   return { count, managerRunning };
 }

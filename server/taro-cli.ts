@@ -37,6 +37,7 @@ import {
   type CommandIo,
 } from "./owner-commands.ts";
 import { escapeLimit, escapesCommand, EscapesUsage } from "./escapes-command.ts";
+import { pullThenPush } from "./ticket-sync.ts";
 import { statsCommand, StatsRefused, StatsUsage } from "./stats-command.ts";
 import { boardCommand } from "./taro-board.ts";
 import { cardsOf, type TrackerCard } from "../shared/tracker-cards.ts";
@@ -52,6 +53,8 @@ import {
   type TicketChanges,
   type TicketStore,
 } from "./ticket-store.ts";
+
+export { pullThenPush };
 
 export interface CliIo {
   stdout(text: string): void;
@@ -425,7 +428,7 @@ async function refuseHiddenTargets(store: TicketStore, ids: readonly string[]): 
   if (hidden.length > 0) throw new UsageError(`${hidden.join(", ")} is hidden: unhide it first.`);
 }
 
-async function createVerb({ store, io, parsed }: VerbContext): Promise<number> {
+async function createVerb({ store, trackerPath, io, parsed }: VerbContext): Promise<number> {
   expectPositionals(parsed, 1, "one title");
   await refuseHiddenTargets(store, [single(parsed, "parent") ?? "", ...(commaList(parsed, "dep") ?? [])].filter((id) => id !== ""));
   const priority = single(parsed, "priority");
@@ -433,7 +436,7 @@ async function createVerb({ store, io, parsed }: VerbContext): Promise<number> {
   // Made outside Paseo (no Paseo agent runs this), it is worked there: Paseo's automation must leave it alone.
   const outside = (io.env.PASEO_AGENT_ID ?? "") === "" && !has(parsed, "paseo");
   const labels = commaList(parsed, "label") ?? [];
-  const ticket = await store.create({
+  const created = await pullThenPush(trackerPath, () => store.create({
     title: parsed.positionals[0] as string,
     ...(single(parsed, "description") === undefined ? {} : { description: single(parsed, "description") as string }),
     labels: outside && !labels.includes(EXTERNAL_HOST_LABEL) ? [...labels, EXTERNAL_HOST_LABEL] : labels,
@@ -441,7 +444,9 @@ async function createVerb({ store, io, parsed }: VerbContext): Promise<number> {
     dependsOn: commaList(parsed, "dep") ?? [],
     priority: priority === undefined ? null : priorityOf(priority),
     ...(status === undefined ? {} : { status: statusOf(status) }),
-  });
+  }));
+  const ticket = created.result;
+  for (const note of created.notes) io.stderr(`${note}\n`);
   io.stdout(has(parsed, "json") ? json({ ticket }) : `Created ${ticket.id}\n`);
   return EXIT_OK;
 }

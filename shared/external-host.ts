@@ -13,3 +13,8 @@ export function isExternalHostTicket(ticket: { labels?: readonly string[] | unde
 export function externalHostRefusal(id: string): string {
   return `${id} is worked outside Paseo (${EXTERNAL_HOST_LABEL}): to hand it back, write a HANDOFF note, remove the label, then resume it.`;
 }
+
+/** Why a button on a ticket whose owner runs on another host does nothing here; `host` is the name the card shows. */
+export function otherHostRefusal(id: string, host: string): string {
+  return `This ticket is owned by ${host}; use Taro there`;
+}

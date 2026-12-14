@@ -41,6 +41,8 @@ export const RECORD_KINDS: ReadonlySet<string> = new Set([
   "FOLLOW-UP",
   "ESCAPE",
   "CORRECTION",
+  // A host's claim on a Queued ticket: `CLAIM <time>Z — host <name>`.
+  "CLAIM",
 ]);
 
 // A block's record name, then its time when it has one.
@@ -69,6 +71,26 @@ export function roundRecords(notes: string | null): string[] {
 /** The round's records whole, as `wholeRecords` joins them. */
 export function wholeRoundRecords(notes: string | null): string[] {
   return wholeRecords(roundNotes(notes));
+}
+
+/** The claim record's text: the minute, then the host that took the ticket. */
+export function claimRecordText(at: Date, host: string): string {
+  return `CLAIM ${at.toISOString().slice(0, 16)}Z — host ${host}`;
+}
+
+/**
+ * The host whose CLAIM is the newest of the round, or null. A RELEASE or an EXECUTION record after it
+ * supersedes it (a resumed or relaunched round, an owner already running), so a stale claim never blocks.
+ */
+export function claimedBy(notes: string | null): string | null {
+  const records = roundRecords(notes);
+  for (let index = records.length - 1; index >= 0; index--) {
+    const record = records[index] ?? "";
+    if (/^(?:RELEASE|EXECUTION)\b/.test(record)) return null;
+    const host = /^CLAIM[ \t]+\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z?[ \t]+(?:—|--|-)[ \t]+host[ \t]+(\S+)/.exec(record)?.[1];
+    if (host !== undefined) return host;
+  }
+  return null;
 }
 
 /** The owners named in every round's EXECUTION records (`owner <id>`, also `owner agent <id>`), oldest first, each once. */

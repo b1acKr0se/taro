@@ -1263,3 +1263,13 @@ describe("taro daemon", { timeout: CLI_TIMEOUT_MS }, () => {
     expect(world.run(["daemon", "stop", "TR-050"]).stdout).toBe("TR-050 has no recorded test daemon.\n");
   });
 });
+
+describe("pullThenPush", () => {
+  it("is exported by the command module", async () => {
+    const module = await import("./taro-cli.ts");
+    expect(typeof module.pullThenPush).toBe("function");
+    // Plain Node type stripping, as bin/taro runs it: erasable syntax and .ts imports all the way down.
+    const plain = spawnSync(process.execPath, ["--input-type=module", "-e", `const m = await import(${JSON.stringify(resolve(import.meta.dirname, "taro-cli.ts"))}); console.log(typeof m.pullThenPush);`], { encoding: "utf8" });
+    expect(plain.stdout.trim()).toBe("function");
+  }, CLI_TIMEOUT_MS);
+});

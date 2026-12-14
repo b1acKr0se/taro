@@ -11,6 +11,7 @@ import { holdReason } from "./park-state";
 
 export { holdReason };
 import { isExternalHostTicket } from "./external-host";
+import { needsOtherHost, sameHost } from "./host-name";
 import { dependsOn, ticketsCountingTowardsCap, type CapOwner, type CapTicket } from "./owner-cap";
 import { TARO_LABELS } from "./project";
 import { hasHeadroom, type BoardAlert } from "./recovery";
@@ -30,6 +31,9 @@ export interface QueuedTicket {
   id: string;
   dependencies: readonly string[];
   notes: string | null;
+  labels: readonly string[];
+  /** The other host's claim on it (`claimedBy`), else null. */
+  claimedBy?: string | null;
 }
 
 export interface Recount {
@@ -47,6 +51,10 @@ export interface Recount {
   held: { id: string; reason: string }[];
   /** Queued tickets that already have a live owner (paused back to Queued, or an owner not yet past it): they count, and are not startable. */
   owned: string[];
+  /** Queued tickets labelled for another host, with its name: this host never starts them. */
+  needsHost: { id: string; host: string }[];
+  /** Queued tickets another host claimed: this host never starts them. */
+  claimed: { id: string; host: string }[];
 }
 
 /** The ids this ticket depends on whose tickets are not Done; a dependency the tracker does not list cannot hold it up. */
@@ -66,6 +74,7 @@ export function recount(input: {
   queued: readonly QueuedTicket[];
   cap: number;
   threads: { current: number; max: number } | null;
+  thisHost: string;
 }): Recount {
   const owned = new Set(
     input.queued
@@ -84,9 +93,21 @@ export function recount(input: {
     waiting: [],
     held: [],
     owned: [...owned],
+    needsHost: [],
+    claimed: [],
   };
   for (const ticket of input.queued) {
     if (owned.has(ticket.id)) continue;
+    const otherHost = needsOtherHost(ticket.labels, input.thisHost);
+    if (otherHost !== null) {
+      result.needsHost.push({ id: ticket.id, host: otherHost });
+      continue;
+    }
+    const claimant = ticket.claimedBy ?? null;
+    if (claimant !== null && !sameHost(claimant, input.thisHost, input.thisHost)) {
+      result.claimed.push({ id: ticket.id, host: claimant });
+      continue;
+    }
     const reason = holdReason(ticket.notes);
     const unmet = unmetDependencies(ticket.dependencies, input.tickets);
     if (reason !== null) result.held.push({ id: ticket.id, reason });

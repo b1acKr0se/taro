@@ -8,9 +8,11 @@
  * Runs under plain `node` type stripping too (the `taro` command): erasable TypeScript only, `.ts`
  * import extensions, Node builtins only.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, stat, unlink } from "node:fs/promises";
 import { hostname } from "node:os";
+import { hostName, sameHost } from "../shared/host-name.ts";
 import { join } from "node:path";
 
 import {
@@ -153,6 +155,9 @@ export class TicketInvalid extends Error {
 }
 
 const DEFAULT_LOCK_TIMEOUT_MS = 30_000;
+
+/** Tracker lock folders the current async call already holds: a write made inside `withLock` must not wait on its own lock. */
+const heldLocks = new AsyncLocalStorage<ReadonlySet<string>>();
 const OWNERLESS_LOCK_STALE_MS = 10_000;
 /** A breaker holds its mutex for a few file operations; one older than this died mid-break. */
 const BREAKER_STALE_MS = 5_000;
@@ -239,7 +244,7 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
   const lockTimeoutMs = options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
   const now = options.now ?? (() => new Date());
   const read = options.readFile ?? ((path: string) => readFile(path, "utf8"));
-  const host = hostname();
+  const host = hostName(hostname(), null);
   const cache = new Map<string, CacheEntry>();
   // Writes from this process queue here rather than polling their own lock.
   let writeQueue: Promise<unknown> = Promise.resolve();
@@ -314,7 +319,7 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
   /** The lock is taken: break it when its holder is gone, otherwise wait with backoff or fail after the timeout. */
   async function waitOrBreak(started: number, attempt: number): Promise<void> {
     const owner = await readOwner();
-    if (owner !== null && owner.host === host && !processIsAlive(owner.pid)) {
+    if (owner !== null && sameHost(owner.host, host, hostname()) && !processIsAlive(owner.pid)) {
       await breakLock(owner.token);
       return;
     }
@@ -335,7 +340,7 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
 
   async function releaseLock(token: string): Promise<void> {
     const owner = await readOwner();
-    if (owner === null || owner.pid !== process.pid || owner.host !== host || owner.token !== token) return;
+    if (owner === null || owner.pid !== process.pid || !sameHost(owner.host, host, hostname()) || owner.token !== token) return;
     await rm(lockDirectory, { recursive: true, force: true });
   }
 
@@ -370,13 +375,15 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
 
   /** The one write path: lock, sweep stray temp files, run the change, unlock. */
   function locked<T>(work: () => Promise<T>): Promise<T> {
+    // Already held by this call (a sync that holds the lock across its change): run inside it, as the queue would wait forever.
+    if (heldLocks.getStore()?.has(lockDirectory) === true) return work();
     const run = async (): Promise<T> => {
       const token = await acquireLock();
       try {
         await removeStrayTemps(ticketsDirectory);
         await removeStrayTemps(taroDirectory);
         await removeBrokenLocks();
-        return await work();
+        return await heldLocks.run(new Set([...(heldLocks.getStore() ?? []), lockDirectory]), work);
       } finally {
         await releaseLock(token);
       }
