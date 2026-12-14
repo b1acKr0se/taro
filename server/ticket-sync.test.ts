@@ -184,4 +184,15 @@ describe("pullThenPush", { timeout: 30_000 }, () => {
     expect(readFileSync(join(one, "tickets", "TR-001.md"), "utf8")).toContain("mine");
     expect(readFileSync(join(one, "tickets", "TR-001.md"), "utf8")).not.toContain("theirs");
   });
+
+  it("refuses a retry that would set aside this host's edit of a ticket both hosts changed", async () => {
+    const one = clone("one", true);
+    await pullThenPush(one, create(one, "Shared"));
+    const two = clone("two", false);
+    await pullThenPush(two, () => createTicketStore(two).edit("TR-001", { appendNotes: ["MILESTONE 2026-12-14T05:00Z — theirs"] }));
+    await createTicketStore(one).edit("TR-001", { appendNotes: ["MILESTONE 2026-12-14T05:01Z — mine"] });
+    await expect(pullThenPush(one, create(one, "Unrelated"))).rejects.toThrow(/TR-001 changed on both hosts/);
+    expect(existsSync(join(one, ".taro", "unsynced"))).toBe(false);
+    expect(readFileSync(join(one, "tickets", "TR-001.md"), "utf8")).toContain("mine");
+  });
 });

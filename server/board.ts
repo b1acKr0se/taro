@@ -4,7 +4,7 @@
  */
 import { stat } from "node:fs/promises";
 import { hostname } from "node:os";
-import { sameHost } from "../shared/host-name";
+import { hostName, sameHost } from "../shared/host-name";
 import { thisHostName } from "./host-setting";
 
 import { latestActivity, type Activity } from "../shared/activity";
@@ -77,7 +77,7 @@ async function recordedFacts(
     const host = executionMachine(detail.implementationNotes);
     const thisHost = await thisHostName();
     return {
-      hostElsewhere: host !== null && !sameHost(host, thisHost, hostname()) ? host : null,
+      hostElsewhere: host !== null && !sameHost(host, thisHost, hostname()) ? hostName(host, null) : null,
       pullRequest: pullRequestUrl(detail.implementationNotes, detail.finalSummary),
       pullRequestMerged: pullRequestMerged(detail.implementationNotes),
       latestMilestone: latestMilestone(detail.implementationNotes),

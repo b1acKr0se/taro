@@ -23,7 +23,7 @@ const BRANCH = "taro/tickets";
 const REMOTE_REF = `refs/remotes/origin/${BRANCH}`;
 const MAX_TRIES = 3;
 // Network steps run under the tracker lock, so an unreachable origin must not hold it past the lock's own 30 s wait.
-const GIT_TIMEOUT_MS = 20_000;
+const GIT_TIMEOUT_MS = 10_000;
 const TICKET_PATH = /^tickets\/([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)*)\.md$/;
 
 export interface SyncOutcome<T> {
@@ -100,7 +100,7 @@ function rootOf(id: string): string {
  * touched, so the watch's own rebase finds the conflict and the board offers its keep-local / keep-remote
  * choice. Returns what it did.
  */
-async function integrate(trackerPath: string, git: Git, localRef: string, onBothChanged: "keep-origin" | "leave" = "keep-origin"): Promise<string[]> {
+async function integrate(trackerPath: string, git: Git, localRef: string, onBothChanged: "keep-origin" | "leave" | "refuse" = "keep-origin"): Promise<string[]> {
   if (!(await refExists(git, REMOTE_REF))) return [];
   const notes: string[] = [];
   if (await isAncestor(git, REMOTE_REF, localRef)) {
@@ -122,7 +122,11 @@ async function integrate(trackerPath: string, git: Git, localRef: string, onBoth
     if (status === "A") added.push(path);
     else if (status === "M") modified.push(path);
   }
-  if (onBothChanged === "leave" && modified.some((path) => remoteChanged.has(path))) return [];
+  const both = modified.filter((path) => remoteChanged.has(path));
+  if (onBothChanged === "leave" && both.length > 0) return [];
+  if (onBothChanged === "refuse" && both.length > 0) {
+    throw new Error(`${both.map((path) => path.slice("tickets/".length, -".md".length)).join(", ")} changed on both hosts: resolve the sync conflict on the board, then run this again.`);
+  }
   const contents = new Map<string, string>();
   for (const path of [...added, ...modified]) contents.set(path, (await git(["show", `${localRef}:${path}`])).stdout);
 
@@ -254,7 +258,7 @@ export async function pullThenPush<T>(trackerPath: string, change: () => Promise
         return { result, synced: false, notes };
       }
       // Rejected: put the branch back on origin plus the work made before this change, then make the change again.
-      if ((await fetchOrigin(git)) === "reached") notes.push(...(await integrate(trackerPath, git, before)));
+      if ((await fetchOrigin(git)) === "reached") notes.push(...(await integrate(trackerPath, git, before, "refuse")));
       return null;
     });
     if (done !== null) return done;
