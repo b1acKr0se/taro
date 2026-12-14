@@ -71,7 +71,7 @@ describe("the new-project pages", () => {
   });
 
   it("manager handles shape and feedback", () => {
-    const page = skill("roles/manager.md");
+    const page = skill("reference/manager-cases.md");
     for (const text of ["`shape`", "`spec-task`", "by spec", "SPEC-AMENDED", "not on the base branch", "waits for the user's Accept"]) {
       expect(page).toContain(text);
     }
@@ -88,7 +88,7 @@ describe("the new-project pages", () => {
   it("done message covers shape", () => {
     const done = message("after-done.md");
     expect(done).toContain("`shape`");
-    expect(done).toContain("roles/manager.md");
+    expect(done).toContain("reference/manager-cases.md");
   });
 
   it("step templates name no rating", () => {
@@ -99,5 +99,14 @@ describe("the new-project pages", () => {
       expect(text).not.toContain("{{level}}");
       expect(text).not.toMatch(/rated/);
     }
+  });
+});
+
+describe("the screenshot list", () => {
+  it("shows only the fields taro evidence reads, never a capture script's", () => {
+    const images = skill("reference/images.md");
+    expect(images).not.toContain('"clicks"');
+    expect(images).not.toContain('"url"');
+    expect(images).toContain("Capture every shot of the list.");
   });
 });

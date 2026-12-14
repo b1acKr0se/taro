@@ -27,6 +27,6 @@ describe("parallel children in the skill pages", () => {
   it("merges verified children in Parts order and leaves a same-line conflict to the owner", () => {
     const build = read("phases/build.md");
     expect(build).toContain("a merge conflict on the same lines is yours to resolve");
-    expect(build).toContain("Merge each into your branch once verified, in Parts order");
+    expect(build).toContain("merge each into your branch once verified, in Parts order");
   });
 });

@@ -11,4 +11,8 @@ export const FIXTURE_NAMES: Record<string, string[]> = {
   "ticket-view": Object.keys(PLANS),
   "plan-page": Object.keys(PLANS),
   "accept-card": Object.keys(PLANS),
+  "delivery-sheet": ["long", "short"],
+  "delivery-sheet-phone": ["long", "short"],
+  "accept-sheet": ["before-desktop", "after-desktop", "before-phone", "after-phone"],
+  "accept-bar": ["before", "ready", "not-ready", "details"],
 };

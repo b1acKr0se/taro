@@ -174,6 +174,6 @@ describe("an owner replaced hands its unanswered questions to the new owner (TR-
     decisions = [decision("owner-1", "merge", "Answered already?", "answered")];
     await actions.relaunchOwner(paseo, "notes", "NA-1");
     expect(lastPrompt()).not.toContain("unanswered");
-    expect(lastPrompt()).toMatch(/`paseo logs owner-1` if the ticket lacks a detail\.$/);
+    expect(lastPrompt()).toMatch(/If the ticket lacks a detail: the previous owner's transcript is readable with `paseo logs owner-1`\.$/);
   });
 });
