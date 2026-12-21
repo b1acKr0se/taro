@@ -119,7 +119,9 @@ describe("cardCalls", () => {
   it("offers acceptance only while an owner can hear it", () => {
     expect(cardCalls(card({ status: "Awaiting acceptance" }))).toEqual([{ kind: "acceptance", ready: true, delivered: null, evidence: null, notMerged: null }]);
     expect(cardCalls(card({ status: "Awaiting acceptance", delivered: "Drafts work offline." }))).toEqual([{ kind: "acceptance", ready: true, delivered: "Drafts work offline.", evidence: null, notMerged: null }]);
-    expect(cardCalls(card({ status: "Awaiting acceptance", owner: null }))).toEqual([]);
+    // An archived owner leaves the delivery on offer (TR-322): Accept merges, Request changes starts a fresh owner.
+    expect(cardCalls(card({ status: "Awaiting acceptance", owner: null })).map((call) => call.kind)).toEqual(["acceptance"]);
+    expect(cardCalls(card({ status: "Awaiting acceptance", owner: null, ownerElsewhere: "another-host" }))).toEqual([]);
     expect(cardCalls(card({ status: "Awaiting acceptance", accepted: { at: "2026-01-01T00:00:00Z", merging: "into main" } }))).toEqual([]);
   });
 
@@ -147,7 +149,7 @@ describe("cardCalls", () => {
   it("offers acceptance in the chat by the card's own test (TR-153)", () => {
     expect(offersAcceptance(card({ status: "Awaiting acceptance" }))).toBe(true);
     expect(offersAcceptance(card({ status: "Reviewing" }))).toBe(false);
-    expect(offersAcceptance(card({ status: "Awaiting acceptance", owner: null }))).toBe(false);
+    expect(offersAcceptance(card({ status: "Awaiting acceptance", owner: null }))).toBe(true);
     expect(offersAcceptance(card({ status: "Awaiting acceptance", accepted: { at: "2026-01-01T00:00:00Z", merging: "into main" } }))).toBe(false);
     expect(offersAcceptance(card({ status: "Awaiting acceptance", decisions: [decision({})] }))).toBe(false);
   });

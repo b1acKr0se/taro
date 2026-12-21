@@ -41,12 +41,12 @@ export function cardCalls(card: Card): CardCall[] {
 
 /**
  * Whether the delivery is offered for Accept or Request changes: one test for the board card and the
- * owner's chat, so they cannot disagree. Accepting messages the owner, so without one there is nothing
- * to press; once accepted, nothing is left to press. An owner question still open is answered first
+ * owner's chat, so they cannot disagree. Once accepted, nothing is left to press. An owner question still open is answered first
  * (TR-146), and an owner still in its turn finishes it first (TR-153).
  */
-export function offersAcceptance(card: Pick<Card, "status" | "owner" | "accepted" | "decisions" | "pause">): boolean {
-  return card.status === "Awaiting acceptance" && card.pause?.state !== "paused" && card.owner !== null && card.accepted === null && questionHoldingAccept(card.decisions) === null && !stillDelivering(card.status, card.owner.status);
+export function offersAcceptance(card: Pick<Card, "status" | "owner" | "accepted" | "decisions" | "pause"> & { ownerElsewhere?: string | null }): boolean {
+  // No live owner is no reason to hold Accept back (TR-322): the plugin merges it, and Request changes starts a fresh owner.
+  return card.status === "Awaiting acceptance" && card.pause?.state !== "paused" && (card.ownerElsewhere ?? null) === null && card.accepted === null && questionHoldingAccept(card.decisions) === null && !stillDelivering(card.status, card.owner?.status ?? null);
 }
 
 /** An acceptance's readiness in words. */

@@ -192,7 +192,7 @@ export function AgentChat({
    * in a bar above the message box, and `card`, the full acceptance card, in a sheet Details opens.
    * Never drawn in the chat, where a later reply would end up above it.
    */
-  delivery?: { card: ReactNode; label: string; ready: boolean; accept: ReactNode } | undefined;
+  delivery?: { ticket: string; card: ReactNode; label: string; ready: boolean; accept: ReactNode; note?: string; relaunch?: ReactNode } | undefined;
   /**
    * The ticket's records (TR-135, TR-149): a plan answered or asked again, and a delivery the user
    * answered, leave a finished card under their message. `plans` is null while the ticket loads (no
@@ -1091,6 +1091,12 @@ export function AgentChat({
       <BottomSafeArea style={styles.composerFrame} onLayout={measurePickAnchor}>
         {readOnly !== undefined ? (
           <View style={styles.readOnlyBand}>
+            {delivery === undefined ? null : (
+              // A finished agent's chat still ends in the ticket's next step (TR-322).
+              <View style={{ paddingHorizontal: paneGutter(compact), paddingTop: SPACE.md }}>
+                <AcceptBar ticket={delivery.ticket} label={delivery.label} ready={delivery.ready} accept={delivery.accept} note={delivery.note} relaunch={delivery.relaunch} onDetails={() => setDetailsOpen(true)} theme={theme} />
+              </View>
+            )}
             <View style={styles.readOnly}>
               <Icon name="Archive" size={14} color={theme.colors.foregroundMuted} />
               <Text style={styles.readOnlyText}>{readOnly.note}</Text>
@@ -1105,7 +1111,7 @@ export function AgentChat({
           <View style={styles.composer}>
             {delivery === undefined ? null : (
               // The delivery's bar (TR-320): Accept at hand, and Details for the full card; never drawn in the chat.
-              <AcceptBar label={delivery.label} ready={delivery.ready} accept={delivery.accept} onDetails={() => setDetailsOpen(true)} theme={theme} />
+              <AcceptBar ticket={delivery.ticket} label={delivery.label} ready={delivery.ready} accept={delivery.accept} note={delivery.note} relaunch={delivery.relaunch} onDetails={() => setDetailsOpen(true)} theme={theme} />
             )}
             {places?.first === null || places === null || firstOnScreen ? null : (
               <Pressable accessibilityRole="button" accessibilityLabel={`Show the question: ${places.first.question}`} style={styles.quick} onPress={jumpToFirst}>

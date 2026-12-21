@@ -138,7 +138,7 @@ export const COMPONENTS: Record<string, Mountable> = {
       const ready = fixture !== "not-ready";
       const bar = (
         <View style={{ padding: 12, borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.surface1, gap: 8 }}>
-          <AcceptBar label={`${card.id} is ${ready ? "" : "not "}ready to accept`} ready={ready} accept={<AcceptNow card={card} project="notes-app" theme={THEMES[theme]} onChanged={() => {}} />} onDetails={() => {}} theme={THEMES[theme]} />
+          <AcceptBar ticket={card.id} label={`${card.id} is ${ready ? "" : "not "}ready to accept`} ready={ready} accept={<AcceptNow card={card} project="notes-app" theme={THEMES[theme]} onChanged={() => {}} />} onDetails={() => {}} theme={THEMES[theme]} />
           <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10 }}>
             <Text style={{ color: colors.foregroundMuted, fontSize: 14 }}>Talk to {card.id}'s owner…</Text>
           </View>

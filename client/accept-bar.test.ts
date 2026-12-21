@@ -48,7 +48,7 @@ describe("the acceptance card's place", () => {
     const row = composer.slice(0, composer.indexOf("places?.first === null"));
     expect(row).toMatch(/delivery === undefined \? null : \(/);
     expect(row).not.toContain("firstOnScreen");
-    expect(row).toContain("<AcceptBar label={delivery.label} ready={delivery.ready} accept={delivery.accept} onDetails={() => setDetailsOpen(true)}");
+    expect(row).toContain("<AcceptBar ticket={delivery.ticket} label={delivery.label} ready={delivery.ready} accept={delivery.accept} note={delivery.note} relaunch={delivery.relaunch} onDetails={() => setDetailsOpen(true)}");
   });
 
   it("offers Accept only when ready, and Details always", () => {

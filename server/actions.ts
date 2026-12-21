@@ -306,13 +306,6 @@ export class Actions {
     return listTaroAgents(paseo, { [TARO_LABELS.project]: project, [TARO_LABELS.role]: "owner", [TARO_LABELS.ticket]: ticket });
   }
 
-  /** The ticket's newest live owner, else its newest closed one: one Paseo freed after an idle hour counts, as a message loads it again. */
-  private async requireOwner(paseo: PaseoApi, project: string, ticket: string) {
-    const owner = (await this.owners(paseo, project, ticket)).sort((left, right) => Number(left.status === "closed") - Number(right.status === "closed") || right.updatedAt.localeCompare(left.updatedAt))[0];
-    if (owner === undefined) throw new Error(`${ticket} has no live owner. Relaunch it from its card.`);
-    return owner;
-  }
-
   /**
    * Accept (TR-141): the plugin runs the merge's fixed steps itself, so an owner idle for hours is
    * not woken to reread its whole context for a few commands. It records ACCEPTED (the card says it
@@ -337,7 +330,7 @@ export class Actions {
     const detail = await viewTicket(paths.tracker, ticket);
     if (parkedWhileAwaiting(detail.implementationNotes)) throw new Error(`${ticket} is parked: resume it first.`);
     // A ticket worked outside Paseo has no Paseo owner: the user's Accept merges it all the same.
-    if (!isExternalHostTicket(detail)) await this.requireOwner(paseo, project, ticket);
+    // Nor needs a live one: the plugin runs the merge itself, and only a surprise starts a fresh owner (TR-322).
     // Nothing happens while the evidence is incomplete.
     await requireCompleteEvidence(project, ticket, detail.implementationNotes, detail.labels);
     // Nor while the owner waits on a question (TR-146): its answer may change what merges.
@@ -415,7 +408,13 @@ export class Actions {
       await appendTicketNote(paths.tracker, ticket, `NOT-MERGED ${new Date().toISOString()} — ${found}; the ticket is worked outside Paseo (${EXTERNAL_HOST_LABEL}), so no Paseo owner was handed it`);
       return;
     }
-    const owner = await this.requireOwner(paseo, project, ticket);
+    const owner = (await this.owners(paseo, project, ticket)).sort((left, right) => Number(left.status === "closed") - Number(right.status === "closed") || right.updatedAt.localeCompare(left.updatedAt))[0];
+    // No owner alive or resting (archived): a fresh one takes the surprise, as after a cold one (TR-322).
+    if (owner === undefined) {
+      const fresh = await this.relaunchOwner(paseo, project, ticket, await message(TEMPLATES.acceptFreshOwner, { ticket, found, mergeInstruction }));
+      await appendTicketNote(paths.tracker, ticket, `ACCEPT-HANDOFF ${new Date().toISOString()} — Fresh owner ${fresh.slice(0, 8)}: its owner was archived. The plugin stopped: ${found}`).catch(() => undefined);
+      return;
+    }
     const lastTurnEndedAt = (await this.state.agent(owner.id))?.lastTurnEndedAt ?? owner.updatedAt;
     const now = Date.now();
     const midTurn = isMidTurn(owner);
@@ -464,8 +463,11 @@ export class Actions {
     if (parkedWhileAwaiting(detail.implementationNotes)) throw new Error(`${ticket} is parked: resume it first.`);
     // Worked outside Paseo: the record is what its session reads; there is no Paseo owner to message.
     if (!isExternalHostTicket(detail)) {
-      const owner = await this.requireOwner(paseo, project, ticket);
-      await sendWithoutInterrupting(paseo, owner.id, await message(TEMPLATES.requestChanges, { ticket, text: text.trim() }));
+      const owner = (await this.owners(paseo, project, ticket)).sort((left, right) => Number(left.status === "closed") - Number(right.status === "closed") || right.updatedAt.localeCompare(left.updatedAt))[0];
+      const words = await message(TEMPLATES.requestChanges, { ticket, text: text.trim() });
+      // An archived owner cannot be messaged: a fresh one starts from the ticket with the user's words first (TR-322).
+      if (owner === undefined) await this.relaunchOwner(paseo, project, ticket, words);
+      else await sendWithoutInterrupting(paseo, owner.id, words);
     }
     // Sending ends the delivery (TR-131): back to In Progress at once, so the card and its Accept row leave the chat.
     // A failed write keeps the card: the user is told the words went but the ticket did not move, rather than shown a delivery that ended only on screen.

@@ -124,6 +124,27 @@ describe("accept run by the plugin", () => {
     expect(created).toEqual([]);
   });
 
+  it("merges when no owner is alive at all, its owner archived (TR-322)", async () => {
+    vi.mocked(listTaroAgents).mockImplementation(async () => []);
+    config({});
+    ticket(`EXECUTION 2026-01-01T00:00Z — branch taro/dm-1, review-head: ${head}`);
+    outcome({ kind: "done", acceptance: "ACCEPTANCE x" });
+    await accept();
+    expect(vi.mocked(closeTicket)).toHaveBeenCalledWith("/tracker", "DM-1", "ACCEPTANCE x");
+    expect(created).toEqual([]);
+  });
+
+  it("starts a fresh owner for a surprise when no owner is alive (TR-322)", async () => {
+    vi.mocked(listTaroAgents).mockImplementation(async () => []);
+    config({ delivery: "pull-request" });
+    ticket(`EXECUTION 2026-01-01T00:00Z — workspace wks_1, pr: ${url}, review-head: ${head}`);
+    outcome({ kind: "surprise", found: "gh pr merge failed: conflict" });
+    await accept();
+    expect(created).toHaveLength(1);
+    expect(created[0]?.prompt).toContain("gh pr merge failed: conflict");
+    expect(written()[1]).toMatch(/^ACCEPT-HANDOFF \S+ — Fresh owner \S+: its owner was archived\./);
+  });
+
   it("fast-forwards a local branch and sets Done without messaging the owner", async () => {
     config({});
     ticket(`EXECUTION 2026-01-01T00:00Z — branch taro/dm-1, review-head: ${head}`);
@@ -363,6 +384,17 @@ describe("requestChanges (TR-131)", () => {
     ownerStatus = "closed";
     await actions.requestChanges({} as PaseoApi, "demo", "DM-1", "Rename the button");
     expect(vi.mocked(sendWithoutInterrupting).mock.calls[0]?.[1]).toBe("owner-1");
+    expect(vi.mocked(recordChangesRequested)).toHaveBeenCalledOnce();
+  });
+
+  it("starts a fresh owner with the words first when the owner is archived, then ends the delivery (TR-322)", async () => {
+    vi.mocked(listTaroAgents).mockImplementation(async () => []);
+    config({});
+    ticket("EXECUTION 2026-01-01T00:00Z — workspace wks_1");
+    await actions.requestChanges(paseo, "demo", "DM-1", "Rename the button");
+    expect(vi.mocked(sendWithoutInterrupting)).not.toHaveBeenCalled();
+    expect(created).toHaveLength(1);
+    expect(created[0]?.prompt).toContain("Rename the button");
     expect(vi.mocked(recordChangesRequested)).toHaveBeenCalledOnce();
   });
 
