@@ -21,7 +21,7 @@ describe("the acceptance card's place", () => {
   });
 
   it("is in the sheet Details opens, drawn only while open", () => {
-    expect(chat).toMatch(/<DeliverySheet title="Delivery" open=\{detailsOpen\} onOpenChange=\{setDetailsOpen\} compact=\{compact\} theme=\{theme\}>\s*\{delivery\.card\}/);
+    expect(chat).toMatch(/<DeliverySheet title="Delivery" open=\{detailsOpen\} onOpenChange=\{setDetailsOpen\} compact=\{compact\} note=\{delivery\.note\} theme=\{theme\}>\s*\{delivery\.card\}/);
     expect(bar).toMatch(/\{!open \? null : compact \?/);
     expect(chat).toMatch(/if \(delivery === undefined\) setDetailsOpen\(false\);/);
   });
@@ -48,12 +48,21 @@ describe("the acceptance card's place", () => {
     const row = composer.slice(0, composer.indexOf("places?.first === null"));
     expect(row).toMatch(/delivery === undefined \? null : \(/);
     expect(row).not.toContain("firstOnScreen");
-    expect(row).toContain("<AcceptBar ticket={delivery.ticket} label={delivery.label} ready={delivery.ready} accept={delivery.accept} note={delivery.note} relaunch={delivery.relaunch} onDetails={() => setDetailsOpen(true)}");
+    expect(row).toContain("<AcceptBar label={delivery.label} ready={delivery.ready} accept={delivery.accept} relaunch={delivery.relaunch} onDetails={() => setDetailsOpen(true)}");
   });
 
   it("offers Accept only when ready, and Details always", () => {
     expect(bar).toContain("{ready ? accept : null}");
     expect(bar).toMatch(/accessibilityLabel=\{`Details: \$\{label\}`\}/);
+  });
+
+  it("is one row in the question card's skin (TR-324): the explanation lives in the Details sheet, and only the owner-gone reason stays inline", () => {
+    expect(bar).not.toContain("Delivery ·");
+    expect(bar).toContain("borderRadius: 10");
+    expect(bar).not.toContain("Accept finishes");
+    expect(bar).not.toMatch(/\bnote\b[^\n]*Text style=\{small\}/);
+    expect(bar).toMatch(/note === undefined \? null : <Text/);
+    expect(bar).toContain("Its owner is archived.");
   });
 
   it("leaves a past delivery its finished line under its message, with no live row to skip", () => {
@@ -63,7 +72,7 @@ describe("the acceptance card's place", () => {
   it("also ends an archived agent's chat, in the reading width, and offers Relaunch only with no owner and a relaunchable ticket (TR-322)", () => {
     const chat = readFileSync(join(__dirname, "agent-chat.tsx"), "utf8");
     const archived = chat.slice(chat.indexOf("readOnly !== undefined ? ("), chat.indexOf("styles.readOnly}>"));
-    expect(archived).toContain("<AcceptBar ticket={delivery.ticket}");
+    expect(archived).toContain("<AcceptBar label={delivery.label}");
     expect(archived).toContain("maxWidth: CHAT_MAX_WIDTH");
     const pane = readFileSync(join(__dirname, "owner-pane.tsx"), "utf8");
     expect(pane).toContain("card.owner === null && detail.data?.relaunchable === true ? <RelaunchOwnerButton");

@@ -59,7 +59,7 @@ function sheetComponent(width: number, height: number, compact: boolean): Mounta
       const base = detail("default");
       return {
         element: (
-          <DeliverySheet title="Delivery" open onOpenChange={() => {}} compact={compact} theme={THEMES[theme]}>
+          <DeliverySheet title="Delivery" open onOpenChange={() => {}} compact={compact} note="Accept finishes the ticket, merging its work where the project merges. Request changes sends your words to the owner, or starts a fresh one if none is alive." theme={THEMES[theme]}>
             <AcceptanceCard card={card} project="notes-app" theme={THEMES[theme]} compact={compact} pinned onChanged={() => {}} />
           </DeliverySheet>
         ),
@@ -140,10 +140,8 @@ export const COMPONENTS: Record<string, Mountable> = {
             </View>
             <View style={{ padding: 12, borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.surface1, gap: 8 }}>
               <AcceptBar
-                ticket={card.id}
                 label={`${card.id} is ready to accept`}
                 ready
-                note="Accept finishes the ticket, merging its work where the project merges. Request changes (in Details) sends your words to the owner, or starts a fresh one if none is alive."
                 relaunch={archived ? <RelaunchOwnerButton card={card} project="notes-app" theme={THEMES[theme]} onChanged={() => {}} /> : undefined}
                 accept={<AcceptNow card={card} project="notes-app" theme={THEMES[theme]} onChanged={() => {}} />}
                 onDetails={() => {}}
@@ -174,7 +172,7 @@ export const COMPONENTS: Record<string, Mountable> = {
       const ready = fixture !== "not-ready";
       const bar = (
         <View style={{ padding: 12, borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.surface1, gap: 8 }}>
-          <AcceptBar ticket={card.id} label={`${card.id} is ${ready ? "" : "not "}ready to accept`} ready={ready} accept={<AcceptNow card={card} project="notes-app" theme={THEMES[theme]} onChanged={() => {}} />} onDetails={() => {}} theme={THEMES[theme]} />
+          <AcceptBar label={`${card.id} is ${ready ? "" : "not "}ready to accept`} ready={ready} accept={<AcceptNow card={card} project="notes-app" theme={THEMES[theme]} onChanged={() => {}} />} onDetails={() => {}} theme={THEMES[theme]} />
           <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10 }}>
             <Text style={{ color: colors.foregroundMuted, fontSize: 14 }}>Talk to {card.id}'s owner…</Text>
           </View>
