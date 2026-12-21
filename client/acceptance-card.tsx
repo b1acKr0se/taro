@@ -32,7 +32,7 @@ import { Markdown } from "./markdown";
 import { SPACE } from "./spacing";
 import { rowButtonStyle } from "./control-colors";
 import { FONT_SIZE, labelLineHeightFor, lineHeightFor } from "./type-scale";
-import { AcceptancePair, IconButton, Spinner } from "./ui";
+import { AcceptancePair, Spinner } from "./ui";
 import { acceptanceCall } from "./shared-presses";
 import { useActions } from "./use-actions";
 import { polled } from "./polling";
@@ -246,15 +246,20 @@ export function AcceptNow({ card, project, theme, onChanged }: { card: Card; pro
 export function RelaunchOwnerButton({ card, project, theme, onChanged }: { card: Card; project: string; theme: PluginTheme; onChanged: () => void }) {
   const relaunch = useRpc(relaunchOwner);
   const actions = useActions(`relaunch:${project}:${card.id}`);
+  const { colors } = theme;
+  const state = actions.stateOf("relaunch");
   return (
-    <IconButton
-      icon="RotateCcw"
-      label="Relaunch owner"
-      showLabel
-      theme={theme}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Relaunch the owner of ${card.id}`}
+      accessibilityState={{ disabled: actions.busy, busy: state === "busy" }}
       disabled={actions.busy}
-      state={actions.stateOf("relaunch")}
       onPress={() => actions.press("relaunch", () => relaunch({ project, ticket: card.id }), { success: "A fresh owner is starting.", onSuccess: onChanged })}
-    />
+      // The size of Accept and Details beside it.
+      style={[rowButtonStyle(colors), { flexDirection: "row", alignItems: "center", gap: SPACE.xs }]}
+    >
+      {state === "busy" ? <Spinner size={11} color={colors.accent} /> : <Icon name="RotateCcw" size={11} color={colors.accent} />}
+      <Text style={{ color: colors.accent, fontSize: FONT_SIZE.caption, lineHeight: labelLineHeightFor(FONT_SIZE.caption), fontWeight: "600" }}>Relaunch owner</Text>
+    </Pressable>
   );
 }

@@ -49,7 +49,7 @@ import { KeptPane, useVisited } from "./kept-pane";
 import { useActions } from "./use-actions";
 import { useNow } from "./use-now";
 
-const ACCEPT_NOTE = "Accept merges the pull request now. Request changes (in Details) sends your words to the owner, or starts a fresh one if none is alive.";
+const ACCEPT_NOTE = "Accept finishes the ticket, merging its work where the project merges. Request changes (in Details) sends your words to the owner, or starts a fresh one if none is alive.";
 const ARCHIVED_NOTE = "Finished — this agent is archived; its conversation is read-only.";
 
 const NO_RECORDS: readonly DeliveryRecord[] = [];
@@ -270,7 +270,7 @@ export function OwnerPane({
   const deliveryOf = () => ({
     ticket: card.id,
     note: ACCEPT_NOTE,
-    relaunch: card.owner === null ? <RelaunchOwnerButton card={card} project={project} theme={theme} onChanged={onChanged} /> : undefined,
+    relaunch: card.owner === null && detail.data?.relaunchable === true ? <RelaunchOwnerButton card={card} project={project} theme={theme} onChanged={onChanged} /> : undefined,
     card: (
       <AcceptanceCard
         card={card}

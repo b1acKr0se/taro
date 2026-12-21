@@ -59,4 +59,14 @@ describe("the acceptance card's place", () => {
   it("leaves a past delivery its finished line under its message, with no live row to skip", () => {
     expect(chat).toMatch(/deliveryCards\(agentRows, records\.deliveries, null\)/);
   });
+
+  it("also ends an archived agent's chat, in the reading width, and offers Relaunch only with no owner and a relaunchable ticket (TR-322)", () => {
+    const chat = readFileSync(join(__dirname, "agent-chat.tsx"), "utf8");
+    const archived = chat.slice(chat.indexOf("readOnly !== undefined ? ("), chat.indexOf("styles.readOnly}>"));
+    expect(archived).toContain("<AcceptBar ticket={delivery.ticket}");
+    expect(archived).toContain("maxWidth: CHAT_MAX_WIDTH");
+    const pane = readFileSync(join(__dirname, "owner-pane.tsx"), "utf8");
+    expect(pane).toContain("card.owner === null && detail.data?.relaunchable === true ? <RelaunchOwnerButton");
+    expect(pane.match(/delivery=\{accepting \? deliveryOf\(\) : undefined\}/g)).toHaveLength(2);
+  });
 });

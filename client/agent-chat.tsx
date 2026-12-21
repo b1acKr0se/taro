@@ -1093,7 +1093,7 @@ export function AgentChat({
           <View style={styles.readOnlyBand}>
             {delivery === undefined ? null : (
               // A finished agent's chat still ends in the ticket's next step (TR-322).
-              <View style={{ paddingHorizontal: paneGutter(compact), paddingTop: SPACE.md }}>
+              <View style={{ width: "100%", maxWidth: CHAT_MAX_WIDTH, alignSelf: "center", paddingHorizontal: paneGutter(compact), paddingTop: SPACE.md }}>
                 <AcceptBar ticket={delivery.ticket} label={delivery.label} ready={delivery.ready} accept={delivery.accept} note={delivery.note} relaunch={delivery.relaunch} onDetails={() => setDetailsOpen(true)} theme={theme} />
               </View>
             )}
