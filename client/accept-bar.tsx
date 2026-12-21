@@ -23,7 +23,6 @@ import { IconButton } from "./ui";
  * owner is alive, with the reason beside it; what Accept and Request changes do is in the sheet.
  */
 export function AcceptBar({
-  ticket,
   label,
   ready,
   accept,
@@ -31,7 +30,6 @@ export function AcceptBar({
   relaunch,
   theme,
 }: {
-  ticket: string;
   label: string;
   ready: boolean;
   accept: ReactNode;
@@ -46,8 +44,8 @@ export function AcceptBar({
     <View style={{ borderLeftWidth: 2, borderLeftColor: tone, borderRadius: 8, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md, gap: SPACE.sm, backgroundColor: colors.surface0 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm }}>
         <Icon name={ready ? "PackageCheck" : "PackageX"} size={13} color={tone} />
-        <Text style={{ flex: 1, color: tone, fontSize: FONT_SIZE.caption, fontWeight: "600" }} numberOfLines={1}>
-          {`${ticket} · ${ready ? "Ready to accept" : "Not ready to accept"}`}
+        <Text style={{ flex: 1, color: tone, fontSize: FONT_SIZE.caption, lineHeight: lineHeightFor(FONT_SIZE.caption), fontWeight: "600" }}>
+          {ready ? "Ready to accept" : "Not ready to accept"}
         </Text>
         {ready ? accept : null}
         <Pressable accessibilityRole="button" accessibilityLabel={`Details: ${label}`} style={rowButtonStyle(colors)} onPress={onDetails}>
