@@ -17,18 +17,57 @@ import { withAlpha } from "./tint";
 import { FONT_SIZE, labelLineHeightFor, lineHeightFor } from "./type-scale";
 import { IconButton } from "./ui";
 
-export function AcceptBar({ label, ready, accept, onDetails, theme }: { label: string; ready: boolean; accept: ReactNode; onDetails: () => void; theme: PluginTheme }) {
+/**
+ * The delivery panel above the message box (TR-322): an accent rule and a header of its own, so it does
+ * not read as a question or approval card. `relaunch` is given only while no owner is alive, with the
+ * reason beside it; `note` says what Accept and Request changes do.
+ */
+export function AcceptBar({
+  ticket,
+  label,
+  ready,
+  accept,
+  onDetails,
+  relaunch,
+  note,
+  theme,
+}: {
+  ticket: string;
+  label: string;
+  ready: boolean;
+  accept: ReactNode;
+  onDetails: () => void;
+  relaunch?: ReactNode;
+  note?: string | undefined;
+  theme: PluginTheme;
+}) {
   const { colors } = theme;
+  const tone = ready ? colors.accent : colors.statusWarning;
+  const small = { color: colors.foregroundMuted, fontSize: FONT_SIZE.caption, lineHeight: lineHeightFor(FONT_SIZE.caption) };
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm, alignItems: "center" }}>
-      <Icon name={ready ? "PackageCheck" : "PackageX"} size={13} color={ready ? colors.accent : colors.statusWarning} />
-      <Text style={{ flex: 1, color: colors.foreground, fontSize: FONT_SIZE.caption }} numberOfLines={1}>
-        {label}
-      </Text>
-      {ready ? accept : null}
-      <Pressable accessibilityRole="button" accessibilityLabel={`Details: ${label}`} style={rowButtonStyle(colors)} onPress={onDetails}>
-        <Text style={{ color: colors.accent, fontSize: FONT_SIZE.caption, lineHeight: labelLineHeightFor(FONT_SIZE.caption), fontWeight: "600" }}>Details</Text>
-      </Pressable>
+    <View style={{ borderLeftWidth: 4, borderLeftColor: tone, borderRadius: 8, padding: SPACE.md, gap: SPACE.sm, backgroundColor: colors.surface0 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm }}>
+        <Icon name={ready ? "PackageCheck" : "PackageX"} size={13} color={tone} />
+        <Text style={{ flex: 1, color: tone, fontSize: FONT_SIZE.caption, fontWeight: "700", letterSpacing: 0.8 }} numberOfLines={1}>
+          {`DELIVERY · ${ticket}`}
+        </Text>
+        <Text style={{ color: tone, fontSize: FONT_SIZE.caption, fontWeight: "600" }} numberOfLines={1}>
+          {ready ? "Ready to accept" : "Not ready to accept"}
+        </Text>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm, alignItems: "center" }}>
+        {ready ? accept : null}
+        <Pressable accessibilityRole="button" accessibilityLabel={`Details: ${label}`} style={rowButtonStyle(colors)} onPress={onDetails}>
+          <Text style={{ color: colors.accent, fontSize: FONT_SIZE.caption, lineHeight: labelLineHeightFor(FONT_SIZE.caption), fontWeight: "600" }}>Details</Text>
+        </Pressable>
+      </View>
+      {note === undefined ? null : <Text style={small}>{note}</Text>}
+      {relaunch === undefined || relaunch === null ? null : (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: SPACE.sm }}>
+          {relaunch}
+          <Text style={[small, { flex: 1, minWidth: 160 }]}>Its owner is archived. A fresh one picks up from the ticket to answer questions or rework.</Text>
+        </View>
+      )}
     </View>
   );
 }

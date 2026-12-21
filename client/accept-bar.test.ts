@@ -48,7 +48,7 @@ describe("the acceptance card's place", () => {
     const row = composer.slice(0, composer.indexOf("places?.first === null"));
     expect(row).toMatch(/delivery === undefined \? null : \(/);
     expect(row).not.toContain("firstOnScreen");
-    expect(row).toContain("<AcceptBar label={delivery.label} ready={delivery.ready} accept={delivery.accept} onDetails={() => setDetailsOpen(true)}");
+    expect(row).toContain("<AcceptBar ticket={delivery.ticket} label={delivery.label} ready={delivery.ready} accept={delivery.accept} note={delivery.note} relaunch={delivery.relaunch} onDetails={() => setDetailsOpen(true)}");
   });
 
   it("offers Accept only when ready, and Details always", () => {
@@ -58,5 +58,15 @@ describe("the acceptance card's place", () => {
 
   it("leaves a past delivery its finished line under its message, with no live row to skip", () => {
     expect(chat).toMatch(/deliveryCards\(agentRows, records\.deliveries, null\)/);
+  });
+
+  it("also ends an archived agent's chat, in the reading width, and offers Relaunch only with no owner and a relaunchable ticket (TR-322)", () => {
+    const chat = readFileSync(join(__dirname, "agent-chat.tsx"), "utf8");
+    const archived = chat.slice(chat.indexOf("readOnly !== undefined ? ("), chat.indexOf("styles.readOnly}>"));
+    expect(archived).toContain("<AcceptBar ticket={delivery.ticket}");
+    expect(archived).toContain("maxWidth: CHAT_MAX_WIDTH");
+    const pane = readFileSync(join(__dirname, "owner-pane.tsx"), "utf8");
+    expect(pane).toContain("card.owner === null && detail.data?.relaunchable === true ? <RelaunchOwnerButton");
+    expect(pane.match(/delivery=\{accepting \? deliveryOf\(\) : undefined\}/g)).toHaveLength(2);
   });
 });

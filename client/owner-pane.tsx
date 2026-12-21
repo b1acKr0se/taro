@@ -25,7 +25,7 @@ import { isTrackerAgentId, type StoredDecision } from "../shared/state";
 import type { TrackerAgent } from "../shared/tracker-cards";
 import { AgentChat } from "./agent-chat";
 import type { DeliveryRecord } from "./finished-cards";
-import { AcceptanceCard, AcceptNow } from "./acceptance-card";
+import { AcceptanceCard, AcceptNow, RelaunchOwnerButton } from "./acceptance-card";
 import { acceptanceReady, offersAcceptance } from "./card-calls";
 import { rowButtonStyle } from "./control-colors";
 import { Pressable } from "./focus";
@@ -49,6 +49,7 @@ import { KeptPane, useVisited } from "./kept-pane";
 import { useActions } from "./use-actions";
 import { useNow } from "./use-now";
 
+const ACCEPT_NOTE = "Accept finishes the ticket, merging its work where the project merges. Request changes (in Details) sends your words to the owner, or starts a fresh one if none is alive.";
 const ARCHIVED_NOTE = "Finished — this agent is archived; its conversation is read-only.";
 
 const NO_RECORDS: readonly DeliveryRecord[] = [];
@@ -265,6 +266,26 @@ export function OwnerPane({
       }}
     />
   );
+  // The delivery's panel is drawn in any chat of the ticket, live or finished, owner or subagent (TR-322).
+  const deliveryOf = () => ({
+    ticket: card.id,
+    note: ACCEPT_NOTE,
+    relaunch: card.owner === null && detail.data?.relaunchable === true ? <RelaunchOwnerButton card={card} project={project} theme={theme} onChanged={onChanged} /> : undefined,
+    card: (
+      <AcceptanceCard
+        card={card}
+        project={project}
+        theme={theme}
+        compact={compact}
+        pinned
+        onChanged={onChanged}
+        onChangesSent={() => setChangesSentOn(`${card.id}@${card.updatedAt ?? ""}`)}
+      />
+    ),
+    label: acceptanceReady(card) ? `${card.id} is ready to accept` : `${card.id} is not ready to accept`,
+    ready: acceptanceReady(card),
+    accept: <AcceptNow card={card} project={project} theme={theme} onChanged={onChanged} />,
+  });
   return (
     <View style={{ flex: 1 }}>
       {/* On a phone one row holds Back, who it is, Chat / Ticket and Open: the chat keeps the screen (TR-031). */}
@@ -336,26 +357,7 @@ export function OwnerPane({
                 onStatus={(status) => setChatStatus({ agentId: shown.id, status })}
                 asks={{ decisions: shownAsks, onAnswered: onChanged }}
                 records={shown.role === "owner" ? { project, ticket: card.id, plans: records?.plans ?? null, deliveries: records?.deliveries ?? NO_RECORDS, settling } : undefined}
-                delivery={
-                  accepting && shown.id === card.owner?.id
-                    ? {
-                        card: (
-                          <AcceptanceCard
-                            card={card}
-                            project={project}
-                            theme={theme}
-                            compact={compact}
-                            pinned
-                            onChanged={onChanged}
-                            onChangesSent={() => setChangesSentOn(`${card.id}@${card.updatedAt ?? ""}`)}
-                          />
-                        ),
-                        label: acceptanceReady(card) ? `${card.id} is ready to accept` : `${card.id} is not ready to accept`,
-                        ready: acceptanceReady(card),
-                        accept: <AcceptNow card={card} project={project} theme={theme} onChanged={onChanged} />,
-                      }
-                    : undefined
-                }
+                delivery={accepting ? deliveryOf() : undefined}
                 context={{ used: shown.brief.contextUsedTokens, max: shown.brief.contextMaxTokens, cache: cacheViewOf(shown.brief) }}
                 identity={shown.brief}
                 actions={
@@ -395,6 +397,7 @@ export function OwnerPane({
                 asks={{ decisions: NO_DECISIONS, onAnswered: onChanged }}
                 records={shown.role === "owner" ? { project, ticket: card.id, plans: records?.plans ?? null, deliveries: records?.deliveries ?? NO_RECORDS, settling } : undefined}
                 readOnly={{ note: ARCHIVED_NOTE }}
+                delivery={accepting ? deliveryOf() : undefined}
                 context={{ used: shown.brief.contextUsedTokens, max: shown.brief.contextMaxTokens }}
               />
             )}

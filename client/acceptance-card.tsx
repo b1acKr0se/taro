@@ -11,7 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
-import { acceptTicket, loadTicket, requestChanges, type Card } from "../shared/contracts";
+import { acceptTicket, loadTicket, relaunchOwner, requestChanges, type Card } from "../shared/contracts";
 import { evidenceSummary } from "../shared/evidence";
 import { finalSummaryBody } from "../shared/execution";
 import { mayBuildBeforePlan } from "../shared/no-plan";
@@ -238,6 +238,28 @@ export function AcceptNow({ card, project, theme, onChanged }: { card: Card; pro
     >
       {state === "busy" ? <Spinner size={11} color={colors.accent} /> : <Icon name="Check" size={11} color={colors.accent} />}
       <Text style={{ color: colors.accent, fontSize: FONT_SIZE.caption, lineHeight: labelLineHeightFor(FONT_SIZE.caption), fontWeight: "600" }}>Accept</Text>
+    </Pressable>
+  );
+}
+
+/** Relaunch owner, beside a delivery with no owner alive (TR-322): the action Relaunch on the board does, from the chat. */
+export function RelaunchOwnerButton({ card, project, theme, onChanged }: { card: Card; project: string; theme: PluginTheme; onChanged: () => void }) {
+  const relaunch = useRpc(relaunchOwner);
+  const actions = useActions(`relaunch:${project}:${card.id}`);
+  const { colors } = theme;
+  const state = actions.stateOf("relaunch");
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Relaunch the owner of ${card.id}`}
+      accessibilityState={{ disabled: actions.busy, busy: state === "busy" }}
+      disabled={actions.busy}
+      onPress={() => actions.press("relaunch", () => relaunch({ project, ticket: card.id }), { success: "A fresh owner is starting.", onSuccess: onChanged })}
+      // The size of Accept and Details beside it.
+      style={[rowButtonStyle(colors), { flexDirection: "row", alignItems: "center", gap: SPACE.xs }]}
+    >
+      {state === "busy" ? <Spinner size={11} color={colors.accent} /> : <Icon name="RotateCcw" size={11} color={colors.accent} />}
+      <Text style={{ color: colors.accent, fontSize: FONT_SIZE.caption, lineHeight: labelLineHeightFor(FONT_SIZE.caption), fontWeight: "600" }}>Relaunch owner</Text>
     </Pressable>
   );
 }
