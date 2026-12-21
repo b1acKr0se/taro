@@ -81,6 +81,13 @@ describe("pilot orchestration without paid models", () => {
     await execute("smoke");
     expect(state.launches).toBe(2);
   });
+  it("refuses to unlock scored work with a smoke from another revision", async () => {
+    const { state, execute } = runtime();
+    await execute("smoke");
+    state.sha = "b";
+    await expect(execute("scored")).rejects.toThrow("smoke at the current revision");
+    expect(state.launches).toBe(1);
+  });
   it("retains an unfinished reservation across a crash and refuses a resumed launch", async () => {
     const { state, execute } = runtime();
     state.crash = true;

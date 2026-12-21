@@ -46,7 +46,7 @@ export async function executePilot(directory: string, stage: "smoke" | "scored",
       if (completed.costUsd !== null && attempt.finished === null) attempt.finished = new Date().toISOString();
     }
     if (stage === "scored") {
-      if (!ledger.attempts.some((attempt) => attempt.stage === "smoke" && completedAttempt(attempt.directory).result?.stop === "done" && attempt.costUsd !== null)) throw new Error("a completed, accounted smoke is required before scored runs");
+      if (!ledger.attempts.some((attempt) => attempt.stage === "smoke" && attempt.sha === sha && completedAttempt(attempt.directory).result?.stop === "done" && attempt.costUsd !== null)) throw new Error("a completed, accounted smoke at the current revision is required before scored runs");
       ledger.frozenSha ??= sha;
       if (ledger.frozenSha !== sha) throw new Error("scored configuration is frozen; do not mix revisions in this pilot");
     }

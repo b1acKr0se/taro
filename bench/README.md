@@ -123,8 +123,8 @@ including every smoke and decider. The runner reserves $3 before launching; it s
 when the allowance is insufficient or any prior attempt lacks complete accounting.
 Observed costs are asynchronous: an in-flight request can overshoot the threshold.
 
-Commit the runner and fixtures first. The first scored invocation freezes its source
-revision; subsequent invocations resume remaining cells at that revision. HEAD and the working tree are checked again before every launch. Failed
+Commit the runner and fixtures first. The first scored invocation requires a completed, accounted smoke at the same source
+revision and freezes that revision; subsequent invocations resume remaining cells at that revision. HEAD and the working tree are checked again before every launch. Failed
 cells remain attempts and are never silently retried. A pending ledger entry is
 written before launching. Known spend and cleanup completeness are reconciled separately; either unknown spend or incomplete cleanup blocks the next launch.
 An exclusive `pilot.lock` prevents concurrent invocations. After an uncatchable crash,
