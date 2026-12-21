@@ -318,7 +318,7 @@ describe("the rpc decider", () => {
   const card = (overrides: Partial<OpenDecision>): OpenDecision => ({ key: "NA-1:q", id: "q", question: "Which id?", why: "", blocking: true, status: "open", askedAt: "2026-01-05T10:00:00Z", options: [{ label: "A" }, { label: "B" }], recommended: "B", reason: "", ...overrides });
 
   /** Runs the decider over fake daemon calls until `done` says so; returns what it sent and logged. */
-  async function drive(decisions: OpenDecision[], reply: string, failFirstAnswer = false) {
+  async function drive(decisions: OpenDecision[], reply: string, failFirstAnswer = false, interruptLaunch = false) {
     const out = mkdtempSync(join(tmpdir(), "decider-test."));
     const sent: { method: string; input: Record<string, unknown> }[] = [];
     const commands: string[][] = [];
@@ -336,6 +336,7 @@ describe("the rpc decider", () => {
     let nonce = "";
     const fakeRun = async (_command: string, args: readonly string[]) => {
       commands.push([...args]);
+      if (args[0] === "run" && interruptLaunch) throw new Error("benchmark command interrupted");
       if (args[0] === "run") nonce = /REPLY (\w+)/.exec(String(args[args.length - 1]))?.[1] ?? "";
       if (args[0] === "run") return { code: 0, stdout: '{"agentId": "agent-1"}', stderr: "" };
       if (args[0] === "logs") return { code: 0, stdout: `REPLY ${nonce}\nchoice: ${reply}\ntext:\npreference: none\nbrief: no\n`, stderr: "" };
@@ -353,6 +354,11 @@ describe("the rpc decider", () => {
     rmSync(out, { recursive: true, force: true });
     return { sent, commands, events };
   }
+
+  it("retains an unknown launch when cancellation prevents receiving its agent id", async () => {
+    const { commands } = await drive([card({})], "A", false, true);
+    expect(commands).toContainEqual(["capture", "unidentified decider launch"]);
+  });
 
   it("rule_answers_approval_and_accept_without_model", async () => {
     const { sent, commands, events } = await drive([card({ key: "NA-1:scope-approval", id: "scope-approval", question: "Approve the plan?", options: [{ label: "Approve" }, { label: "Request changes" }], recommended: "Approve" })], "Request changes");

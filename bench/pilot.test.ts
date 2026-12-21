@@ -131,3 +131,14 @@ it("keeps a resumed session's lower bound live but refuses it as the final bill"
   expect(accounting([agent], null, ["owner"], false)).toMatchObject({ costUsd: 0.4, missing: [] });
   expect(accounting([agent], null, ["owner"], true)).toMatchObject({ costUsd: null, missing: ["owner"] });
 });
+
+it("classifies a capture fault as an error rather than an operator interruption", () => {
+  let cancelled = false;
+  const lifecycle = runLifecycle(() => { cancelled = true; }, () => { cancelled = false; }, () => {});
+  lifecycle.signal("capture failed", "error");
+  expect(cancelled).toBe(true);
+  expect(lifecycle.interrupted()).toBe(false);
+  expect(() => lifecycle.checkpoint()).toThrow("capture failed");
+  lifecycle.finalize();
+  expect(cancelled).toBe(false);
+});

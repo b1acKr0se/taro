@@ -195,7 +195,7 @@ async function main(): Promise<void> {
     captureTimer = setInterval(() => {
       try { capture(); } catch (error) {
         expected.add("agent capture failed");
-        onSignal("capture failure");
+        onSignal("capture failure", "error");
         runLog(`agent capture failed: ${String(error)}`);
       }
     }, 2000);
@@ -269,9 +269,18 @@ async function main(): Promise<void> {
       capture();
       const text = ticketFile(tracker, ticket);
       const stats = readStats(throwaway, ticket);
-      const live = accounting(await ledger.read(), stats, [...expected], false);
+      const liveUsage = await ledger.read();
+      const live = accounting(liveUsage, stats, [...expected], false);
       const cost = live.observedUsd;
-      writeFileSync(join(options.out, "live-accounting.json"), JSON.stringify({ at: new Date().toISOString(), ...live }));
+      const reading = {
+        at: new Date().toISOString(), elapsedMs: Date.now() - started, ...live,
+        agents: [...new Set([...expected, ...liveUsage.map((agent) => agent.agentId), ...Object.keys(stats?.agents ?? {})])].map((agentId) => ({
+          agentId, nativeObservedUsd: liveUsage.find((agent) => agent.agentId === agentId)?.observedUsd ?? null,
+          pluginCostUsd: stats?.agents[agentId]?.costUsd ?? null,
+        })),
+      };
+      writeFileSync(join(options.out, "live-accounting.json"), JSON.stringify(reading));
+      appendFileSync(join(options.out, "live-accounting.jsonl"), `${JSON.stringify(reading)}\n`);
       if (telemetryExpired(live.missing, missingSince, Date.now())) {
         stop = "telemetry";
         runLog(`cost accounting absent for two minutes: ${live.missing.join(", ")}`);

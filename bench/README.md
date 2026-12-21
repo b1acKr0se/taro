@@ -154,7 +154,7 @@ are excluded from scored tables but included in `pilot.json` spend. This is a sm
 pilot, not a statistical non-inferiority study.
 
 Live accounting combines labelled-agent stats with native decider totals, deduped by
-agent id. A previously observed native total remains a live lower bound after a session resumes. Missing first readings get at most two minutes before stopping. This can truncate a legitimate first turn if its provider reports cost only at turn end; it is a deliberate metering limit, not evidence of poor model quality. Do not defer the meter until an arbitrarily long turn ends. Final costs
+agent id. A previously observed native total remains a live lower bound after a session resumes. Missing first readings get at most two minutes before stopping. This can truncate a legitimate first turn if its provider reports cost only at turn end; it is a deliberate metering limit, not evidence of poor model quality. Such stops may correlate with the instruction arm and are not missing at random. Do not defer the meter until an arbitrarily long turn ends. Final costs
 require native totals flushed after agents stop; stale plugin stats cannot certify a
 final bill. A resumed assistant response invalidates an earlier native cost-state.
 Missing metrics remain null, including unsupported providers. Total input/output and
@@ -162,3 +162,11 @@ cache tokens sum unique message ids; peak context is the largest request, not to
 usage. Active time is the plugin's labelled-agent time (decider latency is included
 in wall time). CLI inspect's zero default is never used to certify cost. Signals and
 errors retain attempt records, stop agents and write cleanup evidence. Operator signals use `stop: interrupted`; signals during final accounting never cancel cleanup commands.
+
+`live-accounting.jsonl` retains each poll (including per-agent native/plugin readings),
+so first-observed-to-first-cost latency can be measured at roughly ten-second resolution.
+`live-accounting.json` remains the latest snapshot. Capture faults are `error`, not
+operator interruptions. Tabulate telemetry/time/cost stops by task, model and arm;
+count them as not completed and avoid treating a telemetry-driven completion gap as
+a quality result. An interrupted decider creation without an agent id remains unknown,
+even if the daemon later happens to expose an agent: do not guess the bill.

@@ -297,7 +297,7 @@ export function isFatalDeciderError(error: unknown): boolean {
   return /no readable reply/.test(error instanceof Error ? error.message : String(error));
 }
 
-/** Deletes a decider agent (it holds the spec in its prompt) and logs a non-zero exit: `run` never rejects, so a failure shows only in its code. */
+/** Deletes a decider agent (it holds the spec in its prompt) and logs a non-zero exit; ordinary command failures return a code, while explicit cancellation rejects. */
 export async function deleteDeciderAgent(runner: (command: string, args: readonly string[], options: { timeoutMs: number }) => Promise<{ code: number | null; stderr: string }>, daemonArgs: readonly string[], agentId: string, log: (line: string) => void): Promise<void> {
   const deleted = await runner("paseo", ["delete", agentId, ...daemonArgs], { timeoutMs: 60_000 });
   if (deleted.code !== 0) log(`decider: paseo delete ${agentId} exited ${deleted.code}: ${deleted.stderr.trim()}`);
@@ -407,12 +407,17 @@ export function startDecider(options: DeciderOptions): { stop: () => Promise<voi
       const nonce = Math.random().toString(36).slice(2, 10);
       const prompt = deciderPrompt({ kind, card, spec: options.spec, brief: options.brief, history, nonce, ...(questions === undefined ? {} : { questions }) });
       if (attempt === 0) record({ type: "prompt", at: now(), kind, id, text: card });
-      const started = await runCommand("paseo", ["run", "--provider", DECIDER_MODEL, "--mode", "bypassPermissions", "--cwd", options.throwaway.deciderDirectory, "--title", `decider ${id}`, "--json", ...paseoArgs(options.throwaway), prompt], { timeoutMs: 300_000 });
+      const started = await runCommand("paseo", ["run", "--provider", DECIDER_MODEL, "--mode", "bypassPermissions", "--cwd", options.throwaway.deciderDirectory, "--title", `decider ${id}`, "--json", ...paseoArgs(options.throwaway), prompt], { timeoutMs: 300_000 }).catch((error: unknown) => {
+        // The create request may have reached the daemon even when its CLI was interrupted.
+        options.beforeDeleteAgent?.("unidentified decider launch");
+        throw error;
+      });
       const agentId = /"agentId":\s*"([^"]+)"/.exec(started.stdout)?.[1];
       if (agentId === undefined) {
         options.beforeDeleteAgent?.("unidentified decider launch");
         throw new Error("the decider gave no readable reply or agent id; accounting uncertain");
       }
+      options.beforeDeleteAgent?.(agentId);
       const logs = await runCommand("paseo", ["logs", agentId, ...paseoArgs(options.throwaway)], { timeoutMs: 60_000 });
       const reply = read(`\n${logs.stdout}`, nonce);
       // The agent holds the spec in its prompt: it must not outlive its answer on the daemon the owner shares.
