@@ -56,6 +56,14 @@ describe("the acceptance card's place", () => {
     expect(bar).toMatch(/accessibilityLabel=\{`Details: \$\{label\}`\}/);
   });
 
+  it("is one row (TR-324): the explanation lives in the Details sheet, and only the owner-gone reason stays inline", () => {
+    expect(bar).not.toContain("DELIVERY ·");
+    expect(bar).not.toContain("Accept finishes");
+    expect(bar).not.toMatch(/\bnote\b[^\n]*Text style=\{small\}/);
+    expect(bar).toMatch(/note === undefined \? null : <Text/);
+    expect(bar).toContain("Its owner is archived.");
+  });
+
   it("leaves a past delivery its finished line under its message, with no live row to skip", () => {
     expect(chat).toMatch(/deliveryCards\(agentRows, records\.deliveries, null\)/);
   });
@@ -63,7 +71,7 @@ describe("the acceptance card's place", () => {
   it("also ends an archived agent's chat, in the reading width, and offers Relaunch only with no owner and a relaunchable ticket (TR-322)", () => {
     const chat = readFileSync(join(__dirname, "agent-chat.tsx"), "utf8");
     const archived = chat.slice(chat.indexOf("readOnly !== undefined ? ("), chat.indexOf("styles.readOnly}>"));
-    expect(archived).toContain("<AcceptBar ticket={delivery.ticket}");
+    expect(archived).toContain("<AcceptBar label={delivery.label}");
     expect(archived).toContain("maxWidth: CHAT_MAX_WIDTH");
     const pane = readFileSync(join(__dirname, "owner-pane.tsx"), "utf8");
     expect(pane).toContain("card.owner === null && detail.data?.relaunchable === true ? <RelaunchOwnerButton");
