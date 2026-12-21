@@ -19,8 +19,8 @@ import { IconButton } from "./ui";
 
 /**
  * The delivery panel above the message box (TR-322): an accent rule and a header of its own, so it does
- * not read as a question or approval card. `relaunch` is given only while no owner is alive, with the
- * reason beside it; `note` says what Accept and Request changes do.
+ * not read as a question or approval card, kept to one row (TR-324). `relaunch` is given only while no
+ * owner is alive, with the reason beside it; what Accept and Request changes do is in the sheet.
  */
 export function AcceptBar({
   ticket,
@@ -29,7 +29,6 @@ export function AcceptBar({
   accept,
   onDetails,
   relaunch,
-  note,
   theme,
 }: {
   ticket: string;
@@ -38,30 +37,23 @@ export function AcceptBar({
   accept: ReactNode;
   onDetails: () => void;
   relaunch?: ReactNode;
-  note?: string | undefined;
   theme: PluginTheme;
 }) {
   const { colors } = theme;
   const tone = ready ? colors.accent : colors.statusWarning;
   const small = { color: colors.foregroundMuted, fontSize: FONT_SIZE.caption, lineHeight: lineHeightFor(FONT_SIZE.caption) };
   return (
-    <View style={{ borderLeftWidth: 4, borderLeftColor: tone, borderRadius: 8, padding: SPACE.md, gap: SPACE.sm, backgroundColor: colors.surface0 }}>
+    <View style={{ borderLeftWidth: 2, borderLeftColor: tone, borderRadius: 8, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md, gap: SPACE.sm, backgroundColor: colors.surface0 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm }}>
         <Icon name={ready ? "PackageCheck" : "PackageX"} size={13} color={tone} />
-        <Text style={{ flex: 1, color: tone, fontSize: FONT_SIZE.caption, fontWeight: "700", letterSpacing: 0.8 }} numberOfLines={1}>
-          {`DELIVERY · ${ticket}`}
+        <Text style={{ flex: 1, color: tone, fontSize: FONT_SIZE.caption, fontWeight: "600" }} numberOfLines={1}>
+          {`${ticket} · ${ready ? "Ready to accept" : "Not ready to accept"}`}
         </Text>
-        <Text style={{ color: tone, fontSize: FONT_SIZE.caption, fontWeight: "600" }} numberOfLines={1}>
-          {ready ? "Ready to accept" : "Not ready to accept"}
-        </Text>
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm, alignItems: "center" }}>
         {ready ? accept : null}
         <Pressable accessibilityRole="button" accessibilityLabel={`Details: ${label}`} style={rowButtonStyle(colors)} onPress={onDetails}>
           <Text style={{ color: colors.accent, fontSize: FONT_SIZE.caption, lineHeight: labelLineHeightFor(FONT_SIZE.caption), fontWeight: "600" }}>Details</Text>
         </Pressable>
       </View>
-      {note === undefined ? null : <Text style={small}>{note}</Text>}
       {relaunch === undefined || relaunch === null ? null : (
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: SPACE.sm }}>
           {relaunch}
@@ -88,6 +80,7 @@ export function DeliverySheet({
   open,
   onOpenChange,
   compact,
+  note,
   theme,
   children,
 }: {
@@ -95,6 +88,7 @@ export function DeliverySheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   compact: boolean;
+  note?: string | undefined;
   theme: PluginTheme;
   children: ReactNode;
 }) {
@@ -125,6 +119,7 @@ export function DeliverySheet({
         </Text>
         <IconButton icon="X" label="Close" theme={theme} onPress={() => onOpenChange(false)} />
       </View>
+      {note === undefined ? null : <Text style={{ color: colors.foregroundMuted, fontSize: FONT_SIZE.caption, lineHeight: lineHeightFor(FONT_SIZE.caption), paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm }}>{note}</Text>}
       <KeyboardRevealBoundary>{children}</KeyboardRevealBoundary>
     </View>
   );
