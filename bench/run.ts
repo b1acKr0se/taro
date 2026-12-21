@@ -20,6 +20,7 @@ import { launchSettings, ownerExecutionRecord } from "./launch.ts";
 import { createUsageLedger } from "./usage.ts";
 import { runLifecycle } from "./lifecycle.ts";
 import { accounting, telemetryExpired } from "./accounting.ts";
+import { guardStdoutPipe } from "./stdio.ts";
 
 const PROJECT = "notes-app";
 const PREFIX = "NA";
@@ -406,4 +407,5 @@ async function main(): Promise<void> {
   }
 }
 
+guardStdoutPipe();
 await main();
