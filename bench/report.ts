@@ -15,7 +15,7 @@ export interface ResultFile {
   usage?: import("./usage.ts").AgentUsage[];
   arm: { checkout: string; sha: string; variant?: string; instructions?: string };
   models: { owner: string; subagents: string[] };
-  stop: "done" | "time" | "cost" | "blocked" | "error" | "telemetry";
+  stop: "done" | "time" | "cost" | "blocked" | "error" | "telemetry" | "interrupted";
   wallMs: number;
   costUsd: number | null;
   byRole: Record<string, { agents: number; models: string[]; costUsd: number | null; peakContextTokens: number | null; turns: number; activeMs: number }>;
@@ -69,7 +69,7 @@ function byKind(violations: { kind: string }[]): string {
 }
 
 function stopNote(result: ResultFile): string {
-  return result.stop === "done" ? "" : ` (stopped: ${result.stop === "cost" ? "cost cap" : result.stop === "time" ? "time cap" : result.stop === "blocked" ? "owner blocked" : result.stop === "telemetry" ? "missing accounting" : "error"})`;
+  return result.stop === "done" ? "" : ` (stopped: ${result.stop === "cost" ? "cost cap" : result.stop === "time" ? "time cap" : result.stop === "blocked" ? "owner blocked" : result.stop === "telemetry" ? "missing accounting" : result.stop === "interrupted" ? "interrupted" : "error"})`;
 }
 
 const modelsOf = (result: ResultFile): string => `owner ${result.models.owner}; subagents ${result.models.subagents.join(", ") || "none"}`;

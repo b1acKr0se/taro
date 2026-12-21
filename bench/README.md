@@ -77,7 +77,7 @@ host's threads; the harness waits while the host is above 85% of `pids.max`.
 
 ## What the numbers mean
 
-- `stop`: `done`, `time`, `cost` (the cap), `blocked` (the owner ended `blocked:` and stayed so ten minutes), `telemetry` (missing accounting) or `error`. Only a `done` run is scored for hidden tests.
+- `stop`: `done`, `time`, `cost` (the cap), `blocked` (the owner ended `blocked:` and stayed so ten minutes), `telemetry` (missing accounting) , `interrupted` or `error`. Only a `done` run is scored for hidden tests.
 - `costUsd`: final native session totals across all run-owned agents, including the decider; null when incomplete. `byRole` uses the same cost totals, with labelled-agent turns and active time from plugin stats. A child ticket's agents count on the parent.
 - `decider`: `rpc` (default) or `ui` (`--ui`); results from before it was recorded were all `ui`.
 - `caps` and `models`: what the run was allowed and ran on; the report prints both and warns when arms differ.
@@ -124,9 +124,9 @@ when the allowance is insufficient or any prior attempt lacks complete accountin
 Observed costs are asynchronous: an in-flight request can overshoot the threshold.
 
 Commit the runner and fixtures first. The first scored invocation freezes its source
-revision; subsequent invocations resume remaining cells at that revision. Failed
+revision; subsequent invocations resume remaining cells at that revision. HEAD and the working tree are checked again before every launch. Failed
 cells remain attempts and are never silently retried. A pending ledger entry is
-written before launching and reconciled only from a result plus successful cleanup.
+written before launching. Known spend and cleanup completeness are reconciled separately; either unknown spend or incomplete cleanup blocks the next launch.
 An exclusive `pilot.lock` prevents concurrent invocations. After an uncatchable crash,
 inspect the recorded process and scratch-home cleanup before removing a stale lock;
 unknown costs still prevent further launches. Do not start a fresh ledger to bypass
@@ -154,11 +154,11 @@ are excluded from scored tables but included in `pilot.json` spend. This is a sm
 pilot, not a statistical non-inferiority study.
 
 Live accounting combines labelled-agent stats with native decider totals, deduped by
-agent id. Missing first readings get at most two minutes before stopping. Final costs
+agent id. A previously observed native total remains a live lower bound after a session resumes. Missing first readings get at most two minutes before stopping. This can truncate a legitimate first turn if its provider reports cost only at turn end; it is a deliberate metering limit, not evidence of poor model quality. Do not defer the meter until an arbitrarily long turn ends. Final costs
 require native totals flushed after agents stop; stale plugin stats cannot certify a
 final bill. A resumed assistant response invalidates an earlier native cost-state.
 Missing metrics remain null, including unsupported providers. Total input/output and
 cache tokens sum unique message ids; peak context is the largest request, not total
 usage. Active time is the plugin's labelled-agent time (decider latency is included
 in wall time). CLI inspect's zero default is never used to certify cost. Signals and
-errors retain attempt records, stop agents and write cleanup evidence.
+errors retain attempt records, stop agents and write cleanup evidence. Operator signals use `stop: interrupted`; signals during final accounting never cancel cleanup commands.

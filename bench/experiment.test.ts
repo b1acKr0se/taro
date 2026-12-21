@@ -112,17 +112,17 @@ describe("accounting across agent lifecycles", () => {
       ledger.capture();
       rmSync(path);
       ledger.capture();
-      expect(await ledger.read()).toEqual([{ agentId: "agent", provider: "codex", sessionId: "session", role: "owner", costUsd: null, tokens: null, instructionPaths: [] }]);
+      expect(await ledger.read()).toEqual([{ agentId: "agent", provider: "codex", sessionId: "session", role: "owner", costUsd: null, observedUsd: null, tokens: null, instructionPaths: [] }]);
     } finally { rmSync(home, { recursive: true, force: true }); }
   });
-  it("does not release a reservation until both accounting and cleanup succeeded", () => {
+  it("keeps spend and cleanup availability separate", () => {
     const directory = mkdtempSync(join(tmpdir(), "taro-bench-resume."));
     try {
       expect(completedAttempt(directory).costUsd).toBeNull();
       writeFileSync(join(directory, "result.json"), JSON.stringify({ costUsd: 0.5, accounting: { complete: true } }));
-      expect(completedAttempt(directory).costUsd).toBeNull();
+      expect(completedAttempt(directory)).toMatchObject({ costUsd: 0.5, cleaned: false });
       writeFileSync(join(directory, "cleanup.json"), JSON.stringify({ leftoverProcesses: ["pid"] }));
-      expect(completedAttempt(directory).costUsd).toBeNull();
+      expect(completedAttempt(directory)).toMatchObject({ costUsd: 0.5, cleaned: false });
       writeFileSync(join(directory, "cleanup.json"), JSON.stringify({ leftoverProcesses: [] }));
       expect(completedAttempt(directory).costUsd).toBe(0.5);
     } finally { rmSync(directory, { recursive: true, force: true }); }

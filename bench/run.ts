@@ -18,6 +18,7 @@ import type { ResultFile } from "./report.ts";
 import { applyVariant, parseVariant, type InstructionManifest, type Variant } from "./variants.ts";
 import { launchSettings, ownerExecutionRecord } from "./launch.ts";
 import { createUsageLedger } from "./usage.ts";
+import { runLifecycle } from "./lifecycle.ts";
 import { accounting, telemetryExpired } from "./accounting.ts";
 
 const PROJECT = "notes-app";
@@ -147,16 +148,11 @@ async function main(): Promise<void> {
     });
     return cleaning;
   };
-  let interrupted = false;
-  const onSignal = (signal: string): void => {
-    if (interrupted) return;
-    interrupted = true;
-    runLog(`${signal}: stopping this attempt`);
-    cancelCommands();
-  };
+  const lifecycle = runLifecycle(cancelCommands, resetCommandCancellation, runLog);
+  const onSignal = lifecycle.signal;
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   signals.forEach((signal) => process.on(signal, onSignal));
-  const checkpoint = (): void => { if (interrupted) throw new Error("run interrupted"); };
+  const checkpoint = lifecycle.checkpoint;
 
   const started = Date.now();
   let ticket = "";
@@ -192,14 +188,14 @@ async function main(): Promise<void> {
   });
   save(base());
   try {
-    await waitForThreads(runLog, () => interrupted);
+    await waitForThreads(runLog, lifecycle.interrupted);
     checkpoint();
     throwaway.home = scratchDirectory(throwaway, "home");
     ledger = createUsageLedger(throwaway.home);
     captureTimer = setInterval(() => {
       try { capture(); } catch (error) {
         expected.add("agent capture failed");
-        interrupted = true;
+        onSignal("capture failure");
         runLog(`agent capture failed: ${String(error)}`);
       }
     }, 2000);
@@ -306,12 +302,12 @@ async function main(): Promise<void> {
 
   } catch (error) {
     runLog(`error: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
-    stop = "error";
+    stop = lifecycle.interrupted() ? "interrupted" : "error";
     process.exitCode = 1;
   } finally {
     // Mark the decider stopped before cancelling agents: no retry may start paid work after a cap.
     const closing = decider?.stop().catch(() => undefined) ?? Promise.resolve();
-    resetCommandCancellation();
+    lifecycle.finalize();
     try {
       // Capture before archive, and again afterwards for native session ids flushed on shutdown.
       capture();

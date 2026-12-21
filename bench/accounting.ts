@@ -7,7 +7,8 @@ export function accounting(usage: readonly AgentUsage[], stats: TicketStatsLike 
   const ids = [...new Set([...expected, ...usage.map((agent) => agent.agentId), ...Object.keys(stats?.agents ?? {})])];
   const missing: string[] = [];
   const costs = ids.map((id) => {
-    const native = usage.find((agent) => agent.agentId === id)?.costUsd ?? null;
+    const agent = usage.find((agent) => agent.agentId === id);
+    const native = (final ? agent?.costUsd : agent?.observedUsd ?? agent?.costUsd) ?? null;
     const live = stats?.agents[id]?.costUsd ?? null;
     const cost = final ? native : native === null ? live : live === null ? native : Math.max(native, live);
     if (cost === null || !Number.isFinite(cost) || cost < 0) { missing.push(id); return null; }

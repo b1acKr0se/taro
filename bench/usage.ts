@@ -5,7 +5,7 @@ import { createInterface } from "node:readline";
 import { claudeConfigDirectory, costStateOf, findTranscript } from "../server/session-cost.ts";
 
 export interface TokenUsage { input: number; output: number; cacheRead: number; cacheWrite: number; peakContext: number; requests: number }
-export interface Usage { costUsd: number | null; tokens: TokenUsage | null; instructionPaths: string[] }
+export interface Usage { observedUsd?: number | null; costUsd: number | null; tokens: TokenUsage | null; instructionPaths: string[] }
 export interface AgentUsage extends Usage { agentId: string; provider: string; sessionId: string | null; role: string }
 interface Session { agentId: string; provider: string; cwd: string; sessionId: string | null; role: string }
 const number = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
@@ -14,10 +14,12 @@ function accumulator(): { add: (line: string) => void; result: () => Usage } {
   const requests = new Map<string, TokenUsage>();
   const paths = new Set<string>();
   let costUsd: number | null = null;
+  let observedUsd: number | null = null;
   let incomplete = false;
   return {
     add(line) {
-      costUsd = costStateOf(line) ?? costUsd;
+      const reading = number(costStateOf(line));
+      if (reading !== null) { costUsd = reading; observedUsd = Math.max(observedUsd ?? 0, reading); }
       let entry: any;
       try { entry = JSON.parse(line); } catch { return; }
       if (entry.type === "user") costUsd = null;
@@ -49,7 +51,7 @@ function accumulator(): { add: (line: string) => void; result: () => Usage } {
           tokens.peakContext = Math.max(tokens.peakContext, item.peakContext);
         }
       }
-      return { costUsd: number(costUsd), tokens, instructionPaths: [...paths].sort() };
+      return { costUsd: number(costUsd), observedUsd, tokens, instructionPaths: [...paths].sort() };
     },
   };
 }
