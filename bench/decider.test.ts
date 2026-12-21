@@ -344,6 +344,7 @@ describe("the rpc decider", () => {
     const decider = startDecider({
       throwaway: { home: "/tmp/h", port: 6899, deciderDirectory: "/tmp/d" } as never,
       project: "p", ticket: "NA-1", tracker: out, spec: "spec", brief: "brief", out, log: () => undefined,
+      beforeDeleteAgent: (id) => { commands.push(["capture", id]); },
       deps: { rpc: fakeRpc, run: fakeRun as never, pollMs: 1 },
     });
     await new Promise((resolveWait) => setTimeout(resolveWait, 300));
@@ -369,7 +370,9 @@ describe("the rpc decider", () => {
 
   it("answers_a_matching_reply_over_rpc_with_no_browser", async () => {
     // No playwright option and no page: any browser use would throw.
-    const { sent, events } = await drive([card({})], "A");
+    const { sent, events, commands } = await drive([card({})], "A");
+    const deletion = commands.findIndex((args) => args[0] === "delete");
+    expect(commands[deletion - 1]).toEqual(["capture", "agent-1"]);
     expect(sent.filter((call) => call.method === "taro.decision.answer").map((call) => call.input.label)).toEqual(["A"]);
     expect(events.filter((event) => event.type === "violation")).toEqual([]);
   });

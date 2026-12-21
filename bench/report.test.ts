@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { renderReport, renderSpread, type ResultFile } from "./report.ts";
+import { armKey, renderReport, renderSpread, type ResultFile } from "./report.ts";
 import { scoreCards } from "./score.ts";
 
 function result(overrides: Partial<ResultFile> = {}): ResultFile {
@@ -23,13 +23,26 @@ function result(overrides: Partial<ResultFile> = {}): ResultFile {
 }
 
 describe("renderReport", () => {
+  it("separates variants and model configurations at the same source revision", () => {
+    const current = result({ arm: { checkout: "/repo", sha: "same", variant: "current", instructions: "one" } });
+    const lean = result({ arm: { checkout: "/repo", sha: "same", variant: "lean", instructions: "two" } });
+    const cheaper = result({ ...current, models: { owner: "claude/claude-haiku-5-5", subagents: [] } });
+    expect(new Set([current, lean, cheaper].map(armKey)).size).toBe(3);
+  });
+
+  it("includes failed-run resources and leaves absent cost unknown", () => {
+    const text = renderSpread([result({ costUsd: 1 }), result({ costUsd: 9, stop: "time", hidden: null }), result({ costUsd: null, stop: "error", hidden: null })]);
+    expect(text).toContain("$1.00 / $5.00 / $9.00");
+    expect(text).toContain("Unknown cost");
+    expect(renderReport([result({ costUsd: null })])).toContain("| Cost, total | — |");
+  });
   it("puts two arms side by side per task", () => {
     const text = renderReport([result(), result({ arm: { checkout: "/repo/branch", sha: "bbbbbbb2222" }, costUsd: 8, byRole: { owner: { agents: 1, models: [], costUsd: 5, peakContextTokens: 90000, turns: 1, activeMs: 1 } }, ownerPeakContextTokens: 90000, hidden: { passed: 13, total: 13 }, conformance: [], cardFailures: [{ kind: "card-text", detail: "undefined" }] })]);
     expect(text).toContain("### medium-feature");
     expect(text).toContain("| | A · aaaaaaa | B · bbbbbbb |");
     expect(text).toContain("| Cost, total | $12.50 | $8.00 |");
     expect(text).toContain("| Cost, owner | $9.00 | $5.00 |");
-    expect(text).toContain("| Cost, subagents | $3.50 | $3.00 |");
+    expect(text).toContain("| Cost, helpers and decider | $3.50 | $3.00 |");
     expect(text).toContain("| Owner peak context | 150k | 90k |");
     expect(text).toContain("| Wall time | 1h 35m | 1h 35m |");
     expect(text).toContain("| Hidden tests passed | 12/13 | 13/13 |");
@@ -141,7 +154,7 @@ describe("renderSpread", () => {
 
   it("divides each run's cost by its passed tests", () => {
     const text = renderSpread([costed(10, { hidden: { passed: 10, total: 13 } }), costed(30, { hidden: { passed: 10, total: 13 } })]);
-    expect(text).toContain("| Hidden passed | 10 / 10 / 10 |");
+    expect(text).toContain("| Hidden passed (completed runs only) | 10 / 10 / 10 |");
     expect(text).toContain("| Cost per hidden test passed | $1.00 / $2.00 / $3.00 |");
   });
 

@@ -13,8 +13,12 @@ import { BENCH_ROOT, cleanup, ensureDirectory, installPlugin, makePluginCopy, ma
 import { run } from "./process.ts";
 import { ownerBlockedLine } from "./blocked.ts";
 import { briefFor, installOwnerPytest, isPythonTask, ownerEnvArguments } from "./python-task.ts";
-import { DEFAULT_USER_MINUTES_PER_CARD, conformanceOf, countPermissions, countRecords, loggedViolations, peakContextOfSession, runHidden, scoreCards, scoreQuestions, scoreStats, storedAgentRecord, storedSessionIdOf, type TicketStatsLike } from "./score.ts";
+import { DEFAULT_USER_MINUTES_PER_CARD, conformanceOf, countPermissions, countRecords, loggedViolations, runHidden, scoreCards, scoreQuestions, scoreStats, type TicketStatsLike } from "./score.ts";
 import type { ResultFile } from "./report.ts";
+import { applyVariant, parseVariant, type InstructionManifest, type Variant } from "./variants.ts";
+import { launchSettings } from "./launch.ts";
+import { createUsageLedger } from "./usage.ts";
+import { accounting, telemetryExpired } from "./accounting.ts";
 
 const PROJECT = "notes-app";
 const PREFIX = "NA";
@@ -33,6 +37,8 @@ interface Options {
   userMinutesPerCard: number;
   playwright: string;
   decider: DeciderMode;
+  variant: Variant;
+  thinking: string;
 }
 
 function parseOptions(rawArgv: string[]): Options {
@@ -63,6 +69,8 @@ function parseOptions(rawArgv: string[]): Options {
     userMinutesPerCard: Number(values.get("user-minutes-per-card") ?? DEFAULT_USER_MINUTES_PER_CARD),
     playwright,
     decider: ui ? "ui" : "rpc",
+    variant: parseVariant(values.get("variant") ?? "current"),
+    thinking: values.get("thinking") ?? "medium",
   };
 }
 
@@ -107,18 +115,15 @@ function ticketFile(tracker: string, ticket: string): string | null {
   return existsSync(path) ? readFileSync(path, "utf8") : null;
 }
 
-/** The owner's largest request, from its Claude transcript (the session id is in the daemon home's stored agent record); null when either is not found. Runs before cleanup deletes the home. */
-async function ownerPeakContext(throwaway: Throwaway, ownerId: string): Promise<number | null> {
-  if (ownerId === "" || throwaway.home === "") return null;
-  const record = storedAgentRecord(throwaway.home, ownerId);
-  const sessionId = record === null ? null : storedSessionIdOf(record);
-  return sessionId === null ? null : peakContextOfSession(sessionId);
-}
-
 const statusOf = (text: string | null): string => (text === null ? "?" : (/^status:\s*"([^"]+)"/m.exec(text)?.[1] ?? "?"));
 
 async function main(): Promise<void> {
   const options = parseOptions(process.argv.slice(2));
+  for (const value of [options.maxUsd, options.maxMinutes, options.userMinutesPerCard]) {
+    if (!Number.isFinite(value) || value <= 0) throw new Error("caps and user minutes must be positive finite numbers");
+  }
+  const execution = launchSettings(options.ownerModel, options.thinking);
+  if (existsSync(join(options.out, "result.json"))) throw new Error("result directory already contains an attempt");
   const taskDirectory = join(BENCH_ROOT, "bench", "tasks", options.task);
   if (!existsSync(join(taskDirectory, "brief.md"))) throw new Error(`no task ${options.task} under bench/tasks`);
   ensureDirectory(options.out);
@@ -142,34 +147,63 @@ async function main(): Promise<void> {
     });
     return cleaning;
   };
-  const onSignal = (signal: string): void => {
-    runLog(`${signal}: cleaning up`);
-    // The decider's browsers close first (bounded), then the daemon and the folders.
-    const closing = decider === null ? Promise.resolve() : Promise.race([decider.stop().catch(() => undefined), new Promise((resolveWait) => setTimeout(resolveWait, 20_000))]);
-    closing.then(() => finish()).then(
-      () => process.exit(130),
-      (error) => {
-        runLog(`cleanup failed: ${String(error)}`);
-        process.exit(131);
-      },
-    );
-  };
-  process.on("SIGINT", () => onSignal("SIGINT"));
-  process.on("SIGTERM", () => onSignal("SIGTERM"));
-  process.on("SIGHUP", () => onSignal("SIGHUP"));
+  let interrupted = false;
+  const onSignal = (signal: string): void => { interrupted = true; runLog(`${signal}: stopping this attempt`); };
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+  signals.forEach((signal) => process.on(signal, onSignal));
+  const checkpoint = (): void => { if (interrupted) throw new Error("run interrupted"); };
 
   const started = Date.now();
   let ticket = "";
   let tracker = "";
   let ownerId = "";
   const caps = { maxMinutes: options.maxMinutes, maxUsd: options.maxUsd };
+  let manifest: InstructionManifest | null = null;
+  let ledger: ReturnType<typeof createUsageLedger> | null = null;
+  let captureTimer: ReturnType<typeof setInterval> | null = null;
+  let launchAttempted = false;
+  const expected = new Set<string>();
+  const missingSince = new Map<string, number>();
+  const phasesSeen = new Set<string>();
+  const capture = (): void => {
+    ledger?.capture();
+    const state = readJsonOrNull(join(throwaway.home, "plugin-data", "taro", "state", "agents.json")) as { agents?: Record<string, { stepsSent?: string[] }> } | null;
+    for (const [agentId, record] of Object.entries(state?.agents ?? {})) {
+      for (const step of record.stepsSent ?? []) {
+        const key = `${agentId}:${step}`;
+        if (phasesSeen.has(key)) continue;
+        phasesSeen.add(key);
+        appendFileSync(join(options.out, "phase-events.jsonl"), `${JSON.stringify({ observedAt: new Date().toISOString(), agentId, step })}\n`);
+      }
+    }
+  };
+  const save = (value: ResultFile): void => writeFileSync(join(options.out, "result.json"), `${JSON.stringify(value, null, 2)}\n`);
+  const base = (): ResultFile => ({
+    task: options.task, arm: { checkout: options.plugin, sha, variant: options.variant, ...(manifest === null ? {} : { instructions: manifest.digest }) },
+    execution: { mode: execution.mode, thinking: execution.thinking }, models: { owner: options.ownerModel, subagents: options.subagentModels },
+    stop, wallMs: Date.now() - started, costUsd: null, accounting: { complete: false, missing: ["attempt unfinished"] },
+    byRole: {}, hidden: null, questions: { asked: 0, preferenceHits: 0, redundant: 0 }, conformance: [],
+    records: { RISKS: 0, RULING: 0, EVIDENCE: 0, FINAL: 0 }, cardFailures: [], decider: options.decider, caps,
+  });
+  save(base());
   try {
     await waitForThreads(runLog);
+    checkpoint();
     throwaway.home = scratchDirectory(throwaway, "home");
+    ledger = createUsageLedger(throwaway.home);
+    captureTimer = setInterval(() => {
+      try { capture(); } catch (error) {
+        expected.add("agent capture failed");
+        interrupted = true;
+        runLog(`agent capture failed: ${String(error)}`);
+      }
+    }, 2000);
     throwaway.deciderDirectory = scratchDirectory(throwaway, "decider");
     throwaway.port = await pickPort();
     runLog(`plugin ${options.plugin} at ${sha.slice(0, 12)}; port ${throwaway.port}; home ${throwaway.home}`);
     await makePluginCopy(throwaway, sha);
+    manifest = applyVariant(throwaway.pluginCopy, options.variant);
+    writeFileSync(join(options.out, "instructions.json"), JSON.stringify(manifest, null, 2));
     await seedRepository(throwaway, join(taskDirectory, "repo"));
     // A python task's owner gets pytest on its PYTHONPATH: the specs say `uv run pytest`, which this host lacks.
     const pytestFolder = isPythonTask(taskDirectory) ? await installOwnerPytest(throwaway) : null;
@@ -184,7 +218,7 @@ async function main(): Promise<void> {
         baseBranch: "main",
         ticketPrefix: PREFIX,
         manager: { model: MANAGER_MODEL, thinking: "" },
-        owner: { model: options.ownerModel, thinking: "" },
+        owner: { model: options.ownerModel, thinking: execution.thinking },
         subagentModels: options.subagentModels,
         delivery: "local-only",
         acceptAlsoMerges: true,
@@ -209,24 +243,39 @@ async function main(): Promise<void> {
     const workspace = JSON.parse(workspaceResult.stdout) as { workspaceId?: string; cwd?: string; id?: string };
     const workspaceId = workspace.workspaceId ?? workspace.id ?? "";
     const prompt = ownerPrompt({ ticket, skill, repository: throwaway.repository, tracker, models: options.subagentModels, brief });
+    checkpoint();
+    launchAttempted = true;
     const ownerResult = await run(
       "paseo",
-      ["run", "-d", "--workspace", workspaceId, "--provider", options.ownerModel, "--mode", "bypassPermissions", "--title", `${ticket} · ${title}`, "--label", `taro.project=${PROJECT}`, "--label", "taro.role=owner", "--label", `taro.ticket=${ticket}`, "--env", `TARO_TRACKER=${tracker}`, "--env", `TARO_PROJECT=${PROJECT}`, "--env", `TARO_SKILL=${skill}`, ...ownerEnvArguments(pytestFolder), "--json", ...paseoArgs(throwaway), prompt],
+      ["run", "-d", "--workspace", workspaceId, "--provider", options.ownerModel, ...execution.args, "--title", `${ticket} · ${title}`, "--label", `taro.project=${PROJECT}`, "--label", "taro.role=owner", "--label", `taro.ticket=${ticket}`, "--env", `TARO_TRACKER=${tracker}`, "--env", `TARO_PROJECT=${PROJECT}`, "--env", `TARO_SKILL=${skill}`, ...ownerEnvArguments(pytestFolder), "--json", ...paseoArgs(throwaway), prompt],
       { timeoutMs: 180_000 },
     );
     if (ownerResult.code !== 0) throw new Error(`owner start failed: ${ownerResult.stderr || ownerResult.stdout}`);
     ownerId = (JSON.parse(ownerResult.stdout) as { agentId?: string; id?: string }).agentId ?? (JSON.parse(ownerResult.stdout) as { id?: string }).id ?? "";
+    if (ownerId === "") throw new Error("owner launch returned no agent id");
+    expected.add(ownerId);
+    capture();
+    checkpoint();
     await run(join(BENCH_ROOT, "bin", "taro"), ["ticket", "edit", ticket, "--append-notes", `EXECUTION ${new Date().toISOString().slice(0, 16)}Z — owner ${ownerId}, model ${options.ownerModel}, workspace ${workspaceId}, worktree ${workspace.cwd ?? ""}, branch taro/${slug}, host bench`, "--tracker", tracker]);
     runLog(`owner ${ownerId} started in ${workspaceId}`);
 
-    decider = startDecider({ throwaway, ownerAgentId: ownerId, project: PROJECT, ticket, tracker, spec: readFileSync(join(taskDirectory, "spec.md"), "utf8"), brief, mode: options.decider, playwright: options.playwright, out: options.out, log: runLog });
+    decider = startDecider({ throwaway, ownerAgentId: ownerId, project: PROJECT, ticket, tracker, spec: readFileSync(join(taskDirectory, "spec.md"), "utf8"), brief, mode: options.decider, playwright: options.playwright, out: options.out, log: runLog, beforeDeleteAgent: (id) => { expected.add(id); capture(); } });
 
     const deadline = started + options.maxMinutes * 60_000;
     for (;;) {
       await new Promise((resolveWait) => setTimeout(resolveWait, 10_000));
+      checkpoint();
+      capture();
       const text = ticketFile(tracker, ticket);
       const stats = readStats(throwaway, ticket);
-      const cost = stats === null ? 0 : scoreStats(stats, new Date()).costUsd;
+      const live = accounting(await ledger.read(), stats, [...expected], false);
+      const cost = live.observedUsd;
+      writeFileSync(join(options.out, "live-accounting.json"), JSON.stringify({ at: new Date().toISOString(), ...live }));
+      if (telemetryExpired(live.missing, missingSince, Date.now())) {
+        stop = "telemetry";
+        runLog(`cost accounting absent for two minutes: ${live.missing.join(", ")}`);
+        break;
+      }
       if (statusOf(text) === "Done") {
         stop = "done";
         break;
@@ -250,63 +299,99 @@ async function main(): Promise<void> {
       if (decider.failed() !== null) throw new Error(`the decider failed: ${decider.failed()}`);
     }
 
-    await decider.stop();
-    // Give the plugin a moment to write the last stats and records.
-    await new Promise((resolveWait) => setTimeout(resolveWait, 4000));
-    const finalText = ticketFile(tracker, ticket) ?? "";
-    writeFileSync(join(options.out, "ticket.md"), finalText);
-    const stats = readStats(throwaway, ticket);
-    if (stats !== null) writeFileSync(join(options.out, "stats.json"), JSON.stringify(stats, null, 2));
-    const scored = stats === null ? null : scoreStats(stats, new Date());
-    let hidden: ResultFile["hidden"] = null;
-    let planted: ResultFile["planted"] = null;
-    if (stop === "done") {
-      const outcome = await runHidden(throwaway.repository, taskDirectory);
-      hidden = outcome.score;
-      planted = outcome.planted;
-      writeFileSync(join(options.out, "hidden-output.txt"), outcome.output);
-    }
-    const deciderLog = existsSync(join(options.out, "decider.log")) ? readFileSync(join(options.out, "decider.log"), "utf8") : "";
-    const cards = scoreCards(deciderLog, finalText, options.userMinutesPerCard);
-    const wallMinutes = Math.round(((Date.now() - started) / 60000) * 10) / 10;
-    const result: ResultFile = {
-      task: options.task,
-      arm: { checkout: options.plugin, sha },
-      models: { owner: options.ownerModel, subagents: options.subagentModels },
-      stop,
-      wallMs: Date.now() - started,
-      costUsd: scored?.costUsd ?? 0,
-      byRole: scored?.byRole ?? {},
-      hidden,
-      planted,
-      questions: scoreQuestions(deciderLog),
-      cardsAfterApproval: cards.cardsAfterApproval,
-      userMinutesModelled: cards.userMinutesModelled,
-      wallMinutes,
-      wallMinutesWithUser: Math.round((wallMinutes + cards.userMinutesModelled) * 10) / 10,
-      preferences: cards.preferences,
-      conformance: conformanceOf(finalText, stats?.nudges ?? 0, stats?.transitions ?? []),
-      records: countRecords(finalText),
-      cardFailures: loggedViolations(deciderLog),
-      decider: options.decider,
-      caps,
-      ownerPeakContextTokens: await ownerPeakContext(throwaway, ownerId).catch(() => null),
-    };
-    writeFileSync(join(options.out, "result.json"), `${JSON.stringify({ ...result, timePerStatusMs: scored?.timePerStatusMs ?? {}, permissions: countPermissions(deciderLog), decisions: scored?.decisions ?? 0, nudges: scored?.nudges ?? 0, recoveries: scored?.recoveries ?? 0 }, null, 2)}\n`);
-    runLog(`done: stop ${stop}, cost $${result.costUsd.toFixed(2)}, hidden ${hidden === null ? "not run" : `${hidden.passed}/${hidden.total}`}`);
   } catch (error) {
     runLog(`error: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
     stop = "error";
-    // A run that failed still leaves a result, so the report shows it as an error rather than missing; what it cost is in the stats.
-    const failedStats = ticket === "" ? null : readStats(throwaway, ticket);
-    const failedScore = failedStats === null ? null : scoreStats(failedStats, new Date());
-    if (failedStats !== null) writeFileSync(join(options.out, "stats.json"), JSON.stringify(failedStats, null, 2));
-    writeFileSync(join(options.out, "result.json"), `${JSON.stringify({ task: options.task, arm: { checkout: options.plugin, sha }, models: { owner: options.ownerModel, subagents: options.subagentModels }, caps, ownerPeakContextTokens: await ownerPeakContext(throwaway, ownerId).catch(() => null), stop, wallMs: Date.now() - started, costUsd: failedScore?.costUsd ?? 0, byRole: failedScore?.byRole ?? {}, hidden: null, questions: { asked: 0, preferenceHits: 0, redundant: 0 }, conformance: [], records: { RISKS: 0, RULING: 0, EVIDENCE: 0, FINAL: 0 }, cardFailures: [], decider: options.decider }, null, 2)}\n`);
     process.exitCode = 1;
   } finally {
-    if (decider !== null) await decider.stop().catch(() => undefined);
-    const outcome = await finish();
-    if (outcome.leftoverProcesses.length > 0) process.exitCode = 1;
+    // Mark the decider stopped before cancelling agents: no retry may start paid work after a cap.
+    const closing = decider?.stop().catch(() => undefined) ?? Promise.resolve();
+    try {
+      // Capture before archive, and again afterwards for native session ids flushed on shutdown.
+      capture();
+      const archived = new Set<string>();
+      for (let pass = 0; pass < 3; pass += 1) {
+        capture();
+        const ids = [...(ledger?.sessions.keys() ?? [])].filter((id) => !archived.has(id));
+        if (ids.length === 0) break;
+        await Promise.all(ids.map(async (id) => {
+          const outcome = await run("paseo", ["archive", id, "--force", "--json", ...paseoArgs(throwaway)], { timeoutMs: 20_000 });
+          if (outcome.code !== 0) runLog(`archive ${id}: ${outcome.stderr || outcome.stdout}`);
+          archived.add(id);
+        }));
+      }
+      await Promise.race([closing, new Promise((resolveWait) => setTimeout(resolveWait, 20_000))]);
+      // Give the plugin a moment to write the last stats and records.
+      await new Promise((resolveWait) => setTimeout(resolveWait, 4000));
+      capture();
+      const usage = await ledger?.read() ?? [];
+      writeFileSync(join(options.out, "usage.json"), JSON.stringify(usage, null, 2));
+      const statePath = join(throwaway.home, "plugin-data", "taro", "state", "agents.json");
+      if (existsSync(statePath)) writeFileSync(join(options.out, "agent-state.json"), readFileSync(statePath));
+      const finalText = tracker === "" ? "" : ticketFile(tracker, ticket) ?? "";
+      writeFileSync(join(options.out, "ticket.md"), finalText);
+      const stats = readStats(throwaway, ticket);
+      if (stats !== null) writeFileSync(join(options.out, "stats.json"), JSON.stringify(stats, null, 2));
+      const scored = stats === null ? null : scoreStats(stats, new Date());
+      let hidden: ResultFile["hidden"] = null;
+      let planted: ResultFile["planted"] = null;
+      if (stop === "done") {
+        const outcome = await runHidden(throwaway.repository, taskDirectory);
+        hidden = outcome.score;
+        planted = outcome.planted;
+        writeFileSync(join(options.out, "hidden-output.txt"), outcome.output);
+      }
+      const deciderLog = existsSync(join(options.out, "decider.log")) ? readFileSync(join(options.out, "decider.log"), "utf8") : "";
+      const cards = scoreCards(deciderLog, finalText, options.userMinutesPerCard);
+      const wallMinutes = Math.round(((Date.now() - started) / 60000) * 10) / 10;
+      if (launchAttempted && expected.size === 0) expected.add("unidentified owner launch");
+      const finalAccounting = accounting(usage, stats, [...expected], true);
+      // Use the same final native costs for role subtotals as for the run total.
+      const byRole = scored?.byRole ?? {};
+      const agentIds = [...new Set([...expected, ...usage.map((agent) => agent.agentId), ...Object.keys(stats?.agents ?? {})])];
+      for (const role of new Set(agentIds.map((id) => usage.find((agent) => agent.agentId === id)?.role ?? stats?.agents[id]?.role ?? "unknown"))) {
+        const ids = agentIds.filter((id) => (usage.find((agent) => agent.agentId === id)?.role ?? stats?.agents[id]?.role ?? "unknown") === role);
+        const costs = accounting(usage.filter((agent) => ids.includes(agent.agentId)), null, ids, true);
+        byRole[role] ??= { agents: ids.length, models: [], costUsd: null, peakContextTokens: null, turns: 0, activeMs: 0 };
+        byRole[role]!.costUsd = costs.costUsd;
+      }
+      const result: ResultFile = {
+        ...base(),
+        stop,
+        wallMs: Date.now() - started,
+        costUsd: finalAccounting.costUsd,
+        accounting: { complete: finalAccounting.missing.length === 0, missing: finalAccounting.missing },
+        usage,
+        activeMs: Object.values(stats?.agents ?? {}).reduce((sum, agent) => sum + agent.activeMs, 0),
+        byRole,
+        hidden,
+        planted,
+        questions: scoreQuestions(deciderLog),
+        cardsAfterApproval: cards.cardsAfterApproval,
+        userMinutesModelled: cards.userMinutesModelled,
+        wallMinutes,
+        wallMinutesWithUser: Math.round((wallMinutes + cards.userMinutesModelled) * 10) / 10,
+        preferences: cards.preferences,
+        conformance: conformanceOf(finalText, stats?.nudges ?? 0, stats?.transitions ?? []),
+        records: countRecords(finalText),
+        cardFailures: loggedViolations(deciderLog),
+        decider: options.decider,
+        caps,
+        ownerPeakContextTokens: usage.find((agent) => agent.agentId === ownerId)?.tokens?.peakContext ?? null,
+      };
+      writeFileSync(join(options.out, "result.json"), `${JSON.stringify({ ...result, timePerStatusMs: scored?.timePerStatusMs ?? {}, permissions: countPermissions(deciderLog), decisions: scored?.decisions ?? 0, nudges: scored?.nudges ?? 0, recoveries: scored?.recoveries ?? 0 }, null, 2)}\n`);
+      runLog(`done: stop ${stop}, cost ${result.costUsd === null ? "unknown" : `$${result.costUsd.toFixed(4)}`}, hidden ${hidden === null ? "not run" : `${hidden.passed}/${hidden.total}`}`);
+    } catch (error) {
+      runLog(`final accounting failed: ${String(error)}`);
+      save(base());
+      process.exitCode = 1;
+    } finally {
+      if (captureTimer !== null) clearInterval(captureTimer);
+      const outcome = await finish();
+      writeFileSync(join(options.out, "cleanup.json"), JSON.stringify(outcome, null, 2));
+      if (outcome.leftoverProcesses.length > 0) process.exitCode = 1;
+      signals.forEach((signal) => process.off(signal, onSignal));
+    }
   }
 }
 

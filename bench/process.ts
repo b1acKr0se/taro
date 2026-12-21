@@ -50,7 +50,7 @@ export function commandEnvironment(extra: Record<string, string | undefined> | u
 }
 
 /** Runs a command to its end (or `timeoutMs`, then its group is killed). Never rejects. */
-export function run(command: string, args: readonly string[], options: { cwd?: string; env?: Record<string, string | undefined>; timeoutMs?: number; input?: string } = {}): Promise<RunResult> {
+export function run(command: string, args: readonly string[], options: { cwd?: string; env?: Record<string, string | undefined>; timeoutMs?: number; input?: string; signal?: AbortSignal; terminationGraceMs?: number } = {}): Promise<RunResult> {
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd: options.cwd, env: commandEnvironment(options.env), detached: true, stdio: ["pipe", "pipe", "pipe"] });
     if (child.pid !== undefined) started.set(child.pid, `${command} ${args.slice(0, 3).join(" ")}`);
@@ -61,16 +61,29 @@ export function run(command: string, args: readonly string[], options: { cwd?: s
     child.stderr?.on("data", (chunk) => (stderr += String(chunk)));
     child.stdin?.on("error", () => undefined);
     child.stdin?.end(options.input ?? "");
-    const timer = options.timeoutMs === undefined ? null : setTimeout(() => {
-      timedOut = true;
-      if (child.pid !== undefined) killGroup(child.pid, "SIGKILL");
-    }, options.timeoutMs);
-    child.on("error", (error) => {
+    let killing: ReturnType<typeof setTimeout> | null = null;
+    const terminate = (): void => {
+      if (child.pid === undefined) return;
+      if (options.terminationGraceMs === undefined) killGroup(child.pid, "SIGKILL");
+      else if (killing === null) {
+        killGroup(child.pid, "SIGTERM");
+        killing = setTimeout(() => { if (child.pid !== undefined) killGroup(child.pid, "SIGKILL"); }, options.terminationGraceMs);
+      }
+    };
+    const timer = options.timeoutMs === undefined ? null : setTimeout(() => { timedOut = true; terminate(); }, options.timeoutMs);
+    options.signal?.addEventListener("abort", terminate, { once: true });
+    if (options.signal?.aborted === true) terminate();
+    const clear = (): void => {
       if (timer !== null) clearTimeout(timer);
+      if (killing !== null) clearTimeout(killing);
+      options.signal?.removeEventListener("abort", terminate);
+    };
+    child.on("error", (error) => {
+      clear();
       resolve({ code: null, stdout, stderr: stderr + String(error), timedOut });
     });
     child.on("close", (code) => {
-      if (timer !== null) clearTimeout(timer);
+      clear();
       if (child.pid !== undefined) started.delete(child.pid);
       resolve({ code, stdout, stderr, timedOut });
     });

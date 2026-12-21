@@ -40,8 +40,7 @@ from it and no `.git`, so the owner can neither read nor `git show` the hidden t
 
 ## Cost and time
 
-A run of an Opus owner is about $5–25 and 30–90 minutes; `--max-usd` (default 25, read from the plugin's own
-`stats.json`) and `--max-minutes` (default 90) stop it and `result.json` says which (`stop`). The decider is
+A run of an Opus owner is about $5–25 and 30–90 minutes; `--max-usd` (default 25, observed across the owner, helpers and decider) and `--max-minutes` (default 90) stop it and `result.json` says which (`stop`). The decider is
 Sonnet (each decider agent is deleted once its reply is read), one short turn per card (cents). A Haiku smoke run costs under $3. Every agent costs about 65 of the
 host's threads; the harness waits while the host is above 85% of `pids.max`.
 
@@ -78,9 +77,8 @@ host's threads; the harness waits while the host is above 85% of `pids.max`.
 
 ## What the numbers mean
 
-- `stop`: `done`, `time`, `cost` (the cap), `blocked` (the owner ended `blocked:` and stayed so ten minutes) or `error`. Only a `done` run is scored for hidden tests.
-- `costUsd`, `byRole`: from the plugin's `stats.json` for the ticket, each agent's cost at its last turn end,
-  per role with its models, peak context, turns and active time. A child ticket's agents count on the parent.
+- `stop`: `done`, `time`, `cost` (the cap), `blocked` (the owner ended `blocked:` and stayed so ten minutes), `telemetry` (missing accounting) or `error`. Only a `done` run is scored for hidden tests.
+- `costUsd`: final native session totals across all run-owned agents, including the decider; null when incomplete. `byRole` uses the same cost totals, with labelled-agent turns and active time from plugin stats. A child ticket's agents count on the parent.
 - `decider`: `rpc` (default) or `ui` (`--ui`); results from before it was recorded were all `ui`.
 - `caps` and `models`: what the run was allowed and ran on; the report prints both and warns when arms differ.
 - `ownerPeakContextTokens`: the owner's largest request, read from its Claude transcript (not the last turn's
@@ -113,3 +111,54 @@ host's threads; the harness waits while the host is above 85% of `pids.max`.
 `shared/conformance.test.ts`, `bench/safety.test.ts`, `bench/card-check.test.ts`, `bench/score.test.ts`,
 `bench/report.test.ts` (`npm test`). The tasks' own tests run with `node --test` inside a task's `repo/` and
 are kept out of vitest.
+
+## Lean instruction pilot
+
+`node bench/pilot.ts --out /tmp/notes-pilot --stage smoke` runs one Haiku `low-fix`
+smoke. Inspect it, then use the same directory with `--stage scored`. The latter runs
+three paired repetitions on `low-fix`, `medium-feature` and `high-design`, with Sonnet
+5.5 and Haiku 5.5 owners: at most 36 scored attempts, sequentially. Each gets explicit
+`medium` effort, the same helper list, $3 and 15 minutes. The aggregate budget is $60,
+including every smoke and decider. The runner reserves $3 before launching; it stops
+when the allowance is insufficient or any prior attempt lacks complete accounting.
+Observed costs are asynchronous: an in-flight request can overshoot the threshold.
+
+Commit the runner and fixtures first. The first scored invocation freezes its source
+revision; subsequent invocations resume remaining cells at that revision. Failed
+cells remain attempts and are never silently retried. A pending ledger entry is
+written before launching and reconciled only from a result plus successful cleanup.
+An exclusive `pilot.lock` prevents concurrent invocations. After an uncatchable crash,
+inspect the recorded process and scratch-home cleanup before removing a stale lock;
+unknown costs still prevent further launches. Do not start a fresh ledger to bypass
+an unknown or exhausted allowance.
+
+For an individual run, `bench/run.ts` also accepts `--variant current|lean` and
+`--thinking medium`. Codex uses `full-access`; Claude uses `bypassPermissions`.
+Unsupported providers are rejected. Codex construction is tested without paid runs;
+native token/cost extraction currently supports Claude only. The pilot itself uses
+only the two cheap Claude models. Production `skill/` pages are unchanged: lean
+fixtures replace three role pages in the archived throwaway plugin copy. See
+[variants/README.md](variants/README.md) for the treatment boundary.
+
+`instructions.json` archives every skill/template page's exact text, word count and
+content digest. `usage.json` stores usage, native session identities and page-path
+mentions (not private transcript prose); mentions do not prove a page was read.
+The final `agent-state.json` and phase-event observations preserve supervision state.
+Reviewer, level and phase pages remain identical between arms.
+
+`result.json` records instruction digest, model, effort, mode, caps and decider mode
+as arm identity. Reports separate different configurations even at the same commit.
+Costs and wall time include failed attempts. Hidden-test coverage is **conditional
+on completion**, and completion uses all attempted runs as the denominator. Smokes
+are excluded from scored tables but included in `pilot.json` spend. This is a small
+pilot, not a statistical non-inferiority study.
+
+Live accounting combines labelled-agent stats with native decider totals, deduped by
+agent id. Missing first readings get at most two minutes before stopping. Final costs
+require native totals flushed after agents stop; stale plugin stats cannot certify a
+final bill. A resumed assistant response invalidates an earlier native cost-state.
+Missing metrics remain null, including unsupported providers. Total input/output and
+cache tokens sum unique message ids; peak context is the largest request, not total
+usage. Active time is the plugin's labelled-agent time (decider latency is included
+in wall time). CLI inspect's zero default is never used to certify cost. Signals and
+errors retain attempt records, stop agents and write cleanup evidence.

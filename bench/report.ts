@@ -9,12 +9,16 @@ import { pathToFileURL } from "node:url";
 
 export interface ResultFile {
   task: string;
-  arm: { checkout: string; sha: string };
+  execution?: { mode: string; thinking: string };
+  accounting?: { complete: boolean; missing: string[] };
+  activeMs?: number;
+  usage?: import("./usage.ts").AgentUsage[];
+  arm: { checkout: string; sha: string; variant?: string; instructions?: string };
   models: { owner: string; subagents: string[] };
-  stop: "done" | "time" | "cost" | "blocked" | "error";
+  stop: "done" | "time" | "cost" | "blocked" | "error" | "telemetry";
   wallMs: number;
-  costUsd: number;
-  byRole: Record<string, { agents: number; models: string[]; costUsd: number; peakContextTokens: number; turns: number; activeMs: number }>;
+  costUsd: number | null;
+  byRole: Record<string, { agents: number; models: string[]; costUsd: number | null; peakContextTokens: number | null; turns: number; activeMs: number }>;
   hidden: { passed: number; total: number } | null;
   questions: { asked: number; preferenceHits: number; redundant: number };
   /** Cards other than the plan and Accept answered after the first Approve; absent in results from before it was recorded. */
@@ -39,14 +43,18 @@ export interface ResultFile {
   ownerPeakContextTokens?: number | null;
 }
 
-const OWNER_ROLE = "owner";
-
-/** An arm is a commit of the plugin: two copies of the same commit are one arm. */
-export function armKey(result: ResultFile): string {
-  return result.arm.sha;
+function armLabel(result: ResultFile): string {
+  return result.arm.variant === undefined ? "" : ` · ${result.arm.variant} · ${result.models.owner} · ${result.execution?.thinking || "default effort"}`;
 }
 
-const usd = (value: number): string => `$${value.toFixed(2)}`;
+const OWNER_ROLE = "owner";
+
+/** Instruction and execution settings are part of identity, even at the same commit. */
+export function armKey(result: ResultFile): string {
+  return `${result.arm.sha}:${JSON.stringify([result.arm.variant ?? "current", result.arm.instructions ?? null, result.models, result.execution ?? null, result.caps ?? null, result.decider ?? "ui"])}`;
+}
+
+const usd = (value: number | null): string => value === null ? "—" : `$${value.toFixed(2)}`;
 const tokens = (value: number): string => (value >= 1000 ? `${Math.round(value / 1000)}k` : String(value));
 function minutes(milliseconds: number): string {
   const total = Math.round(milliseconds / 60000);
@@ -61,7 +69,7 @@ function byKind(violations: { kind: string }[]): string {
 }
 
 function stopNote(result: ResultFile): string {
-  return result.stop === "done" ? "" : ` (stopped: ${result.stop === "cost" ? "cost cap" : result.stop === "time" ? "time cap" : result.stop === "blocked" ? "owner blocked" : "error"})`;
+  return result.stop === "done" ? "" : ` (stopped: ${result.stop === "cost" ? "cost cap" : result.stop === "time" ? "time cap" : result.stop === "blocked" ? "owner blocked" : result.stop === "telemetry" ? "missing accounting" : "error"})`;
 }
 
 const modelsOf = (result: ResultFile): string => `owner ${result.models.owner}; subagents ${result.models.subagents.join(", ") || "none"}`;
@@ -71,13 +79,13 @@ const capsOf = (result: ResultFile): string => (result.caps === undefined ? "unk
 function column(result: ResultFile | undefined): string[] {
   if (result === undefined) return Array.from({ length: ROWS.length }, () => "—");
   const owner = result.byRole[OWNER_ROLE];
-  const ownerCost = owner?.costUsd ?? 0;
+  const ownerCost = owner?.costUsd ?? null;
   const note = stopNote(result);
   return [
     `${usd(result.costUsd)}${note}`,
     usd(ownerCost),
-    usd(result.costUsd - ownerCost),
-    owner === undefined ? "—" : tokens(owner.peakContextTokens),
+    usd(result.costUsd === null || ownerCost === null ? null : result.costUsd - ownerCost),
+    owner?.peakContextTokens == null ? "—" : tokens(owner.peakContextTokens),
     result.ownerPeakContextTokens === undefined || result.ownerPeakContextTokens === null ? "—" : tokens(result.ownerPeakContextTokens),
     modelsOf(result),
     capsOf(result),
@@ -93,7 +101,7 @@ function column(result: ResultFile | undefined): string[] {
 const ROWS = [
   "Cost, total",
   "Cost, owner",
-  "Cost, subagents",
+  "Cost, helpers and decider",
   "Owner context at end",
   "Owner peak context",
   "Models",
@@ -112,7 +120,7 @@ export function renderReport(results: readonly ResultFile[]): string {
   results.forEach((result) => {
     if (!arms.includes(armKey(result))) arms.push(armKey(result));
   });
-  const names = arms.map((key) => `${String.fromCharCode(65 + arms.indexOf(key))} · ${key.slice(0, 7)}`);
+  const names = arms.map((key) => `${String.fromCharCode(65 + arms.indexOf(key))} · ${key.slice(0, 7)}${armLabel(results.find((result) => armKey(result) === key)!)}`);
   const tasks: string[] = [];
   results.forEach((result) => {
     if (!tasks.includes(result.task)) tasks.push(result.task);
@@ -147,8 +155,7 @@ function spread(values: readonly number[], format: (value: number) => string): s
 }
 
 /**
- * Per task, per arm: the spread over the finished runs (a run stopped by a cap or an error is not
- * finished: its hidden tests were not scored). Cost per hidden test is taken run by run, and a run that
+ * Per task/configuration/arm: resources cover all attempts; hidden tests cover completed runs only. Cost per hidden test is taken run by run, and a run that
  * passed none has no such cost, so it is left out instead of dividing by zero.
  */
 export function renderSpread(results: readonly ResultFile[]): string {
@@ -157,23 +164,31 @@ export function renderSpread(results: readonly ResultFile[]): string {
   const out: string[] = [];
   const short: string[] = [];
   tasks.forEach((task) => {
-    const names = arms.map((key) => `${String.fromCharCode(65 + arms.indexOf(key))} · ${key.slice(0, 7)}`);
+    const names = arms.map((key) => `${String.fromCharCode(65 + arms.indexOf(key))} · ${key.slice(0, 7)}${armLabel(results.find((result) => armKey(result) === key)!)}`);
     const groups = arms.map((key) => results.filter((result) => result.task === task && armKey(result) === key));
     const finished = groups.map((group) => group.filter((result) => result.stop === "done"));
     const scored = finished.map((group) => group.filter((result) => result.hidden !== null));
     const planted = finished.map((group) => group.flatMap((result) => (result.planted === undefined || result.planted === null ? [] : [result.planted])));
     const rows: [string, string[]][] = [
       ["Runs", groups.map((group, index) => (group.length === finished[index]!.length ? String(group.length) : `${group.length} (${finished[index]!.length} finished)`))],
-      ["Cost", finished.map((group) => spread(group.map((result) => result.costUsd), usd))],
-      ["Wall minutes", finished.map((group) => spread(group.map((result) => result.wallMs / 60000), (value) => String(Math.round(value))))],
+      ["Cost", groups.map((group) => spread(group.flatMap((result) => result.costUsd ?? []), usd))],
+      ["Unknown cost", groups.map((group) => String(group.filter((result) => result.costUsd === null).length))],
+      ["Completed / attempted", groups.map((group, index) => `${finished[index]!.length}/${group.length}`)],
+      ["Stop reasons", groups.map((group) => byKind(group.map((result) => ({ kind: result.stop }))))],
+      ["Labelled-agent active minutes", groups.map((group) => spread(group.flatMap((result) => result.activeMs === undefined ? [] : [result.activeMs / 60000]), (value) => value.toFixed(1)))],
+      ["Wall minutes", groups.map((group) => spread(group.map((result) => result.wallMs / 60000), (value) => String(Math.round(value))))],
       ["Wall minutes with the user's time", finished.map((group) => spread(group.flatMap((result) => result.wallMinutesWithUser ?? []), (value) => String(Math.round(value))))],
       ["Cards after approval", finished.map((group) => spread(group.flatMap((result) => result.cardsAfterApproval ?? []), String))],
       ["User minutes modelled", finished.map((group) => spread(group.flatMap((result) => result.userMinutesModelled ?? []), (value) => String(Math.round(value))))],
       ["Preferences before approval", finished.map((group) => spread(group.flatMap((result) => result.preferences?.beforeApproval ?? []), String))],
       ["Preferences after approval", finished.map((group) => spread(group.flatMap((result) => result.preferences?.afterApproval ?? []), String))],
-      ["Hidden passed", scored.map((group) => spread(group.map((result) => result.hidden?.passed ?? 0), String))],
+      ["Hidden passed (completed runs only)", scored.map((group) => spread(group.map((result) => result.hidden?.passed ?? 0), String))],
+      ["Questions (all attempts)", groups.map((group) => spread(group.map((result) => result.questions.asked), String))],
+      ["Conformance (all attempts)", groups.map((group) => byKind(group.flatMap((result) => result.conformance)))],
+      ["Card failures (all attempts)", groups.map((group) => byKind(group.flatMap((result) => result.cardFailures)))],
+      ...(["input", "output", "cacheRead", "cacheWrite"] as const).map((field): [string, string[]] => [`Total ${field} tokens (known runs)`, groups.map((group) => spread(group.flatMap((result) => result.usage === undefined || result.usage.length === 0 || result.usage.some((agent) => agent.tokens === null) ? [] : [result.usage.reduce((sum, agent) => sum + (agent.tokens?.[field] ?? 0), 0)]), tokens))]),
       ["Owner peak context", finished.map((group) => spread(group.flatMap((result) => result.ownerPeakContextTokens ?? []), tokens))],
-      ["Cost per hidden test passed", scored.map((group) => spread(group.flatMap((result) => (result.hidden !== null && result.hidden.passed > 0 ? [result.costUsd / result.hidden.passed] : [])), usd))],
+      ["Cost per hidden test passed", scored.map((group) => spread(group.flatMap((result) => (result.hidden !== null && result.hidden.passed > 0 && result.costUsd !== null ? [result.costUsd / result.hidden.passed] : [])), usd))],
     ];
     const total = planted.flat()[0]?.total;
     if (total !== undefined) rows.push([`Planted caught (of ${total})`, planted.map((group) => spread(group.map((entry) => entry.caught), String))]);
