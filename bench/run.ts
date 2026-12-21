@@ -10,13 +10,13 @@ import { join, resolve } from "node:path";
 
 import { playwrightFor, startDecider, type DeciderMode } from "./decider.ts";
 import { BENCH_ROOT, cleanup, ensureDirectory, installPlugin, makePluginCopy, makeThrowaway, paseoArgs, pickPort, rpc, scratchDirectory, seedRepository, startDaemon, waitForThreads, type Throwaway } from "./daemon.ts";
-import { run } from "./process.ts";
+import { cancelCommands, resetCommandCancellation, run } from "./process.ts";
 import { ownerBlockedLine } from "./blocked.ts";
 import { briefFor, installOwnerPytest, isPythonTask, ownerEnvArguments } from "./python-task.ts";
 import { DEFAULT_USER_MINUTES_PER_CARD, conformanceOf, countPermissions, countRecords, loggedViolations, runHidden, scoreCards, scoreQuestions, scoreStats, type TicketStatsLike } from "./score.ts";
 import type { ResultFile } from "./report.ts";
 import { applyVariant, parseVariant, type InstructionManifest, type Variant } from "./variants.ts";
-import { launchSettings } from "./launch.ts";
+import { launchSettings, ownerExecutionRecord } from "./launch.ts";
 import { createUsageLedger } from "./usage.ts";
 import { accounting, telemetryExpired } from "./accounting.ts";
 
@@ -148,7 +148,12 @@ async function main(): Promise<void> {
     return cleaning;
   };
   let interrupted = false;
-  const onSignal = (signal: string): void => { interrupted = true; runLog(`${signal}: stopping this attempt`); };
+  const onSignal = (signal: string): void => {
+    if (interrupted) return;
+    interrupted = true;
+    runLog(`${signal}: stopping this attempt`);
+    cancelCommands();
+  };
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   signals.forEach((signal) => process.on(signal, onSignal));
   const checkpoint = (): void => { if (interrupted) throw new Error("run interrupted"); };
@@ -187,7 +192,7 @@ async function main(): Promise<void> {
   });
   save(base());
   try {
-    await waitForThreads(runLog);
+    await waitForThreads(runLog, () => interrupted);
     checkpoint();
     throwaway.home = scratchDirectory(throwaway, "home");
     ledger = createUsageLedger(throwaway.home);
@@ -256,7 +261,7 @@ async function main(): Promise<void> {
     expected.add(ownerId);
     capture();
     checkpoint();
-    await run(join(BENCH_ROOT, "bin", "taro"), ["ticket", "edit", ticket, "--append-notes", `EXECUTION ${new Date().toISOString().slice(0, 16)}Z — owner ${ownerId}, model ${options.ownerModel}, workspace ${workspaceId}, worktree ${workspace.cwd ?? ""}, branch taro/${slug}, host bench`, "--tracker", tracker]);
+    await run(join(BENCH_ROOT, "bin", "taro"), ["ticket", "edit", ticket, "--append-notes", ownerExecutionRecord({ ownerId, model: options.ownerModel, workspaceId, cwd: workspace.cwd ?? "", branch: `taro/${slug}` }, new Date()), "--tracker", tracker]);
     runLog(`owner ${ownerId} started in ${workspaceId}`);
 
     decider = startDecider({ throwaway, ownerAgentId: ownerId, project: PROJECT, ticket, tracker, spec: readFileSync(join(taskDirectory, "spec.md"), "utf8"), brief, mode: options.decider, playwright: options.playwright, out: options.out, log: runLog, beforeDeleteAgent: (id) => { expected.add(id); capture(); } });
@@ -306,6 +311,7 @@ async function main(): Promise<void> {
   } finally {
     // Mark the decider stopped before cancelling agents: no retry may start paid work after a cap.
     const closing = decider?.stop().catch(() => undefined) ?? Promise.resolve();
+    resetCommandCancellation();
     try {
       // Capture before archive, and again afterwards for native session ids flushed on shutdown.
       capture();

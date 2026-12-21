@@ -128,3 +128,12 @@ describe("accounting across agent lifecycles", () => {
     } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 });
+
+import { hostname } from "node:os";
+import { ownerExecutionRecord } from "./launch.ts";
+import { executionMachine } from "../shared/execution.ts";
+import { sameHost } from "../shared/host-name.ts";
+it("writes an execution host the plugin's acceptance gate recognizes as local", () => {
+  const note = ownerExecutionRecord({ ownerId: "owner", model: "claude/claude-haiku-5-5", workspaceId: "workspace", cwd: "/tmp/notes-app", branch: "taro/na-1" }, new Date("2026-01-01T00:00:00Z"));
+  expect(sameHost(executionMachine(note) ?? "", "named-host", hostname())).toBe(true);
+});

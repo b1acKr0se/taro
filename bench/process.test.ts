@@ -24,3 +24,19 @@ it("kills an unresponsive child after its grace period", async () => {
   expect(result.timedOut).toBe(true);
   expect(result.code).toBeNull();
 });
+
+it("cancels pending and subsequent CLI requests until cleanup resets the scope", async () => {
+  const { cancelCommands, resetCommandCancellation } = await import("./process.ts");
+  const pending = run(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { timeoutMs: 5000 });
+  const timer = setTimeout(() => cancelCommands(), 200);
+  const started = Date.now();
+  try {
+    await expect(pending).rejects.toThrow("interrupted");
+    await expect(run(process.execPath, ["-e", "process.exit(0)"])).rejects.toThrow("interrupted");
+    expect(Date.now() - started).toBeLessThan(2000);
+  } finally {
+    clearTimeout(timer);
+    resetCommandCancellation();
+  }
+  expect((await run(process.execPath, ["-e", "process.exit(0)"])).code).toBe(0);
+});
