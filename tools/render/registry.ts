@@ -14,5 +14,6 @@ export const FIXTURE_NAMES: Record<string, string[]> = {
   "delivery-sheet": ["long", "short"],
   "delivery-sheet-phone": ["long", "short"],
   "accept-sheet": ["before-desktop", "after-desktop", "before-phone", "after-phone"],
+  "archived-footer": ["archived-owner", "archived-reviewer", "live-owner"],
   "accept-bar": ["before", "ready", "not-ready", "details"],
 };

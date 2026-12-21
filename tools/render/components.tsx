@@ -2,7 +2,7 @@
 import type { ReactElement } from "react";
 import { ScrollView, Text, View } from "react-native";
 
-import { AcceptanceCard, AcceptNow } from "../../client/acceptance-card";
+import { AcceptanceCard, AcceptNow, RelaunchOwnerButton } from "../../client/acceptance-card";
 import { AcceptBar, DeliverySheet } from "../../client/accept-bar";
 import { ProjectBoard } from "../../client/board";
 import { DecisionCard } from "../../client/decision-card";
@@ -118,6 +118,42 @@ export const COMPONENTS: Record<string, Mountable> = {
           </View>
         ),
         rpc: { "taro.ticket.load": () => ({ ...detail("default"), finalSummary: LONG_DELIVERY }) },
+      };
+    },
+  },
+  // TR-322: the foot of an archived owner's or reviewer's chat, and a live owner's, with the delivery panel.
+  "archived-footer": {
+    fixtures: FIXTURE_NAMES["archived-footer"] ?? [],
+    width: 390,
+    mount(fixture, theme) {
+      const card = TICKET_CARD_FIXTURES.default;
+      if (!card) throw new Error("no ticket-card fixture default");
+      const colors = THEMES[theme].colors;
+      const archived = fixture !== "live-owner";
+      const who = fixture === "archived-reviewer" ? "Reviewer" : "Owner";
+      return {
+        element: (
+          <View style={{ backgroundColor: colors.surface0 }}>
+            <View style={{ padding: 12, gap: 2 }}>
+              <Text style={{ color: colors.foregroundMuted, fontSize: 11 }}>{who}</Text>
+              <Text style={{ color: colors.foreground, fontSize: 14 }}>{who === "Owner" ? "Delivered: the pull request is ready and the checks pass." : "Review done: no blocking findings; two nits noted."}</Text>
+            </View>
+            <View style={{ padding: 12, borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.surface1, gap: 8 }}>
+              <AcceptBar
+                ticket={card.id}
+                label={`${card.id} is ready to accept`}
+                ready
+                note="Accept merges the pull request now. Request changes (in Details) sends your words to the owner, or starts a fresh one if none is alive."
+                relaunch={archived ? <RelaunchOwnerButton card={card} project="notes-app" theme={THEMES[theme]} onChanged={() => {}} /> : undefined}
+                accept={<AcceptNow card={card} project="notes-app" theme={THEMES[theme]} onChanged={() => {}} />}
+                onDetails={() => {}}
+                theme={THEMES[theme]}
+              />
+              <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>{archived ? `Finished — this ${who.toLowerCase()} is archived; its conversation is read-only.` : `Talk to ${card.id}'s owner…`}</Text>
+            </View>
+          </View>
+        ),
+        rpc: { "taro.ticket.load": () => detail("default") },
       };
     },
   },
