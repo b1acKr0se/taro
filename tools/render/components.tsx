@@ -143,7 +143,7 @@ export const COMPONENTS: Record<string, Mountable> = {
                 ticket={card.id}
                 label={`${card.id} is ready to accept`}
                 ready
-                note="Accept merges the pull request now. Request changes (in Details) sends your words to the owner, or starts a fresh one if none is alive."
+                note="Accept finishes the ticket, merging its work where the project merges. Request changes (in Details) sends your words to the owner, or starts a fresh one if none is alive."
                 relaunch={archived ? <RelaunchOwnerButton card={card} project="notes-app" theme={THEMES[theme]} onChanged={() => {}} /> : undefined}
                 accept={<AcceptNow card={card} project="notes-app" theme={THEMES[theme]} onChanged={() => {}} />}
                 onDetails={() => {}}
