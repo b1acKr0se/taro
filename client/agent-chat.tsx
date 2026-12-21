@@ -1094,7 +1094,7 @@ export function AgentChat({
             {delivery === undefined ? null : (
               // A finished agent's chat still ends in the ticket's next step (TR-322).
               <View style={{ width: "100%", maxWidth: CHAT_MAX_WIDTH, alignSelf: "center", paddingHorizontal: paneGutter(compact), paddingTop: SPACE.md }}>
-                <AcceptBar label={delivery.label} ready={delivery.ready} accept={delivery.accept} relaunch={delivery.relaunch} onDetails={() => setDetailsOpen(true)} theme={theme} />
+                <AcceptBar ticket={delivery.ticket} label={delivery.label} ready={delivery.ready} accept={delivery.accept} relaunch={delivery.relaunch} onDetails={() => setDetailsOpen(true)} theme={theme} />
               </View>
             )}
             <View style={styles.readOnly}>
@@ -1111,7 +1111,7 @@ export function AgentChat({
           <View style={styles.composer}>
             {delivery === undefined ? null : (
               // The delivery's bar (TR-320): Accept at hand, and Details for the full card; never drawn in the chat.
-              <AcceptBar label={delivery.label} ready={delivery.ready} accept={delivery.accept} relaunch={delivery.relaunch} onDetails={() => setDetailsOpen(true)} theme={theme} />
+              <AcceptBar ticket={delivery.ticket} label={delivery.label} ready={delivery.ready} accept={delivery.accept} relaunch={delivery.relaunch} onDetails={() => setDetailsOpen(true)} theme={theme} />
             )}
             {places?.first === null || places === null || firstOnScreen ? null : (
               <Pressable accessibilityRole="button" accessibilityLabel={`Show the question: ${places.first.question}`} style={styles.quick} onPress={jumpToFirst}>

@@ -19,10 +19,11 @@ import { IconButton } from "./ui";
 
 /**
  * The delivery panel above the message box (TR-322): an accent rule and a header of its own, so it does
- * not read as a question or approval card, kept to one row (TR-324). `relaunch` is given only while no
+ * not read as a question or approval card, laid out like the question card (TR-324). `relaunch` is given only while no
  * owner is alive, with the reason beside it; what Accept and Request changes do is in the sheet.
  */
 export function AcceptBar({
+  ticket,
   label,
   ready,
   accept,
@@ -30,6 +31,7 @@ export function AcceptBar({
   relaunch,
   theme,
 }: {
+  ticket: string;
   label: string;
   ready: boolean;
   accept: ReactNode;
@@ -40,13 +42,24 @@ export function AcceptBar({
   const { colors } = theme;
   const tone = ready ? colors.accent : colors.statusWarning;
   const small = { color: colors.foregroundMuted, fontSize: FONT_SIZE.caption, lineHeight: lineHeightFor(FONT_SIZE.caption) };
+  // The question card's frame (head, line, buttons) in the delivery's own colour, so it reads as that card's sibling (TR-324).
   return (
-    <View style={{ borderLeftWidth: 2, borderLeftColor: tone, borderRadius: 8, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md, gap: SPACE.sm, backgroundColor: colors.surface0 }}>
+    <View style={{ borderWidth: 1, borderColor: withAlpha(tone, 0.55), borderRadius: 10, padding: SPACE.md, gap: SPACE.sm, backgroundColor: withAlpha(tone, 0.08) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm }}>
-        <Icon name={ready ? "PackageCheck" : "PackageX"} size={13} color={tone} />
-        <Text style={{ flex: 1, color: tone, fontSize: FONT_SIZE.caption, lineHeight: lineHeightFor(FONT_SIZE.caption), fontWeight: "600" }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tone }} />
+        <Text style={{ flex: 1, color: colors.foregroundMuted, fontSize: FONT_SIZE.caption, fontWeight: "600" }} numberOfLines={1}>
+          {`Delivery · ${ticket}`}
+        </Text>
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: SPACE.sm }}>
+        <View style={{ width: 14, paddingTop: (lineHeightFor(FONT_SIZE.body) - 13) / 2 }}>
+          <Icon name={ready ? "PackageCheck" : "PackageX"} size={13} color={tone} />
+        </View>
+        <Text style={{ flex: 1, minWidth: 0, color: colors.foreground, fontSize: FONT_SIZE.body, fontWeight: "600", lineHeight: lineHeightFor(FONT_SIZE.body) }}>
           {ready ? "Ready to accept" : "Not ready to accept"}
         </Text>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm, alignItems: "center" }}>
         {ready ? accept : null}
         <Pressable accessibilityRole="button" accessibilityLabel={`Details: ${label}`} style={rowButtonStyle(colors)} onPress={onDetails}>
           <Text style={{ color: colors.accent, fontSize: FONT_SIZE.caption, lineHeight: labelLineHeightFor(FONT_SIZE.caption), fontWeight: "600" }}>Details</Text>
