@@ -1,7 +1,8 @@
 /**
  * Serves an image file to the client, which cannot read the daemon's disk. Only from the
- * directories that hold images Taro shows — evidence, images the user sent, and Paseo's copies of
- * images an agent read — so a chat cannot be used to read any other file.
+ * directories that hold images Taro shows — evidence, images the user sent, Paseo's copies of
+ * images an agent read, and the system tmp directory, where agents keep the scratch images they
+ * view — so a chat cannot be used to read any other file.
  */
 import { readdir, realpath, stat, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -26,10 +27,12 @@ export interface ImageRoots {
   fixed: string[];
   /** Where Paseo writes `paseo-attachments-*` directories. */
   attachmentsParent: string;
+  /** An agent views the images it renders in a scratch folder here (`mktemp -d`), which Paseo shows and so must Taro. */
+  scratch: string;
 }
 
 export function defaultImageRoots(): ImageRoots {
-  return { fixed: [evidenceDirectory(), sentImagesDirectory()], attachmentsParent: tmpdir() };
+  return { fixed: [evidenceDirectory(), sentImagesDirectory()], attachmentsParent: tmpdir(), scratch: tmpdir() };
 }
 
 export function mimeTypeFor(path: string): string | null {
@@ -73,7 +76,7 @@ async function allowedRoots(roots: ImageRoots): Promise<string[]> {
   const attachments = await readdir(roots.attachmentsParent, { withFileTypes: true })
     .then((entries) => entries.filter((entry) => entry.isDirectory() && entry.name.startsWith("paseo-attachments-")).map((entry) => join(roots.attachmentsParent, entry.name)))
     .catch(() => [] as string[]);
-  const resolved = await Promise.all([...roots.fixed, ...attachments].map((root) => realOrNull(root)));
+  const resolved = await Promise.all([...roots.fixed, roots.scratch, ...attachments].map((root) => realOrNull(root)));
   return resolved.filter((root): root is string => root !== null);
 }
 

@@ -23,7 +23,7 @@ beforeEach(async () => {
   attachments = join(base, "tmp", "paseo-attachments-abc");
   outside = join(base, "outside");
   await Promise.all([evidence, images, attachments, outside, join(base, "tmp", "other")].map((directory) => mkdir(directory, { recursive: true })));
-  roots = { fixed: [evidence, images], attachmentsParent: join(base, "tmp") };
+  roots = { fixed: [evidence, images], attachmentsParent: join(base, "tmp"), scratch: join(base, "tmp") };
 });
 
 afterEach(async () => {
@@ -55,11 +55,23 @@ describe("readImage", () => {
     expect(unsized).not.toHaveProperty("height");
   });
 
-  it("refuses a path outside the allowed roots, including a tmp directory not named paseo-attachments-*", async () => {
+  it("serves an agent's scratch image in a tmp folder not named paseo-attachments-*, by path and as a file:// URI", async () => {
+    const scratch = join(base, "tmp", "gt-art.Ab12Cd");
+    await mkdir(scratch, { recursive: true });
+    await writeFile(join(scratch, "haul.png"), PNG);
+    expect((await readImage(join(scratch, "haul.png"), roots))?.mimeType).toBe("image/png");
+    expect((await readImage(pathToFileURL(join(scratch, "haul.png")).href, roots))?.mimeType).toBe("image/png");
+  });
+
+  it("refuses a path outside the allowed roots", async () => {
     await writeFile(join(outside, "shot.png"), PNG);
-    await writeFile(join(base, "tmp", "other", "shot.png"), PNG);
     expect(await readImage(join(outside, "shot.png"), roots)).toBeNull();
-    expect(await readImage(join(base, "tmp", "other", "shot.png"), roots)).toBeNull();
+  });
+
+  it("refuses a symlink in tmp that points outside it", async () => {
+    await writeFile(join(outside, "secret.png"), PNG);
+    await symlink(join(outside, "secret.png"), join(base, "tmp", "other", "link.png"));
+    expect(await readImage(join(base, "tmp", "other", "link.png"), roots)).toBeNull();
   });
 
   it("refuses a symlink inside a root that points outside", async () => {
