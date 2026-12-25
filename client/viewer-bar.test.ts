@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { captionOf, viewerBarText } from "./viewer-bar";
+import { captionOf, isFallbackCaption, viewerBarText } from "./viewer-bar";
 
 describe("viewerBarText", () => {
   it("names the option and the position, the caption under them", () => {
@@ -20,5 +20,18 @@ describe("viewerBarText", () => {
     expect(captionOf("")).toBe("Image");
     expect(captionOf("  ")).toBe("Image");
     expect(viewerBarText({ alt: "", index: 0, count: 1 }).caption).toBe("Image");
+  });
+});
+
+describe("isFallbackCaption", () => {
+  it("is true for empty alt text and the fallback name, however spelt", () => {
+    expect(isFallbackCaption("")).toBe(true);
+    expect(isFallbackCaption("  ")).toBe(true);
+    expect(isFallbackCaption("Image")).toBe(true);
+    expect(isFallbackCaption(" image ")).toBe(true);
+  });
+  it("is false for a real description", () => {
+    expect(isFallbackCaption("Login screen")).toBe(false);
+    expect(isFallbackCaption("Image of the login screen")).toBe(false);
   });
 });

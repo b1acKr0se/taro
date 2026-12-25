@@ -24,7 +24,7 @@ import { canCopyThumbnails, copyKey, copySizeFor, drawnUri, settledCopy, thumbna
 import { naturalFrame, thumbnailFrame } from "./thumbnail-size";
 import { withAlpha } from "./tint";
 import { FONT_SIZE, lineHeightFor } from "./type-scale";
-import { captionOf, viewerBarText } from "./viewer-bar";
+import { captionOf, isFallbackCaption, viewerBarText } from "./viewer-bar";
 import { isMacDesktopShell, windowControlsInset } from "./window-chrome";
 import {
   DOUBLE_TAP_MS,
@@ -203,7 +203,7 @@ export function ImageThumbnail({
         <ImageGallery images={images} start={open ? Math.min(Math.max(0, index), images.length - 1) : null} onClose={() => setOpen(false)} />
       </>
     );
-  if (!captioned || alt.trim() === "") return shown;
+  if (!captioned || isFallbackCaption(alt)) return shown;
   return (
     // A portrait shot is narrow: its caption gets room for a few words a line, the shot at its left.
     <View style={{ width: Math.max(frame.width, CAPTION_MIN_WIDTH), maxWidth: "100%", gap: SPACE.xxs }}>

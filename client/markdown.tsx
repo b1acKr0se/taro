@@ -297,6 +297,7 @@ function renderBlocks(blocks: readonly Block[], styles: MarkdownStyles, context:
                 set={context.images.map((each) => ({ source: each.src, alt: each.alt }))}
                 index={context.images.indexOf(image)}
                 natural
+                captioned
               />
             ))}
           </View>
