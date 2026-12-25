@@ -4,6 +4,7 @@ import { sourceOf } from "./image-source";
 
 describe("sourceOf", () => {
   it("reads a daemon file through the plugin", () => {
+    expect(sourceOf("sandbox:/mnt/data/shot.png")).toEqual({ kind: "local", path: "sandbox:/mnt/data/shot.png" });
     expect(sourceOf("/home/user/project/shot.png")).toEqual({ kind: "local", path: "/home/user/project/shot.png" });
     expect(sourceOf("file:///home/user/project/shot.png")).toEqual({ kind: "local", path: "file:///home/user/project/shot.png" });
   });

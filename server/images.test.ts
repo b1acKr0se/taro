@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { MAX_IMAGE_BYTES, readImage, type ImageRoots } from "./images";
+import { MAX_IMAGE_BYTES, localPathOf, readImage, type ImageRoots } from "./images";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -23,7 +23,7 @@ beforeEach(async () => {
   attachments = join(base, "tmp", "paseo-attachments-abc");
   outside = join(base, "outside");
   await Promise.all([evidence, images, attachments, outside, join(base, "tmp", "other")].map((directory) => mkdir(directory, { recursive: true })));
-  roots = { fixed: [evidence, images], attachmentsParent: join(base, "tmp"), scratch: join(base, "tmp") };
+  roots = { fixed: [evidence, images], attachmentsParent: join(base, "tmp"), scratch: join(base, "tmp"), codexData: join(base, "mnt-data") };
 });
 
 afterEach(async () => {
@@ -61,6 +61,22 @@ describe("readImage", () => {
     await writeFile(join(scratch, "haul.png"), PNG);
     expect((await readImage(join(scratch, "haul.png"), roots))?.mimeType).toBe("image/png");
     expect((await readImage(pathToFileURL(join(scratch, "haul.png")).href, roots))?.mimeType).toBe("image/png");
+  });
+
+  it("serves a Codex file from its data folder, named by path, file:// or sandbox:, and refuses a link out of it", async () => {
+    const data = join(base, "mnt-data");
+    await mkdir(data, { recursive: true });
+    await writeFile(join(data, "fleet.png"), PNG);
+    await writeFile(join(outside, "secret.png"), PNG);
+    await symlink(join(outside, "secret.png"), join(data, "link.png"));
+    expect((await readImage(join(data, "fleet.png"), roots))?.mimeType).toBe("image/png");
+    expect((await readImage(pathToFileURL(join(data, "fleet.png")).href, roots))?.mimeType).toBe("image/png");
+    expect((await readImage(`sandbox:${join(data, "fleet.png")}`, roots))?.mimeType).toBe("image/png");
+    expect(await readImage(join(data, "link.png"), roots)).toBeNull();
+    expect(localPathOf("sandbox:/mnt/data/a.png")).toBe("/mnt/data/a.png");
+    expect(localPathOf("sandbox:///mnt/data/a.png")).toBe("/mnt/data/a.png");
+    expect(localPathOf("sandbox:mnt/data/a.png")).toBe("/mnt/data/a.png");
+    expect(await readImage("sandbox:/etc/passwd.png", roots)).toBeNull();
   });
 
   it("refuses a path outside the allowed roots", async () => {

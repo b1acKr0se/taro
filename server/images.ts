@@ -1,8 +1,8 @@
 /**
  * Serves an image file to the client, which cannot read the daemon's disk. Only from the
  * directories that hold images Taro shows — evidence, images the user sent, Paseo's copies of
- * images an agent read, and the system tmp directory, where agents keep the scratch images they
- * view — so a chat cannot be used to read any other file.
+ * images an agent read, the system tmp directory, where agents keep the scratch images they
+ * view, and `/mnt/data`, where Codex agents write what they present — so a chat cannot be used to read any other file.
  */
 import { readdir, realpath, stat, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -29,10 +29,12 @@ export interface ImageRoots {
   attachmentsParent: string;
   /** An agent views the images it renders in a scratch folder here (`mktemp -d`), which Paseo shows and so must Taro. */
   scratch: string;
+  /** Where Codex owners write the files they present (`/mnt/data`, the name ChatGPT's sandbox uses). */
+  codexData: string;
 }
 
 export function defaultImageRoots(): ImageRoots {
-  return { fixed: [evidenceDirectory(), sentImagesDirectory()], attachmentsParent: tmpdir(), scratch: tmpdir() };
+  return { fixed: [evidenceDirectory(), sentImagesDirectory()], attachmentsParent: tmpdir(), scratch: tmpdir(), codexData: "/mnt/data" };
 }
 
 export function mimeTypeFor(path: string): string | null {
@@ -41,6 +43,11 @@ export function mimeTypeFor(path: string): string | null {
 
 /** A `file://` URI (segments %-encoded) or an absolute path, as an absolute path; null for anything else. */
 export function localPathOf(source: string): string | null {
+  if (source.startsWith("sandbox:")) {
+    // Codex writes `sandbox:/mnt/data/x.png`, with one to three slashes after the colon.
+    const path = source.slice("sandbox:".length).replace(/^\/*/, "/");
+    return isAbsolute(path) ? path : null;
+  }
   if (source.startsWith("file://")) {
     try {
       return fileURLToPath(source);
@@ -76,7 +83,7 @@ async function allowedRoots(roots: ImageRoots): Promise<string[]> {
   const attachments = await readdir(roots.attachmentsParent, { withFileTypes: true })
     .then((entries) => entries.filter((entry) => entry.isDirectory() && entry.name.startsWith("paseo-attachments-")).map((entry) => join(roots.attachmentsParent, entry.name)))
     .catch(() => [] as string[]);
-  const resolved = await Promise.all([...roots.fixed, roots.scratch, ...attachments].map((root) => realOrNull(root)));
+  const resolved = await Promise.all([...roots.fixed, roots.scratch, roots.codexData, ...attachments].map((root) => realOrNull(root)));
   return resolved.filter((root): root is string => root !== null);
 }
 
