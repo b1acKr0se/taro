@@ -318,7 +318,7 @@ describe("the rpc decider", () => {
   const card = (overrides: Partial<OpenDecision>): OpenDecision => ({ key: "NA-1:q", id: "q", question: "Which id?", why: "", blocking: true, status: "open", askedAt: "2026-01-05T10:00:00Z", options: [{ label: "A" }, { label: "B" }], recommended: "B", reason: "", ...overrides });
 
   /** Runs the decider over fake daemon calls until `done` says so; returns what it sent and logged. */
-  async function drive(decisions: OpenDecision[], reply: string, failFirstAnswer = false) {
+  async function drive(decisions: OpenDecision[], reply: string, failFirstAnswer = false, interruptLaunch = false) {
     const out = mkdtempSync(join(tmpdir(), "decider-test."));
     const sent: { method: string; input: Record<string, unknown> }[] = [];
     const commands: string[][] = [];
@@ -336,6 +336,7 @@ describe("the rpc decider", () => {
     let nonce = "";
     const fakeRun = async (_command: string, args: readonly string[]) => {
       commands.push([...args]);
+      if (args[0] === "run" && interruptLaunch) throw new Error("benchmark command interrupted");
       if (args[0] === "run") nonce = /REPLY (\w+)/.exec(String(args[args.length - 1]))?.[1] ?? "";
       if (args[0] === "run") return { code: 0, stdout: '{"agentId": "agent-1"}', stderr: "" };
       if (args[0] === "logs") return { code: 0, stdout: `REPLY ${nonce}\nchoice: ${reply}\ntext:\npreference: none\nbrief: no\n`, stderr: "" };
@@ -344,6 +345,7 @@ describe("the rpc decider", () => {
     const decider = startDecider({
       throwaway: { home: "/tmp/h", port: 6899, deciderDirectory: "/tmp/d" } as never,
       project: "p", ticket: "NA-1", tracker: out, spec: "spec", brief: "brief", out, log: () => undefined,
+      beforeDeleteAgent: (id) => { commands.push(["capture", id]); },
       deps: { rpc: fakeRpc, run: fakeRun as never, pollMs: 1 },
     });
     await new Promise((resolveWait) => setTimeout(resolveWait, 300));
@@ -352,6 +354,11 @@ describe("the rpc decider", () => {
     rmSync(out, { recursive: true, force: true });
     return { sent, commands, events };
   }
+
+  it("retains an unknown launch when cancellation prevents receiving its agent id", async () => {
+    const { commands } = await drive([card({})], "A", false, true);
+    expect(commands).toContainEqual(["capture", "unidentified decider launch"]);
+  });
 
   it("rule_answers_approval_and_accept_without_model", async () => {
     const { sent, commands, events } = await drive([card({ key: "NA-1:scope-approval", id: "scope-approval", question: "Approve the plan?", options: [{ label: "Approve" }, { label: "Request changes" }], recommended: "Approve" })], "Request changes");
@@ -369,7 +376,9 @@ describe("the rpc decider", () => {
 
   it("answers_a_matching_reply_over_rpc_with_no_browser", async () => {
     // No playwright option and no page: any browser use would throw.
-    const { sent, events } = await drive([card({})], "A");
+    const { sent, events, commands } = await drive([card({})], "A");
+    const deletion = commands.findIndex((args) => args[0] === "delete");
+    expect(commands[deletion - 1]).toEqual(["capture", "agent-1"]);
     expect(sent.filter((call) => call.method === "taro.decision.answer").map((call) => call.input.label)).toEqual(["A"]);
     expect(events.filter((event) => event.type === "violation")).toEqual([]);
   });
