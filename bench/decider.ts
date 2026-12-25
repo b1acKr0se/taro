@@ -41,8 +41,6 @@ export interface DeciderOptions {
   playwright?: string;
   out: string;
   log: (line: string) => void;
-  /** Capture native session metadata before a completed decider is deleted. */
-  beforeDeleteAgent?: (agentId: string) => void;
   /** Replaces the daemon calls, the command runner and the poll interval (tests). */
   deps?: { rpc?: (throwaway: Throwaway, method: string, input: unknown) => Promise<unknown>; run?: typeof run; pollMs?: number };
 }
@@ -297,7 +295,7 @@ export function isFatalDeciderError(error: unknown): boolean {
   return /no readable reply/.test(error instanceof Error ? error.message : String(error));
 }
 
-/** Deletes a decider agent (it holds the spec in its prompt) and logs a non-zero exit; ordinary command failures return a code, while explicit cancellation rejects. */
+/** Deletes a decider agent (it holds the spec in its prompt) and logs a non-zero exit: `run` never rejects, so a failure shows only in its code. */
 export async function deleteDeciderAgent(runner: (command: string, args: readonly string[], options: { timeoutMs: number }) => Promise<{ code: number | null; stderr: string }>, daemonArgs: readonly string[], agentId: string, log: (line: string) => void): Promise<void> {
   const deleted = await runner("paseo", ["delete", agentId, ...daemonArgs], { timeoutMs: 60_000 });
   if (deleted.code !== 0) log(`decider: paseo delete ${agentId} exited ${deleted.code}: ${deleted.stderr.trim()}`);
@@ -403,25 +401,15 @@ export function startDecider(options: DeciderOptions): { stop: () => Promise<voi
 
   async function askAgent<Reply>(kind: CardKind, card: string, id: string, questions: number | undefined, read: (log: string, nonce: string) => Reply | null): Promise<Reply> {
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      if (stopped) throw new Error("decider stopped");
       const nonce = Math.random().toString(36).slice(2, 10);
       const prompt = deciderPrompt({ kind, card, spec: options.spec, brief: options.brief, history, nonce, ...(questions === undefined ? {} : { questions }) });
       if (attempt === 0) record({ type: "prompt", at: now(), kind, id, text: card });
-      const started = await runCommand("paseo", ["run", "--provider", DECIDER_MODEL, "--mode", "bypassPermissions", "--cwd", options.throwaway.deciderDirectory, "--title", `decider ${id}`, "--json", ...paseoArgs(options.throwaway), prompt], { timeoutMs: 300_000 }).catch((error: unknown) => {
-        // The create request may have reached the daemon even when its CLI was interrupted.
-        options.beforeDeleteAgent?.("unidentified decider launch");
-        throw error;
-      });
+      const started = await runCommand("paseo", ["run", "--provider", DECIDER_MODEL, "--mode", "bypassPermissions", "--cwd", options.throwaway.deciderDirectory, "--title", `decider ${id}`, "--json", ...paseoArgs(options.throwaway), prompt], { timeoutMs: 300_000 });
       const agentId = /"agentId":\s*"([^"]+)"/.exec(started.stdout)?.[1];
-      if (agentId === undefined) {
-        options.beforeDeleteAgent?.("unidentified decider launch");
-        throw new Error("the decider gave no readable reply or agent id; accounting uncertain");
-      }
-      options.beforeDeleteAgent?.(agentId);
+      if (agentId === undefined) continue;
       const logs = await runCommand("paseo", ["logs", agentId, ...paseoArgs(options.throwaway)], { timeoutMs: 60_000 });
       const reply = read(`\n${logs.stdout}`, nonce);
       // The agent holds the spec in its prompt: it must not outlive its answer on the daemon the owner shares.
-      options.beforeDeleteAgent?.(agentId);
       await deleteDeciderAgent(runCommand, paseoArgs(options.throwaway), agentId, options.log);
       if (reply !== null) return reply;
     }
@@ -588,7 +576,6 @@ export function startDecider(options: DeciderOptions): { stop: () => Promise<voi
     counter += 1;
     const number = counter;
     const asked = await askAgent("question", severalCard(decision), decision.id, questions.length, (log, nonce) => parseReplies(log, nonce, questions.length));
-    if (stopped) return;
     const replies = mode === "rpc" ? asked.map((reply, index) => matchedAnswer(questions[index] as OpenQuestion, reply, decision.id)) : asked;
     options.log(`decider: question ${decision.id} → ${replies.map((reply, index) => `${(questions[index] as OpenQuestion).header}: ${reply.choice}`).join("; ")}`);
     const opened = mode === "rpc" ? null : await findCard(first.question);
@@ -647,7 +634,6 @@ export function startDecider(options: DeciderOptions): { stop: () => Promise<voi
     // In rpc mode the plan and the Accept card are answered by rule, without a model call.
     const ruled = mode === "rpc" ? ruleReply(kind) : null;
     const asked = ruled ?? limitedReply(changeRequests, kind, await ask(kind, card, id), approveAction);
-    if (stopped) return;
     const reply = mode === "rpc" && kind === "question" && decision !== null ? matchedAnswer(decision, asked, id) : asked;
     options.log(`decider: ${kind} ${id} → ${reply.choice}${reply.text === "" ? "" : ` (${reply.text.slice(0, 80)})`}`);
     const opened = mode === "rpc" ? null : await findCard(question);

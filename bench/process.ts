@@ -13,17 +13,6 @@ export interface RunResult {
 }
 
 const started = new Map<number, string>();
-const pendingCommands = new Set<() => void>();
-let commandsCancelled = false;
-
-/** Interrupt CLI requests, leaving the daemon alive long enough to stop and account for its agents. */
-export function cancelCommands(): void {
-  commandsCancelled = true;
-  for (const cancel of pendingCommands) cancel();
-}
-
-/** Cleanup starts a new command scope after the interrupted run unwinds. */
-export function resetCommandCancellation(): void { commandsCancelled = false; }
 
 export function startedPids(): [number, string][] {
   return [...started.entries()];
@@ -60,10 +49,9 @@ export function commandEnvironment(extra: Record<string, string | undefined> | u
   return { ...rest, ...extra };
 }
 
-/** Runs a command to its end or timeout. Only explicit benchmark cancellation rejects. */
-export function run(command: string, args: readonly string[], options: { cwd?: string; env?: Record<string, string | undefined>; timeoutMs?: number; input?: string; signal?: AbortSignal; terminationGraceMs?: number } = {}): Promise<RunResult> {
-  if (commandsCancelled) return Promise.reject(new Error("benchmark command interrupted"));
-  return new Promise((resolve, reject) => {
+/** Runs a command to its end (or `timeoutMs`, then its group is killed). Never rejects. */
+export function run(command: string, args: readonly string[], options: { cwd?: string; env?: Record<string, string | undefined>; timeoutMs?: number; input?: string } = {}): Promise<RunResult> {
+  return new Promise((resolve) => {
     const child = spawn(command, args, { cwd: options.cwd, env: commandEnvironment(options.env), detached: true, stdio: ["pipe", "pipe", "pipe"] });
     if (child.pid !== undefined) started.set(child.pid, `${command} ${args.slice(0, 3).join(" ")}`);
     let stdout = "";
@@ -73,35 +61,16 @@ export function run(command: string, args: readonly string[], options: { cwd?: s
     child.stderr?.on("data", (chunk) => (stderr += String(chunk)));
     child.stdin?.on("error", () => undefined);
     child.stdin?.end(options.input ?? "");
-    let killing: ReturnType<typeof setTimeout> | null = null;
-    const terminate = (): void => {
-      if (child.pid === undefined) return;
-      if (options.terminationGraceMs === undefined) killGroup(child.pid, "SIGKILL");
-      else if (killing === null) {
-        killGroup(child.pid, "SIGTERM");
-        killing = setTimeout(() => { if (child.pid !== undefined) killGroup(child.pid, "SIGKILL"); }, options.terminationGraceMs);
-      }
-    };
-    const cancel = (): void => {
+    const timer = options.timeoutMs === undefined ? null : setTimeout(() => {
+      timedOut = true;
       if (child.pid !== undefined) killGroup(child.pid, "SIGKILL");
-      reject(new Error("benchmark command interrupted"));
-    };
-    pendingCommands.add(cancel);
-    const timer = options.timeoutMs === undefined ? null : setTimeout(() => { timedOut = true; terminate(); }, options.timeoutMs);
-    options.signal?.addEventListener("abort", terminate, { once: true });
-    if (options.signal?.aborted === true) terminate();
-    const clear = (): void => {
-      pendingCommands.delete(cancel);
-      if (timer !== null) clearTimeout(timer);
-      if (killing !== null) clearTimeout(killing);
-      options.signal?.removeEventListener("abort", terminate);
-    };
+    }, options.timeoutMs);
     child.on("error", (error) => {
-      clear();
+      if (timer !== null) clearTimeout(timer);
       resolve({ code: null, stdout, stderr: stderr + String(error), timedOut });
     });
     child.on("close", (code) => {
-      clear();
+      if (timer !== null) clearTimeout(timer);
       if (child.pid !== undefined) started.delete(child.pid);
       resolve({ code, stdout, stderr, timedOut });
     });

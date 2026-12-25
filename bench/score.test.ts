@@ -64,8 +64,7 @@ describe("scoreStats", () => {
   };
   it("sums cost per role, keeps the peak context, and times each status", () => {
     const score = scoreStats(stats, new Date("2026-01-05T11:00:00Z"));
-    expect(score.costUsd).toBeNull();
-    expect(score.byRole.implementer?.costUsd).toBeNull();
+    expect(score.costUsd).toBe(5);
     expect(score.byRole.owner).toEqual({ agents: 1, models: ["claude/claude-opus-5-5"], costUsd: 4.5, peakContextTokens: 140000, turns: 12, activeMs: 600000 });
     expect(score.byRole.implementer?.agents).toBe(2);
     expect(score.byRole.implementer?.peakContextTokens).toBe(80000);
