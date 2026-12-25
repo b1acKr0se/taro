@@ -42,7 +42,7 @@ export function scratchDirectory(throwaway: Throwaway, kind: string): string {
 }
 
 /** Waits while the host's thread use is above 85% of its limit (every agent costs about 65 threads). */
-export async function waitForThreads(log: (line: string) => void, interrupted: () => boolean = () => false): Promise<void> {
+export async function waitForThreads(log: (line: string) => void): Promise<void> {
   const read = (name: string): string | null => {
     try {
       return readFileSync(`/sys/fs/cgroup/${name}`, "utf8").trim();
@@ -51,7 +51,6 @@ export async function waitForThreads(log: (line: string) => void, interrupted: (
     }
   };
   for (;;) {
-    if (interrupted()) throw new Error("benchmark interrupted while waiting for threads");
     const current = Number(read("pids.current"));
     const max = Number(read("pids.max"));
     if (!Number.isFinite(current) || !Number.isFinite(max) || max <= 0 || current / max <= 0.85) return;

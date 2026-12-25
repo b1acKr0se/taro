@@ -144,15 +144,15 @@ export interface TicketStatsLike {
 export interface RoleScore {
   agents: number;
   models: string[];
-  costUsd: number | null;
+  costUsd: number;
   /** The largest context any agent of the role reached. */
-  peakContextTokens: number | null;
+  peakContextTokens: number;
   turns: number;
   activeMs: number;
 }
 
 export interface StatsScore {
-  costUsd: number | null;
+  costUsd: number;
   byRole: Record<string, RoleScore>;
   timePerStatusMs: Record<string, number>;
   decisions: number;
@@ -163,16 +163,16 @@ export interface StatsScore {
 /** A ticket's stats as the result reports them. A child's agents count with the parent's, so the sum is the run's cost. */
 export function scoreStats(stats: TicketStatsLike, now: Date): StatsScore {
   const byRole: Record<string, RoleScore> = {};
-  let costUsd: number | null = 0;
+  let costUsd = 0;
   Object.values(stats.agents).forEach((agent) => {
-    const role = byRole[agent.role] ?? { agents: 0, models: [], costUsd: 0 as number | null, peakContextTokens: null as number | null, turns: 0, activeMs: 0 };
+    const role = byRole[agent.role] ?? { agents: 0, models: [], costUsd: 0, peakContextTokens: 0, turns: 0, activeMs: 0 };
     role.agents += 1;
     if (agent.model !== null && !role.models.includes(agent.model)) role.models.push(agent.model);
-    role.costUsd = role.costUsd === null || agent.costUsd === null ? null : role.costUsd + agent.costUsd;
-    if (agent.contextTokens !== null) role.peakContextTokens = Math.max(role.peakContextTokens ?? 0, agent.contextTokens);
+    role.costUsd += agent.costUsd ?? 0;
+    role.peakContextTokens = Math.max(role.peakContextTokens, agent.contextTokens ?? 0);
     role.turns += agent.turns;
     role.activeMs += agent.activeMs;
-    costUsd = costUsd === null || agent.costUsd === null ? null : costUsd + agent.costUsd;
+    costUsd += agent.costUsd ?? 0;
     byRole[agent.role] = role;
   });
   const timePerStatusMs: Record<string, number> = {};
