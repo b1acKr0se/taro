@@ -21,7 +21,7 @@ import { sourceOf, type ImageSource } from "./image-source";
 import { FullScreenModal, SafeArea } from "./safe-area";
 import { SPACE } from "./spacing";
 import { canCopyThumbnails, copyKey, copySizeFor, drawnUri, settledCopy, thumbnailCopy } from "./thumbnail-copy";
-import { thumbnailFrame } from "./thumbnail-size";
+import { naturalFrame, thumbnailFrame } from "./thumbnail-size";
 import { withAlpha } from "./tint";
 import { FONT_SIZE, lineHeightFor } from "./type-scale";
 import { captionOf, viewerBarText } from "./viewer-bar";
@@ -146,6 +146,7 @@ export function ImageThumbnail({
   index = 0,
   captioned = false,
   room,
+  natural = false,
 }: {
   source: string;
   alt: string;
@@ -156,6 +157,8 @@ export function ImageThumbnail({
   height?: number;
   /** The widest the thumbnail may be: wider images shrink to it whole, in their own shape (TR-098). */
   room?: number;
+  /** Draws the image at its natural size, shrunk to the chat's maximum width and height, instead of a thumbnail of `height`. */
+  natural?: boolean;
   /** The images the full-size view moves through (those of one message or evidence record), this one at `index`; alone without. */
   set?: readonly GalleryImage[];
   index?: number;
@@ -166,10 +169,11 @@ export function ImageThumbnail({
   const [open, setOpen] = useState(false);
   const { colors } = theme;
   const label = labelOf(alt);
-  const fitted = thumbnailFrame(size, height, room);
+  const fitted = natural ? naturalFrame(size) : thumbnailFrame(size, height, room);
   const drawn = useThumbnailUri(source, uri, mimeType, size, fitted);
   const frame = {
-    height: fitted.height,
+    // Natural size keeps its shape when the pane is narrower than the image.
+    ...(natural ? { aspectRatio: fitted.width / fitted.height } : { height: fitted.height }),
     width: fitted.width,
     maxWidth: "100%" as const,
     borderRadius: 8,
@@ -194,7 +198,7 @@ export function ImageThumbnail({
     ) : (
       <>
         <Pressable accessibilityRole="imagebutton" accessibilityLabel={`${label}, open full size`} style={frame} onPress={() => setOpen(true)}>
-          <Image source={{ uri: drawn ?? uri }} accessibilityLabel={label} resizeMode={room === undefined ? "cover" : "contain"} resizeMethod={Platform.OS === "android" ? "resize" : undefined} style={{ width: "100%", height: "100%" }} />
+          <Image source={{ uri: drawn ?? uri }} accessibilityLabel={label} resizeMode={room === undefined && !natural ? "cover" : "contain"} resizeMethod={Platform.OS === "android" ? "resize" : undefined} style={{ width: "100%", height: "100%" }} />
         </Pressable>
         <ImageGallery images={images} start={open ? Math.min(Math.max(0, index), images.length - 1) : null} onClose={() => setOpen(false)} />
       </>

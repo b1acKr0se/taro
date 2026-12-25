@@ -30,6 +30,18 @@ export function thumbnailFrame(size: FrameSize | null, height: number, room?: nu
   return { width: Math.min(limit, Math.max(fitted.width, MIN_FRAME_WIDTH)), height: fitted.height };
 }
 
+/** The most an image shown at its natural size in a chat may take, in layout units: larger ones shrink to fit, in their own shape. */
+export const MAX_IMAGE_WIDTH = 480;
+export const MAX_IMAGE_HEIGHT = 480;
+
+/** The frame of an image at its natural size, shrunk (never enlarged) to fit `maxWidth` by `maxHeight`; a shape stand-in while the size is unknown. */
+export function naturalFrame(size: FrameSize | null, maxWidth: number = MAX_IMAGE_WIDTH, maxHeight: number = MAX_IMAGE_HEIGHT): FrameSize {
+  const known = size !== null && size.width > 0 && size.height > 0;
+  const natural = known ? size : { width: maxHeight * UNKNOWN_ASPECT, height: maxHeight };
+  const scale = Math.min(1, maxWidth / natural.width, maxHeight / natural.height);
+  return { width: natural.width * scale, height: natural.height * scale };
+}
+
 /** The width an image in the user's bubble may take: the bubble's share of the chat, less its padding and border on both sides. */
 export function bubbleImageRoom(chatWidth: number, paddingHorizontal: number, borderWidth: number): number {
   return Math.max(0, chatWidth * USER_BUBBLE_SHARE - 2 * (paddingHorizontal + borderWidth));
