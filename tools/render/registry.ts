@@ -1,5 +1,6 @@
 /** Component and fixture names with no React in them, so `tools/render.mjs --list` and its checks run in plain Node. */
 import { FIXTURES as BOARD_FIXTURES } from "./fixtures/board";
+import { SOURCES as CHAT_IMAGE_SOURCES } from "./fixtures/chat-images";
 import { PLANS } from "./fixtures/plan";
 import { FIXTURES as TICKET_CARD_FIXTURES } from "./fixtures/ticket-card";
 
@@ -15,5 +16,6 @@ export const FIXTURE_NAMES: Record<string, string[]> = {
   "delivery-sheet-phone": ["long", "short"],
   "accept-sheet": ["before-desktop", "after-desktop", "before-phone", "after-phone"],
   "archived-footer": ["archived-owner", "archived-reviewer", "live-owner"],
+  "chat-images": Object.keys(CHAT_IMAGE_SOURCES),
   "accept-bar": ["before", "ready", "not-ready", "details"],
 };

@@ -6,6 +6,7 @@ import { AcceptanceCard, AcceptNow, RelaunchOwnerButton } from "../../client/acc
 import { AcceptBar, DeliverySheet } from "../../client/accept-bar";
 import { ProjectBoard } from "../../client/board";
 import { DecisionCard } from "../../client/decision-card";
+import { Markdown } from "../../client/markdown";
 import { PlanBody } from "../../client/plan-body";
 import { PlanDecision, usePlanMarks } from "../../client/plan-card";
 import { TicketCard } from "../../client/ticket-card";
@@ -14,6 +15,7 @@ import type { Card, MockupsView, TicketDetailView } from "../../shared/contracts
 import { parsePlan, type ParsedPlan } from "../../shared/plan";
 import { planEyebrow } from "../../shared/plan-layout";
 import { FIXTURES as BOARD_FIXTURES, PROJECT, SUMMARY } from "./fixtures/board";
+import { SOURCES as CHAT_IMAGE_SOURCES } from "./fixtures/chat-images";
 import { PLANS, TICKET, decision, delivered, detail } from "./fixtures/plan";
 import { card as ticketCard, FIXTURES as TICKET_CARD_FIXTURES } from "./fixtures/ticket-card";
 import { FIXTURE_NAMES } from "./registry";
@@ -265,6 +267,22 @@ export const COMPONENTS: Record<string, Mountable> = {
       return {
         element: <AcceptanceCard card={card} project={PROJECT} theme={THEMES[theme]} compact={false} onChanged={() => {}} />,
         rpc: { "taro.ticket.load": () => delivered(fixture) },
+      };
+    },
+  },
+  // TR-327: images in a chat message at their natural size, shrunk to the maximum, with and without a real caption.
+  "chat-images": {
+    fixtures: FIXTURE_NAMES["chat-images"] ?? [],
+    width: 390,
+    mount(fixture, theme) {
+      const colors = THEMES[theme].colors;
+      return {
+        element: (
+          <View style={{ backgroundColor: colors.surface0, padding: 12 }}>
+            <Markdown source={CHAT_IMAGE_SOURCES[fixture] ?? ""} theme={THEMES[theme]} onOpenLink={() => {}} />
+          </View>
+        ),
+        rpc: {},
       };
     },
   },
