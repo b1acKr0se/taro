@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bubbleImageRoom, MIN_FRAME_WIDTH, thumbnailCopySize, thumbnailFrame, UNKNOWN_ASPECT } from "./thumbnail-size";
+import { bubbleImageRoom, MAX_IMAGE_HEIGHT, MAX_IMAGE_WIDTH, naturalFrame, MIN_FRAME_WIDTH, thumbnailCopySize, thumbnailFrame, UNKNOWN_ASPECT } from "./thumbnail-size";
 
 describe("thumbnailFrame", () => {
   it("shrinks a wide image to the bubble's room, keeping its shape", () => {
@@ -88,5 +88,18 @@ describe("thumbnailCopySize", () => {
     expect(thumbnailCopySize({ width: 0, height: 900 }, { width: 256, height: 160 }, 3)).toBeNull();
     expect(thumbnailCopySize({ width: 1440, height: 900 }, { width: 0, height: 160 }, 3)).toBeNull();
     expect(thumbnailCopySize({ width: 1440, height: 900 }, { width: 256, height: 0 }, 3)).toBeNull();
+  });
+});
+
+describe("naturalFrame", () => {
+  it("keeps a small image at its own size", () => {
+    expect(naturalFrame({ width: 200, height: 100 })).toEqual({ width: 200, height: 100 });
+  });
+  it("shrinks a large image into the maximum, keeping its shape", () => {
+    expect(naturalFrame({ width: 2400, height: 1200 })).toEqual({ width: MAX_IMAGE_WIDTH, height: MAX_IMAGE_WIDTH / 2 });
+    expect(naturalFrame({ width: 600, height: 2400 })).toEqual({ width: MAX_IMAGE_HEIGHT / 4, height: MAX_IMAGE_HEIGHT });
+  });
+  it("uses a placeholder shape while the size is unknown", () => {
+    expect(naturalFrame(null).height).toBeLessThanOrEqual(MAX_IMAGE_HEIGHT);
   });
 });
