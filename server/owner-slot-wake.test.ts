@@ -500,7 +500,8 @@ describe("a change made while the plugin was down or stopping still wakes the ma
     live = [agent("one", "DM-1", "owner", "idle")];
     vi.mocked(listTickets).mockResolvedValue(before);
     await actions.primeStatuses();
-    vi.mocked(projectAgents).mockRejectedValueOnce(new Error("daemon busy"));
+    // The wake-up's recount lists the owners first; the release's listing is the one that fails.
+    vi.mocked(projectAgents).mockImplementationOnce(async () => [...live]).mockRejectedValueOnce(new Error("daemon busy"));
     vi.mocked(listTickets).mockResolvedValue(after);
     await expect(actions.onTrackerChanged(paseo, "demo")).rejects.toThrow("daemon busy");
     expect(told.map((entry) => [entry.ticket, entry.status])).toEqual([["DM-1", "Done"]]);
