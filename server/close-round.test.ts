@@ -98,6 +98,7 @@ describe("Close round", () => {
     const answer = await actions.closeRound(paseo, "notes-app", "TR-7");
     expect(answer).toBe("TR-7 is back in Done; its round 2 owner was stopped. Nothing was merged.");
     expect(archived).toEqual([ROUND_OWNER, IMPLEMENTER]);
+    await actions.workspaceArchivesEnded("notes-app");
     expect(archivedWorkspaces).toEqual(["wks_2"]);
     const detail = await viewTicket(tracker, "TR-7");
     expect(detail.status).toBe("Done");
@@ -175,8 +176,30 @@ describe("Close round", () => {
     await writeTicket({ id: "TR-7" });
     vi.mocked(listTaroAgents).mockResolvedValue([agent(ROUND_OWNER, "owner", "TR-7"), { id: "users-own", status: "idle", workspaceId: "wks_2", labels: {} } as unknown as PaseoAgent]);
     await actions.closeRound(paseo, "notes-app", "TR-7");
+    await actions.workspaceArchivesEnded("notes-app");
     expect(archived).toEqual([ROUND_OWNER, IMPLEMENTER]);
     expect(archivedWorkspaces).toEqual([]);
+  });
+
+  it("answers while Paseo is still archiving the round's workspace, and frees the project's lock", async () => {
+    await writeTicket({ id: "TR-7" });
+    vi.mocked(listTaroAgents).mockResolvedValue([]);
+    const pending: (() => void)[] = [];
+    paseo.workspaces.archive = ((workspaceId: string) =>
+      new Promise<void>((resolve) => {
+        pending.push(() => {
+          archivedWorkspaces.push(workspaceId);
+          resolve();
+        });
+      })) as unknown as PaseoApi["workspaces"]["archive"];
+    expect(await actions.closeRound(paseo, "notes-app", "TR-7")).toBe("TR-7 is back in Done; its round 2 owner was stopped. Nothing was merged.");
+    expect(archivedWorkspaces).toEqual([]);
+    // The lock Close round held is free: a second press is refused at once rather than waiting for the archive.
+    await expect(actions.closeRound(paseo, "notes-app", "TR-7")).rejects.toThrow("TR-7 is Done: its round is over.");
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    pending[0]?.();
+    await actions.workspaceArchivesEnded("notes-app");
+    expect(archivedWorkspaces).toEqual(["wks_2"]);
   });
 
   it("closes the round despite a last note the owner wrote while being stopped", async () => {
