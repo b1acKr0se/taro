@@ -63,6 +63,11 @@ export function returnToNewProject(error: string): void {
   kept.error = error;
 }
 
+/** Whether the picked project has a remote; null for a typed path, which git has not been asked about. */
+function remoteKnown(candidate: PaseoProjectCandidate | null): boolean | null {
+  return candidate === null ? null : candidate.remoteUrl !== null;
+}
+
 export function NewProject({
   theme,
   compact,
@@ -120,6 +125,7 @@ export function NewProject({
         existing={null}
         initial={draft}
         error={error}
+        hasRemote={remoteKnown(listing.data?.projects.find((entry) => entry.repoPath === draft?.repoPath) ?? null)}
         onCreate={create}
         onCancel={() => setPage(kept.picked && draft !== null ? "review" : "list")}
       />
