@@ -13,7 +13,7 @@ Task 1 defines the shared data shapes, interfaces, fixtures and look; a last tas
 ## Design
 <look and feel, wording; what the user said, and what was decided for them>
 - <screen> — `design/mockups/mockup-<screen>-<state>-phone.png`, `design/mockups/mockup-<screen>-<state>-desktop.png`
-<one line per key screen; a project with no screens says so here>
+<one line per key screen, `-dark` added for a second theme; a project with no screens says so here>
 
 ## Technical choices
 - <platform, language, storage, libraries — each with a one-line why>

@@ -50,7 +50,8 @@ describe("the new-project pages", () => {
     expect(page).toContain("each key screen, and the states a flow cannot do without (empty, signed out), on each device the project runs on");
     expect(page).toContain("in each theme the spec has");
     expect(page).toMatch(/HTML and CSS, captured to PNG by a headless browser, never a drawn picture/);
-    expect(page).toContain("`design/mockups/` at the project root, named `mockup-<screen>-<state>-<device>.png`, and copy the PNGs into `$TARO_EVIDENCE/<ID>/`");
+    expect(page).toContain("`design/mockups/` at the project root, named `mockup-<screen>-<state>-<device>.png` (`-dark` added for a second theme), and copy the PNGs into `$TARO_EVIDENCE/<ID>/`");
+    expect(page).toContain("built in HTML as step 4 says but kept only in `$TARO_EVIDENCE/<ID>/`");
     expect(page).toContain("A project with no screens has none.");
     expect(page).toContain("List each mockup as an EVIDENCE screenshot captioned with its screen, state and device, with the coverage and `ux:` lines");
     expect(page).toContain("the Accept card shows them");

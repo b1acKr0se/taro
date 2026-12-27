@@ -13,11 +13,11 @@ This level needs no `complexity-` label, plan card or brainstorm: the user's Acc
 
 1. **Start from the user's answers** in the ticket description.
 2. **Ask only about a real gap** their answers leave: one that changes what gets built, such as a feature they did not mention.
-   A look answer that leaves the style open is one: offer two looks of the main screen as option images (`reference/images.md`), built as step 4 says, and recommend one.
+   A look answer that leaves the style open is one: offer two looks of the main screen as option images (`reference/images.md`), built in HTML as step 4 says but kept only in `$TARO_EVIDENCE/<ID>/`, and recommend one.
 3. **Decide every detail yourself.** Record each as a RULING (`reference/tickets.md`, Records) and write it into the spec's Design.
 4. **Make the mockups** of each key screen, and the states a flow cannot do without (empty, signed out), on each device the project runs on (phone 390×844, desktop 1440×900), in each theme the spec has, with realistic content.
    Build them in HTML and CSS, captured to PNG by a headless browser, never a drawn picture: the tasks build to them.
-   Keep the HTML and PNGs in `design/mockups/` at the project root, named `mockup-<screen>-<state>-<device>.png`, and copy the PNGs into `$TARO_EVIDENCE/<ID>/`.
+   Keep the HTML and PNGs in `design/mockups/` at the project root, named `mockup-<screen>-<state>-<device>.png` (`-dark` added for a second theme), and copy the PNGs into `$TARO_EVIDENCE/<ID>/`.
    A project with no screens has none.
 5. **Write `SPEC.md`** at the project root on your branch (`templates/spec.md`): Design links each screen to its mockups.
    Make each task one owner's work, with a Done when naming checks that owner runs itself.
