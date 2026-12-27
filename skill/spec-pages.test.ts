@@ -44,6 +44,45 @@ describe("the new-project pages", () => {
     expect(skill("reference/new-project.md")).toMatch(/never list them as questions/);
   });
 
+  it("a Shape ticket shows the user mockups: two looks when the style is open, every screen at Accept", () => {
+    const page = skill("levels/shape.md").replace(/\s+/g, " ");
+    expect(page).toContain("If their look answer leaves the style open: on that card, offer two looks of the main screen as option images");
+    expect(page).toContain("each key screen on each device the project runs on");
+    expect(page).toMatch(/HTML and CSS, captured to PNG by a headless browser, never drawn/);
+    expect(page).toContain("`design/mockups/` at the project root");
+    expect(page).toContain("A project with no screens has none.");
+    expect(page).toMatch(/List each mockup as an EVIDENCE screenshot captioned with its screen and device/);
+    expect(page).toContain("the Accept card shows them");
+    expect(page).toMatch(/reads `SPEC.md` and the mockups/);
+    const spec = skill("templates/spec.md");
+    expect(spec).toContain("`design/mockups/<screen>-phone.png`");
+    expect(spec).toContain("- Mockups: <the mockups its screens match, or none>");
+    expect(skill("reference/images.md")).toContain("A `shape` ticket's screens, before any code exists | HTML mockups (`levels/shape.md`)");
+  });
+
+  it("a Shape ticket plans its tasks wide, contracts and fixtures first", () => {
+    const page = skill("levels/shape.md").replace(/\s+/g, " ");
+    expect(page).toContain("Plan the tasks wide");
+    expect(page).toMatch(/Task 1 defines what the others share: data shapes, interfaces, and fixtures/);
+    expect(page).toContain("A task depends only on one whose output no fixture can replace");
+    expect(page).toContain("Keep the longest chain to four tasks.");
+    expect(page).toContain("It reports the longest chain and challenges every link a fixture could replace.");
+    expect(skill("templates/spec.md")).toContain("- Depends on: <tasks whose output no fixture can replace, or none>");
+  });
+
+  it("a spec task builds its screens to their mockups; a different look amends the spec", () => {
+    const page = skill("levels/spec-task.md").replace(/\s+/g, " ");
+    expect(page).toContain("If your section names Mockups: build those screens to match them");
+    expect(page).toContain("a different look is a spec amendment, with the new mockup");
+  });
+
+  it("the manager asks for a look the Shape owner can mock up, and starts that owner on a top-tier model", () => {
+    const page = skill("reference/new-project.md").replace(/\s+/g, " ");
+    expect(page).toContain("look and feel, such as an app or site whose look they like");
+    expect(page).toContain("on a top-tier model: its owner makes the mockups");
+    expect(skill("templates/shape-ticket.md")).toContain("(top tier: it makes the mockups)");
+  });
+
   it("task page conflict rule", () => {
     const page = skill("levels/spec-task.md");
     expect(page).toMatch(/Only three cases/);

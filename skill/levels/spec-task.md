@@ -14,6 +14,8 @@ No brainstorm and no approval: the user approved `SPEC.md` with the Shape ticket
 3. **Check the plan yourself** against the section's Done when: every line has a proof in the plan. The plugin does not lint it.
 4. **Set In Progress** and go on: `taro next <ID>` prints the build page.
 5. **Build**, run the tests and the app, get one independent review and deliver (`phases/review.md`, `phases/delivery.md`).
+   If your section names Mockups: build those screens to match them, and caption each screen's screenshot with the mockup it matches.
+   What a mockup cannot show (real text lengths, states it lacks) is your call; a different look is a spec amendment, with the new mockup.
 
 ## A real conflict
 
