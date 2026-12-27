@@ -474,7 +474,7 @@ function ProjectReview({
           <View style={{ alignSelf: "flex-start" }}><IconButton theme={theme} icon="ArrowLeft" label="Back to all projects" disabled={busy} onPress={onBack} /></View>
           <Text style={{ color: colors.foreground, fontSize: wide ? FONT_SIZE.display : FONT_SIZE.heading, fontWeight: "700" }}>{`Add ${candidate?.name ?? draft.project}`}</Text>
           <Text style={{ color: colors.foregroundMuted, fontSize: FONT_SIZE.body, lineHeight: lineHeightFor(FONT_SIZE.body) }}>
-            Taro filled these in from the repository. Create it now, or change anything first.
+            {notGitYet ? "Taro filled these in with its defaults. Create it now, or change anything first." : "Taro filled these in from the repository. Create it now, or change anything first."}
           </Text>
         </View>
 
@@ -510,7 +510,7 @@ function ProjectReview({
               invalid={problem("ticketPrefix") !== null}
             />
           </Field>
-          <Field theme={theme} wide={wide} label="Base branch" hint={`The repository's default. Work starts from ${branch} and is delivered back to it.`} error={problem("baseBranch")}>
+          <Field theme={theme} wide={wide} label="Base branch" hint={`${notGitYet ? "Taro's default for a new repository." : "The repository's default."} Work starts from ${branch} and is delivered back to it.`} error={problem("baseBranch")}>
             <TextField theme={theme} accessibilityLabel="Base branch" value={draft.baseBranch} onChangeText={(text) => update("baseBranch", text)} invalid={problem("baseBranch") !== null} />
           </Field>
           <Field theme={theme} wide={wide} label="Tickets" hint={canSync ? null : "The repository has no remote, so tickets stay on this machine."}>
