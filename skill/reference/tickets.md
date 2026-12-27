@@ -95,7 +95,7 @@ Records are lines appended to the notes with `--append-notes`.
 | HANDOFF | owner, before compaction or stopping | `templates/handoff.md`, with its line limits |
 | HOLD | manager: a Queued ticket kept waiting on purpose while a slot is free, with the reason | `HOLD 2026-01-05T10:00Z — exclusive rewrite SH-010 first` |
 | RELEASE | manager: the hold's reason is gone | `RELEASE 2026-01-05T12:00Z — SH-010 merged` |
-| RULING | owner, for a call after approval (`roles/owner.md`, "After approval") | `RULING 2026-01-05T10:00Z — <decision> — <why> — <cost if wrong>` |
+| RULING | owner, for a call after approval (`roles/owner.md`, "After approval") or any call in a `shape` ticket | `RULING 2026-01-05T10:00Z — <decision> — <why> — <cost if wrong>` |
 | REVIEW | owner, after a review; one record may cover several rounds | `reference/records.md` |
 | EVIDENCE | owner, before FINAL: what the user sees before Accept. The newest one counts. | `reference/records.md` |
 | PR-TEMPLATE | owner: why the default pull-request body (`templates/pull-request.md`) does not fit; clears the plugin's warning | `PR-TEMPLATE 2026-01-05T10:00Z — CONTRIBUTING.md asks for a changelog entry as the body` |

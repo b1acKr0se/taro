@@ -36,7 +36,7 @@ options:
 | Case | Mockup |
 | --- | --- |
 | The plan adds or changes visible UI, a new element or state on an existing screen included | one image per state of the changed component (before, after, each option), never a strip, shown with the plan before approval (the plan page sets them side by side); never skip one as "a small tweak" |
-| A `shape` ticket's screens, before any code exists | HTML mockups (`levels/shape.md`) |
+| A `shape` ticket's screens, before any code exists | HTML mockups as `levels/shape.md` says, in place of the steps below |
 | Work that is not UI, a bug fix that restores the intended look, any change request after approval | none |
 
 1. Render the changed component in a scratch copy (`mktemp -d`, removed afterwards); never draw it,
