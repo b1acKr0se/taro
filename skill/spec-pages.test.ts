@@ -65,7 +65,7 @@ describe("the new-project pages", () => {
     expect(page).toContain("Plan the tasks wide");
     expect(page).toMatch(/Task 1 defines what the others share: data shapes, interfaces, and fixtures/);
     expect(page).toContain("A task depends only on one whose output no fixture can replace");
-    expect(page).toContain("Keep the longest chain to four tasks.");
+    expect(page).toContain("The longest chain is four tasks at most.");
     expect(page).toContain("It reports the longest chain and challenges every link a fixture could replace.");
     expect(skill("templates/spec.md")).toContain("- Depends on: <tasks whose output no fixture can replace, or none>");
   });

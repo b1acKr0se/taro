@@ -23,7 +23,7 @@ This level needs no `complexity-` label, plan card or brainstorm: the user's Acc
 6. **Plan the tasks wide**, so most run at once:
    - Task 1 defines what the others share: data shapes, interfaces, and fixtures (sample data, fakes) standing in for the real parts.
    - A task depends only on one whose output no fixture can replace: a screen builds on fixtures, not on the task making the real data.
-   - Keep the longest chain to four tasks.
+   - The longest chain is four tasks at most.
 7. **Have it reviewed.** One independent reviewer reads `SPEC.md` and the mockups for gaps, contradictions, tasks that do not fit together, Done when lines that cannot be checked, and flows no mockup shows.
    It reports the longest chain and challenges every link a fixture could replace.
    Fix its findings, then record the REVIEW.
