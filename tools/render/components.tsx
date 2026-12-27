@@ -5,6 +5,7 @@ import { ScrollView, Text, View } from "react-native";
 import { AcceptanceCard, AcceptNow, RelaunchOwnerButton } from "../../client/acceptance-card";
 import { AcceptBar, DeliverySheet } from "../../client/accept-bar";
 import { ProjectBoard } from "../../client/board";
+import { NewProject } from "../../client/new-project";
 import { DecisionCard } from "../../client/decision-card";
 import { Markdown } from "../../client/markdown";
 import { PlanBody } from "../../client/plan-body";
@@ -283,6 +284,28 @@ export const COMPONENTS: Record<string, Mountable> = {
           </View>
         ),
         rpc: {},
+      };
+    },
+  },
+  // TR-330: Add project, its picker listing a Paseo folder that is not a git repository yet. Press "munchie" to reach its review page.
+  "new-project": {
+    fixtures: FIXTURE_NAMES["new-project"] ?? [],
+    width: 760,
+    height: 700,
+    mount(fixture, theme) {
+      const projects = [
+        { paseoProjectId: "prj_munchie", name: "munchie", repoPath: "/home/user/code/munchie", isGitRepository: false, remoteUrl: null, defaultBranch: "main", lastActiveAt: null, taroProject: null },
+        { paseoProjectId: "prj_shop", name: "shop", repoPath: "/home/user/code/shop", isGitRepository: true, remoteUrl: "git@github.com:acme/shop.git", defaultBranch: "main", lastActiveAt: "2026-12-20T10:00:00Z", taroProject: null },
+      ];
+      return {
+        element: <NewProject theme={THEMES[theme]} compact={false} onOpenProject={() => {}} onCreating={() => {}} />,
+        rpc: {
+          "taro.paseo-projects.list": () => ({ projects: fixture === "git-only" ? projects.slice(1) : projects, template: null, takenPrefixes: [] }),
+          "taro.models.list": () => ({ models: [{ id: "claude/claude-opus-5-5", label: "Claude Opus 5.5", modelLabel: "Opus 5.5", thinkingOptions: [], defaultThinking: "" }] }),
+          "taro.prerequisites.check": () => ({ checks: [] }),
+          "taro.project.onboard.check": () => ({ problems: {} }),
+          "taro.project.merge-methods": () => ({ allowed: null }),
+        },
       };
     },
   },

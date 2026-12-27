@@ -9,7 +9,7 @@ Never test against the real daemon (below). Pick the cheapest tool that can show
 
 1. **One Taro component, no daemon** (3 to 6 seconds): `tools/render.mjs` bundles it with
    `react-native-web`, fakes the host hooks (`useRpc` answers from the fixture) and screenshots it in
-   headless Chromium. Mountable: `ticket-card`, `board`, `plan-card` (`plan-card-phone` = on a phone's board), `ticket-view` (View plan), `plan-page` (the plan alone at a wide pane's width), `accept-card`;
+   headless Chromium. Mountable: `new-project`, `ticket-card`, `board`, `plan-card` (`plan-card-phone` = on a phone's board), `ticket-view` (View plan), `plan-page` (the plan alone at a wide pane's width), `accept-card`;
    `--list` names their fixtures; fixtures and palettes live in `tools/render/` (`tools/render/README.md`).
 
        TARO_PLAYWRIGHT=<playwright module dir> node tools/render.mjs ticket-card long-title dark out.png
