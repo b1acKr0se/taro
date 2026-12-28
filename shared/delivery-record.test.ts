@@ -30,6 +30,31 @@ describe("the revision line", () => {
 });
 
 describe("planDelivery", () => {
+  it("requires a new practical result for a prototype revision requested directly in chat", () => {
+    const check = "EVIDENCE 2026-11-12T07:00Z — prototype\ncheck: open notes — one row";
+    const first = input({}, { stage: "prototype", notes: check });
+    const previous = planDelivery(first);
+    expect(previous.missing).toEqual([]);
+    const notes = [check, ...previous.appendNotes].join("\n\n");
+    const revision = input({}, { stage: "prototype", notes });
+    expect(planDelivery(revision).missing).toEqual([]); // Retrying the same commit is safe.
+    revision.facts = { head: "d".repeat(40), branch: "taro/na-7", pullRequest: PR };
+    expect(planDelivery(revision).missing).toEqual(["an EVIDENCE record"]);
+    const logged = planDelivery({ ...revision, checkLines: ["check: preview — two rows"] });
+    expect(logged.missing).toEqual([]);
+    expect(logged.appendNotes.join("\n")).not.toContain("one row");
+    const afterLogged = [notes, ...logged.appendNotes].join("\n\n");
+    expect(planDelivery(input({}, { stage: "prototype", notes: afterLogged })).missing).toEqual(["an EVIDENCE record"]);
+    // A question can be answered and checked again without changing the code.
+    const rechecked = notes + "\n\nCHANGES-REQUESTED 2026-11-12T08:30Z — confirm the row count\n\n" + check;
+    const sameHead = planDelivery(input({}, { stage: "prototype", notes: rechecked }));
+    expect(sameHead.missing).toEqual([]);
+    revision.ticket.notes = [rechecked, ...sameHead.appendNotes].join("\n\n");
+    expect(planDelivery(revision).missing).toEqual(["an EVIDENCE record"]);
+    revision.ticket.notes += "\n\nEVIDENCE 2026-11-12T09:00Z — prototype\ncheck: open notes — two rows";
+    expect(planDelivery(revision).missing).toEqual([]);
+  });
+
   it("records the head and PR, fills the revision line and moves to Awaiting acceptance", () => {
     const plan = planDelivery(input());
     expect(plan.missing).toEqual([]);

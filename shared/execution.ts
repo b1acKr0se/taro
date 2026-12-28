@@ -142,6 +142,13 @@ export function reviewHead(notes: string | null): string | null {
   return newestRecordMatch(notes, new RegExp(REVIEW_HEAD.source, "gi"))?.toLowerCase() ?? null;
 }
 
+/** A change requested in chat may have no CHANGES-REQUESTED record. A new head still needs fresh proof. */
+export function notesSinceDelivery(notes: string): string {
+  const round = roundNotes(notes) ?? "";
+  const last = [...round.matchAll(new RegExp(REVIEW_HEAD.source, "gi"))].at(-1);
+  return last === undefined ? round : round.slice(last.index + last[0].length);
+}
+
 /**
  * The commits the owner named in FOLLOW-UP records written after the newest delivery
  * (`FOLLOW-UP <time> — head <sha>: <what>`): changes the user asked for, which their Accept covers.

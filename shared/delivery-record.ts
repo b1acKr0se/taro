@@ -7,7 +7,7 @@
  * Pure: the `taro` command runs it under Node type stripping, so imports carry `.ts`.
  */
 import type { ProjectStage } from "./workflow-stage.ts";
-import { deliveryGaps, pullRequestUrl, reviewHead } from "./execution.ts";
+import { deliveryGaps, notesSinceDelivery, pullRequestUrl, reviewHead } from "./execution.ts";
 import { judgeEvidence, parseEvidence, splitAtSeparator, type ParsedEvidence } from "./evidence.ts";
 import { withNote } from "./ticket-format.ts";
 import { isInvestigation } from "./ticket-level.ts";
@@ -113,16 +113,25 @@ export function evidenceFromChecks(notes: string, at: string, checkLines: readon
 export function planDelivery(input: DeliveryInput): DeliveryPlan {
   const { ticket, facts } = input;
   const investigation = isInvestigation(ticket.labels);
+  const prototype = ticket.stage === "prototype" && facts !== null;
+  const recorded = facts !== null && deliveryRecorded(ticket.notes, ticket.finalSummary, facts);
+  const recent = prototype ? notesSinceDelivery(ticket.notes) : ticket.notes;
+  const evidenceNotes = recorded ? ticket.notes : recent;
   const appendNotes: string[] = [];
-  if (facts !== null && !deliveryRecorded(ticket.notes, ticket.finalSummary, facts)) appendNotes.push(deliveryExecutionRecord(input.at, facts));
   if (input.checkLines !== null && input.checkLines.length > 0) {
-    const evidence = evidenceFromChecks(ticket.notes, input.at, input.checkLines, ticket.stage);
-    if (evidence !== null) appendNotes.push(evidence);
+    const logged = evidenceFromChecks(evidenceNotes, input.at, input.checkLines, ticket.stage);
+    if (logged !== null) appendNotes.push(logged);
   }
-  // Judged as Accept will judge it: on the notes these records make.
+  const evidence = parseEvidence(appendNotes.reduce(withNote, evidenceNotes), ticket.stage);
+  // A prototype delivery closes the checks for that revision, including a recheck of the same head.
+  if (facts !== null && prototype) {
+    if (!recorded || appendNotes.length > 0 || parseEvidence(recent, ticket.stage) !== null) appendNotes.push(deliveryExecutionRecord(input.at, facts));
+  } else if (facts !== null && !recorded) {
+    appendNotes.unshift(deliveryExecutionRecord(input.at, facts));
+  }
   const notes = appendNotes.reduce(withNote, ticket.notes);
   const missing = [...input.problems];
-  missing.push(...judgeEvidence(parseEvidence(notes, ticket.stage), { investigation, stage: ticket.stage, existingFiles: input.evidenceFiles }).missing);
+  missing.push(...judgeEvidence(evidence, { investigation, stage: ticket.stage, existingFiles: input.evidenceFiles }).missing);
   missing.push(...deliveryGaps(input.config, investigation, notes, ticket.finalSummary));
   if (ticket.finalSummary.trim() === "") missing.push(`the FINAL summary: write it with taro ticket edit ${ticket.id} --final-summary (templates/final.md), then deliver again`);
   const finalSummary = facts === null || ticket.finalSummary.trim() === "" ? null : withRevisionLine(ticket.finalSummary, revisionLine(facts));
