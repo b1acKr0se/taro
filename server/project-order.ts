@@ -3,7 +3,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 
-import { orderProjects } from "../shared/project-order";
+import { mergeVisibleOrder, orderProjects } from "../shared/project-order";
 import type { ProjectConfig } from "../shared/project";
 import { readJsonIfPresent, writeJsonAtomically } from "./files";
 import { projectPaths, taroHome } from "./projects";
@@ -44,4 +44,10 @@ export async function inTabOrder(configs: readonly ProjectConfig[]): Promise<Pro
 export async function saveTabOrder(names: readonly string[]): Promise<void> {
   const file = await orderFile();
   await serialized(file, () => writeJsonAtomically(file, [...new Set(names)]));
+}
+
+/** Saves a dragged order of the visible tabs, keeping each hidden project at its slot. */
+export async function saveVisibleTabOrder(configs: readonly ProjectConfig[], hidden: ReadonlySet<string>, visible: readonly string[]): Promise<void> {
+  const full = (await inTabOrder(configs)).map((config) => config.project);
+  await saveTabOrder(mergeVisibleOrder(full, hidden, visible));
 }

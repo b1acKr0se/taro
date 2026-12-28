@@ -68,7 +68,7 @@ import { askFromRequest } from "./shared/permission-asks";
 import { ProjectSettingsSchema } from "./shared/project";
 import { Actions } from "./server/actions";
 import { hiddenProjects, setProjectHidden } from "./server/hidden-projects";
-import { inTabOrder, saveTabOrder } from "./server/project-order";
+import { inTabOrder, saveVisibleTabOrder } from "./server/project-order";
 import { ChatQueue } from "./server/chat-queue";
 import { createCrashTrail } from "./server/crash-trail";
 import { backfillCosts, recordArchivedUsage } from "./server/cost-recording";
@@ -268,7 +268,7 @@ export default function contribute(server: PluginServerContext) {
   });
 
   server.handle(reorderProjects, async (input) => {
-    await saveTabOrder(input.order);
+    await saveVisibleTabOrder(await listProjectConfigs(), await hiddenProjects(), input.order);
     return {};
   });
 

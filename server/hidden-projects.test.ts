@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ProjectConfig } from "../shared/project";
 import { hiddenProjects, setProjectHidden } from "./hidden-projects";
-import { inTabOrder, saveTabOrder } from "./project-order";
+import { inTabOrder, saveTabOrder, saveVisibleTabOrder } from "./project-order";
 
 let home = "";
 vi.mock("./config", () => ({ readGlobalConfig: async () => ({}), resolveTaroHome: () => home }));
@@ -44,5 +44,17 @@ describe("hidden projects", () => {
     await setProjectHidden("b", true);
     const order = await inTabOrder(["a", "b", "c"].map((project) => ({ project }) as ProjectConfig));
     expect(order.map((entry) => entry.project)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("dragging tabs while a project is hidden", () => {
+  it("puts the hidden project back in its slot when it is shown", async () => {
+    const configs = ["first", "second", "third"].map((project) => ({ project }) as ProjectConfig);
+    await saveTabOrder(["first", "second", "third"]);
+    await setProjectHidden("second", true);
+    // The tab row shows first and third; the user drags third before first.
+    await saveVisibleTabOrder(configs, await hiddenProjects(), ["third", "first"]);
+    await setProjectHidden("second", false);
+    expect((await inTabOrder(configs)).map((config) => config.project)).toEqual(["third", "second", "first"]);
   });
 });

@@ -47,3 +47,16 @@ export function dropIndex(slots: readonly TabSlot[], name: string, shift: number
   const centre = dragged.x + dragged.width / 2 + shift;
   return slots.filter((slot) => slot.name !== name && slot.x + slot.width / 2 < centre).length;
 }
+
+/**
+ * A dragged order names only the visible tabs. The full order keeps each hidden project in its slot and
+ * fills the other slots, in turn, with the dragged names, so showing a hidden project puts it back.
+ */
+export function mergeVisibleOrder(full: readonly string[], hidden: ReadonlySet<string>, visible: readonly string[]): string[] {
+  const dragged = [...new Set(visible)].filter((name) => !hidden.has(name));
+  const known = new Set(full);
+  const queue = [...dragged.filter((name) => known.has(name)), ...full.filter((name) => !hidden.has(name) && !dragged.includes(name))];
+  const merged = full.map((name) => (hidden.has(name) ? name : (queue.shift() ?? name)));
+  // A dragged name the full order does not know (made since) goes on the end rather than being lost.
+  return [...merged, ...queue];
+}

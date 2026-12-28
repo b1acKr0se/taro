@@ -223,7 +223,7 @@ export function TaroScreen({ theme, layout, params, navigation }: PluginScreenPr
     // A poll already in flight would bring back the old order over this one.
     void queryClient.cancelQueries({ queryKey: PROJECTS_KEY }).then(() => {
       queryClient.setQueryData(PROJECTS_KEY, (data: typeof projects.data) =>
-        data === undefined ? data : { ...data, projects: order.flatMap((name) => data.projects.filter((summary) => summary.config.project === name)) },
+        data === undefined ? data : { ...data, projects: [...order.flatMap((name) => data.projects.filter((summary) => summary.config.project === name)), ...data.projects.filter((summary) => !order.includes(summary.config.project))] },
       );
     });
     saveOrder({ order }).then(refresh, refresh);
