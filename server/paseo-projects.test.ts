@@ -105,6 +105,7 @@ describe("listPaseoProjects", () => {
       paseoProjectId: "prj_shop",
       name: "shop",
       repoPath: shop,
+      isGitRepository: true,
       remoteUrl: join(root, "shop.git"),
       defaultBranch: "develop",
       lastActiveAt: "2026-10-12T00:00:00Z",
@@ -126,6 +127,21 @@ describe("listPaseoProjects", () => {
       { projectId: "prj_gone", projectDisplayName: "gone", projectRootPath: join(root, "gone"), projectKind: "git" },
     ]);
     expect(await listPaseoProjects(paseo, [])).toEqual([]);
+  });
+
+  it("lists a folder Paseo knows that is not a git repository yet, matched by path", async () => {
+    const munchie = join(root, "munchie");
+    await mkdir(munchie);
+    const gone = join(root, "gone-folder");
+    const paseo = fakePaseo([
+      { projectId: "prj_munchie", projectDisplayName: "munchie", projectRootPath: munchie, projectKind: "non_git" },
+      { projectId: "prj_gone", projectDisplayName: "gone", projectRootPath: gone, projectKind: "non_git" },
+    ]);
+    expect(await listPaseoProjects(paseo, [])).toEqual([
+      { paseoProjectId: "prj_munchie", name: "munchie", repoPath: munchie, isGitRepository: false, remoteUrl: null, defaultBranch: "main", lastActiveAt: null, taroProject: null },
+    ]);
+    forgetGitFacts();
+    expect(await listPaseoProjects(paseo, [config("food", munchie)])).toMatchObject([{ taroProject: "food" }]);
   });
 
   it("names the Taro project a repository already is, also through a worktree of it", async () => {

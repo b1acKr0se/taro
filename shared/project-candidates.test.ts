@@ -18,6 +18,7 @@ function candidate(name: string, overrides: Partial<PaseoProjectCandidate> = {})
     paseoProjectId: `prj_${name}`,
     name,
     repoPath: `/home/you/code/${name}`,
+    isGitRepository: true,
     remoteUrl: `git@github.com:acme/${name}.git`,
     defaultBranch: "main",
     lastActiveAt: null,
@@ -146,6 +147,11 @@ describe("filterCandidates", () => {
 });
 
 describe("candidateDraft", () => {
+  it("keeps a folder that is not a repository yet on a local branch with local tickets", () => {
+    const draft = candidateDraft(candidate("munchie", { isGitRepository: false, remoteUrl: null }), template, []);
+    expect(draft).toMatchObject({ baseBranch: "main", delivery: "local-only", trackerSync: "local" });
+  });
+
   it("fills the project fields and copies the last project's settings", () => {
     const draft = candidateDraft(candidate("Billing API", { defaultBranch: "develop" }), template, ["BA"]);
     expect(draft).toMatchObject({

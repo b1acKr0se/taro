@@ -17,5 +17,6 @@ export const FIXTURE_NAMES: Record<string, string[]> = {
   "accept-sheet": ["before-desktop", "after-desktop", "before-phone", "after-phone"],
   "archived-footer": ["archived-owner", "archived-reviewer", "live-owner"],
   "chat-images": Object.keys(CHAT_IMAGE_SOURCES),
+  "new-project": ["list", "git-only"],
   "accept-bar": ["before", "ready", "not-ready", "details"],
 };

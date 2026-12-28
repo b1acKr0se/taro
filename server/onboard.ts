@@ -15,7 +15,7 @@ import { createRepository, ensureFirstCommit, isValidBranchName, planRepository,
 import { runChecked } from "./process";
 import { listProjectConfigs, projectPaths, readProjectConfig, writeProjectConfig } from "./projects";
 import { serialized } from "./serialize";
-import { commitTracker, ensureTracker, gitCommonDirectory } from "./tracker";
+import { commitTracker, ensureTracker, gitCommonDirectory, hasOriginRemote } from "./tracker";
 
 export interface OnboardInput {
   project: string;
@@ -74,6 +74,11 @@ export async function onboardingProblems(input: { project: string; settings: Pro
   return problems;
 }
 
+/** Syncing with a remote that does not exist only fails, so a repository without origin keeps its tickets here. */
+export async function trackerSyncFor(repoRoot: string, requested: ProjectSettings["trackerSync"]): Promise<ProjectSettings["trackerSync"]> {
+  return (await hasOriginRemote(repoRoot)) ? requested : "local";
+}
+
 export function onboardProject(paseo: PaseoApi, input: OnboardInput): Promise<{ config: ProjectConfig; managerAgentId: string | null }> {
   const project = ProjectNameSchema.parse(input.project);
   return serialized("onboard", async () => {
@@ -107,6 +112,7 @@ export function onboardProject(paseo: PaseoApi, input: OnboardInput): Promise<{ 
 
     const config = await writeProjectConfig({
       ...settings,
+      trackerSync: await trackerSyncFor(repoRoot, settings.trackerSync),
       repoPath: repoRoot,
       schemaVersion: 1,
       project,

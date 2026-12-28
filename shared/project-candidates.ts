@@ -12,6 +12,8 @@ export const PaseoProjectCandidateSchema = z.object({
   /** The name Paseo shows (the user's custom name when set). */
   name: z.string(),
   repoPath: z.string(),
+  /** False for a folder Paseo knows that is not a git repository yet: adding it creates one. */
+  isGitRepository: z.boolean().default(true),
   /** The remote's address as git has it, or null when the repository has none. */
   remoteUrl: z.string().nullable(),
   /** The branch the remote's HEAD names, else the checked-out branch, else main. */

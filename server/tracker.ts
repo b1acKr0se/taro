@@ -193,6 +193,11 @@ const STRATEGY_OPTIONS: Readonly<Record<SyncStrategy, readonly string[]>> = {
  * nothing lost.
  */
 export async function syncTracker(trackerPath: string, strategy: SyncStrategy = "rebase"): Promise<TrackerSyncProblem | null> {
+  // No origin (a project still without a remote) leaves nothing to sync, so it is not a problem; adding the remote later starts the sync.
+  if (!(await hasOriginRemote(trackerPath))) {
+    await commitTracker(trackerPath);
+    return null;
+  }
   let pull: CommandResult | null = null;
   for (let attempt = 0; attempt < 3 && (pull === null || refusedForLocalChanges(pull)); attempt += 1) {
     await commitTracker(trackerPath);

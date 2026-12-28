@@ -58,8 +58,11 @@ export function ProjectSetup({
   onCreate,
   onDone,
   onCancel,
+  hasRemote = null,
 }: {
   theme: PluginTheme;
+  /** False when the repository is known to have no remote, so only local tickets are offered; null when unknown. */
+  hasRemote?: boolean | null;
   /** The project being edited, or null to add one. */
   existing: ProjectConfig | null;
   /** The existing project's manager, or null when it has none: which manager actions show (TR-072). */
@@ -317,14 +320,16 @@ export function ProjectSetup({
               <FixedValue theme={theme} text={existing.ticketPrefix} />
             )}
           </Field>
-          <Field theme={theme} wide={wide} label="Tickets">
+          <Field theme={theme} wide={wide} label="Tickets" hint={hasRemote === false ? "The repository has no remote, so tickets stay on this machine." : null}>
             <ChoiceCards
               theme={theme}
-              value={draft.trackerSync}
+              value={hasRemote === false ? "local" : draft.trackerSync}
               onChange={(value) => update("trackerSync", value)}
               options={[
                 { value: "local", title: "This machine only", description: "The taro/tickets branch stays in this checkout; nothing is pushed." },
-                { value: "remote", title: "Synced with the remote", description: "Ticket changes are pushed to the taro/tickets branch, so other machines see the same board." },
+                ...(hasRemote === false
+                  ? []
+                  : [{ value: "remote" as const, title: "Synced with the remote", description: "Ticket changes are pushed to the taro/tickets branch, so other machines see the same board." }]),
               ]}
             />
           </Field>
