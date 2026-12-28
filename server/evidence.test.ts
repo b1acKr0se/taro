@@ -10,7 +10,7 @@ import type { PaseoApi } from "./host-types";
 import { mockupsMissing, requireCompleteEvidence, ticketEvidence, ticketEvidenceDirectory, ticketMockups } from "./evidence";
 import { viewTicket } from "./tickets";
 
-vi.mock("./projects", () => ({ projectPaths: async () => ({ tracker: "/tracker" }) }));
+vi.mock("./projects", () => ({ projectPaths: async () => ({ tracker: "/tracker" }), readProjectConfig: async () => null }));
 vi.mock("./tickets", () => ({ listTickets: vi.fn(), viewTicket: vi.fn() }));
 
 const complete = [
@@ -108,10 +108,10 @@ describe("plan mockups", () => {
     expect(await mockupsMissing("notes", "NA-2", plan)).toEqual(["mockup file mockup-list-phone.png in the evidence folder"]);
   });
 
-  it("has no view without a Mockups section, and asks for one of a template plan", async () => {
+  it("has no view without a Mockups section, and asks for none", async () => {
     expect(await ticketMockups("notes", "NA-1", "## Goal\nG")).toBeNull();
     expect(await ticketMockups("notes", "NA-1", null)).toBeNull();
-    expect(await mockupsMissing("notes", "NA-1", "## Goal\nG")).toHaveLength(1);
+    expect(await mockupsMissing("notes", "NA-1", "## Goal\nG")).toEqual([]);
     expect(await mockupsMissing("notes", "NA-1", "free-form plan")).toEqual([]);
     expect(await mockupsMissing("notes", "NA-1", null)).toEqual([]);
   });

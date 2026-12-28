@@ -6,18 +6,22 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
 import { ActivitySchema } from "./activity";
+import { BackgroundWaitSchema } from "./background-work";
+import { AgentCacheSchema } from "./prompt-cache";
 import { OutgoingAttachmentsSchema, OutgoingFileSchema, OutgoingImageSchema } from "./attachments";
 import { ChatMessageIdSchema } from "./pending-sends";
 import { ColumnIdSchema } from "./board";
 import { MilestoneSchema } from "./milestones";
 import { PauseViewSchema } from "./pause";
+import { CallTimeSchema } from "./tool-times";
 import { PermissionAskSchema } from "./permission-asks";
 import { PlanAnswerKindSchema } from "./plan-changes";
 import { PULL_REQUEST_STATES } from "./pull-request-state";
 import { QueuedWaitSchema } from "./queued-wait";
 import { PaseoProjectCandidateSchema, SettingsTemplateSchema } from "./project-candidates";
-import { ProjectConfigSchema, ProjectNameSchema, ProjectSettingsSchema, ROLES, SUBAGENT_ROLES } from "./project";
+import { ProjectConfigSchema, ProjectNameSchema, ProjectSettingsSchema, ProjectStartSchema, ROLES, SUBAGENT_ROLES } from "./project";
 import { CrashReportSchema, DeviceSchema, LaunchIdSchema, TrailReportSchema } from "./crash-trail";
+import { AGENT_JOBS, AGENT_STATES, CARD_STATUSES, type TrackerAgent, type TrackerCard } from "./tracker-cards";
 import { BoardAlertSchema, HeadroomSchema } from "./recovery";
 import { LastStatusSchema, StoredDecisionSchema } from "./state";
 
@@ -53,6 +57,8 @@ export const AgentBriefSchema = z.object({
   createdAt: z.string().nullable().default(null),
   /** When its current turn started, while one runs (TR-080): what it said before is the previous turn's. */
   turnStartedAt: z.string().nullable().default(null),
+  /** What its newest request said about its prompt cache; null when unknown (another provider, no transcript yet). */
+  cache: AgentCacheSchema.nullable().optional(),
 });
 export type AgentBrief = z.infer<typeof AgentBriefSchema>;
 
@@ -71,13 +77,15 @@ export type SyncResolution = z.infer<typeof SyncResolutionSchema>;
 export const ProjectSummarySchema = z.object({
   config: ProjectConfigSchema,
   manager: AgentBriefSchema.nullable(),
-  /** When the manager's last turn ended, as the plugin saw it: the pane's Replace manager offer (TR-128). */
-  managerLastTurnEndedAt: z.string().nullable().default(null),
   trackerSyncProblem: TrackerSyncProblemSchema.nullable(),
   /** Cards in Needs you or Stalled, plus a paused ticket sync, for the sidebar badge and tabs. */
   needsYou: z.number().int(),
   /** The user hid this project from the tabs: it has no tab, and its waiting items count nowhere. */
   hidden: z.boolean().default(false),
+  /** "Is this a brand new project?" shows in the manager's place: no choice stored, no tickets, an empty repository. */
+  askStart: z.boolean().default(false),
+  /** Brand new was chosen and no ticket exists yet: a manager starting now gets the new-project message. */
+  newProjectPending: z.boolean().default(false),
 });
 export type ProjectSummary = z.infer<typeof ProjectSummarySchema>;
 
@@ -159,6 +167,18 @@ export const writeProjectSettings = defineRpc({
   output: z.object({ config: ProjectConfigSchema }),
 });
 
+/**
+ * The start question answered (Brand new project or Existing project): stored once, refused when
+ * already chosen or the project has work. `told`: a brand new project's manager got the
+ * new-project message; when false with a `reason`, it gets it when it starts. `caller`: the agent
+ * running `taro project start-new|start-existing`, refused inside the project's own agents.
+ */
+export const chooseProjectStart = defineRpc({
+  name: "taro.project.start",
+  input: z.object({ project: ProjectNameSchema, choice: ProjectStartSchema, caller: z.string().optional() }),
+  output: z.object({ told: z.boolean(), reason: z.string().optional(), message: z.string().optional() }),
+});
+
 export const readStandingOrders = defineRpc({
   name: "taro.project.orders.read",
   input: ProjectInput,
@@ -231,6 +251,8 @@ export const CardSchema = z.object({
   investigation: z.boolean(),
   parent: z.string().nullable(),
   children: z.array(z.object({ id: z.string(), title: z.string(), status: z.string() })),
+  /** How many children have a subagent running now; the parent's card says "N children working". */
+  childrenWorking: z.number().default(0),
   acceptanceDone: z.number(),
   acceptanceTotal: z.number(),
   updatedAt: z.string().nullable(),
@@ -242,6 +264,10 @@ export const CardSchema = z.object({
   pullRequestMerged: z.boolean().default(false),
   /** What GitHub last said of the PR (TR-152); null until it has answered, or with no gh. */
   pullRequestState: z.enum(PULL_REQUEST_STATES).nullable().default(null),
+  /** Why the PR's description does not follow the default template (TR-250), set only while Awaiting acceptance; a warning, never a gate. */
+  pullRequestBodyWarning: z.string().nullable().default(null),
+  /** Why Accept cannot merge yet (no review-head or PR URL recorded, TR-254), else null: the Accept card waits. */
+  deliveryMissing: z.string().nullable().default(null),
   lastStatus: LastStatusSchema.nullable(),
   stalled: z.boolean(),
   /** Why the plugin left it stalled, when the status line does not say (a crash past the recovery limit). */
@@ -256,6 +282,8 @@ export const CardSchema = z.object({
   latestMilestone: MilestoneSchema.nullable().default(null),
   /** The running owner's latest tool call in a few words (TR-080); null while it is idle. */
   activity: ActivitySchema.nullable().default(null),
+  /** What the owner waits on in the background, a command or a Monitor (TR-306); null when nothing runs. */
+  backgroundWait: BackgroundWaitSchema.nullable().default(null),
   /** The judged evidence, set only while the ticket is Awaiting acceptance. */
   evidence: EvidenceViewSchema.nullable().default(null),
   /** Set from the ACCEPTED record while the ticket is still Awaiting acceptance: the ticket is merging (TR-031, the plugin merges since TR-141). */
@@ -309,6 +337,36 @@ export type BoardPaging = z.infer<typeof BoardPagingSchema>;
 
 export const loadBoard = defineRpc({ name: "taro.board.load", input: ProjectInput.extend(BoardPagingSchema.shape), output: BoardSchema });
 
+/** A card kept in the ticket file (`shared/tracker-cards.ts`), asked by a session outside Paseo or in it. */
+export const TrackerCardSchema = z.object({
+  id: z.string(),
+  host: z.string(),
+  question: z.string(),
+  why: z.string(),
+  options: z.array(z.object({ label: z.string(), prompt: z.string(), consequence: z.string() })),
+  recommended: z.string().nullable(),
+  reason: z.string(),
+  askedAt: z.string(),
+  status: z.enum(CARD_STATUSES),
+  answer: z.object({ label: z.string().nullable(), text: z.string(), at: z.string(), by: z.string() }).nullable(),
+});
+
+/** An agent a session recorded in the ticket file (`taro agent record`); nothing of Paseo's runs it. */
+export const TrackerAgentSchema = z.object({
+  name: z.string(),
+  host: z.string(),
+  job: z.enum(AGENT_JOBS),
+  task: z.string(),
+  state: z.enum(AGENT_STATES),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable(),
+});
+
+// The contract and the ticket file's own types stay one shape.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const trackerShapesAgree: [Same<z.infer<typeof TrackerCardSchema>, TrackerCard>, Same<z.infer<typeof TrackerAgentSchema>, TrackerAgent>] = [true, true];
+void trackerShapesAgree;
+
 export const TicketDetailSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -319,11 +377,16 @@ export const TicketDetailSchema = z.object({
   plan: z.string().nullable(),
   notes: z.string().nullable(),
   finalSummary: z.string().nullable(),
+  /** Cards and agents kept in the ticket file; absent from a daemon that does not read them. */
+  trackerCards: z.array(TrackerCardSchema).optional(),
+  trackerAgents: z.array(TrackerAgentSchema).optional(),
   dependencies: z.array(z.string()),
   /** Each child with its own EVIDENCE record, judged, or null when it has none (TR-187). */
   children: z.array(z.object({ id: z.string(), title: z.string(), status: z.string().nullable(), evidence: EvidenceViewSchema.nullable().default(null) })),
   /** The judged evidence, when the notes hold an EVIDENCE record or the ticket is Awaiting acceptance. */
   evidence: EvidenceViewSchema.nullable().default(null),
+  /** Why the PR's description does not follow the default template (TR-250); as on the card. */
+  pullRequestBodyWarning: z.string().nullable().default(null),
   /** The plan's mockups (TR-235); null without a plan section for them. */
   mockups: MockupsViewSchema.nullable().default(null),
   /** Pausing, paused or queued to resume (TR-088), else null. */
@@ -365,10 +428,20 @@ export const findAgentTicket = defineRpc({
   output: z.object({ project: z.string().nullable(), ticket: z.string().nullable(), role: z.string().nullable() }),
 });
 
+/** The agent a `taro` command runs in (`$PASEO_AGENT_ID`), so the daemon can refuse the ticket's own workers; a button sends none. */
+const CallerSchema = z.string().optional();
+
 export const answerDecision = defineRpc({
   name: "taro.decision.answer",
-  /** `from` names where the user answered, for the ANSWER record. */
-  input: z.object({ key: z.string(), label: z.string().nullable(), text: z.string(), from: z.enum(["screen", "tab"]).default("screen") }),
+  /** `from` names where the user answered, for the ANSWER record; `answers`, one per question of a card asking several (TR-207). */
+  input: z.object({
+    key: z.string(),
+    label: z.string().nullable(),
+    text: z.string(),
+    from: z.enum(["screen", "tab"]).default("screen"),
+    caller: CallerSchema,
+    answers: z.array(z.object({ header: z.string(), label: z.string().nullable(), text: z.string() })).optional(),
+  }),
   output: Empty,
 });
 
@@ -443,6 +516,12 @@ export const relaunchOwner = defineRpc({
   input: z.object({ project: ProjectNameSchema, ticket: z.string() }),
   output: z.object({ agentId: z.string() }),
 });
+/** The owner's next step (`taro next <ID>`): the page the plugin sends at the step's start, filled with the ticket's facts. */
+export const ticketNextStep = defineRpc({
+  name: "taro.ticket.next-step",
+  input: z.object({ project: ProjectNameSchema, ticket: z.string() }),
+  output: z.object({ message: z.string(), page: z.string().nullable() }),
+});
 /** Pause and Resume (TR-088): `message` is what the user is told; `agentId` the fresh owner Resume started, if any. */
 export const pauseTicket = defineRpc({ name: "taro.ticket.pause", input: z.object({ project: ProjectNameSchema, ticket: z.string() }), output: z.object({ message: z.string() }) });
 export const resumeTicket = defineRpc({
@@ -450,7 +529,7 @@ export const resumeTicket = defineRpc({
   input: z.object({ project: ProjectNameSchema, ticket: z.string() }),
   output: z.object({ message: z.string(), agentId: z.string().nullable() }),
 });
-export const acceptTicket = defineRpc({ name: "taro.ticket.accept", input: z.object({ project: ProjectNameSchema, ticket: z.string() }), output: Empty });
+export const acceptTicket = defineRpc({ name: "taro.ticket.accept", input: z.object({ project: ProjectNameSchema, ticket: z.string(), caller: CallerSchema }), output: Empty });
 export const resolveTrackerSync = defineRpc({
   name: "taro.tracker.resolve-sync",
   input: z.object({ project: ProjectNameSchema, resolution: SyncResolutionSchema }),
@@ -467,31 +546,31 @@ export const dismissQueueAlert = defineRpc({
 });
 export const requestChanges = defineRpc({
   name: "taro.ticket.request-changes",
-  input: z.object({ project: ProjectNameSchema, ticket: z.string(), text: z.string().min(1) }),
+  input: z.object({ project: ProjectNameSchema, ticket: z.string(), text: z.string().min(1), caller: CallerSchema }),
   output: Empty,
 });
 /** Change spec… on a Queued ticket with no owner (TR-129): the user's words go to the manager, tagged with the ticket. */
 export const changeQueuedSpec = defineRpc({
   name: "taro.ticket.change-spec",
-  input: z.object({ project: ProjectNameSchema, ticket: z.string(), text: z.string().min(1) }),
+  input: z.object({ project: ProjectNameSchema, ticket: z.string(), text: z.string().min(1), caller: CallerSchema }),
   output: Empty,
 });
 /** Reopen on a Done ticket (TR-229): back to Queued with the user's note, for a fresh owner; `message` is what the user is told. */
 export const reopenTicket = defineRpc({
   name: "taro.ticket.reopen",
-  input: z.object({ project: ProjectNameSchema, ticket: z.string(), note: z.string().min(1) }),
+  input: z.object({ project: ProjectNameSchema, ticket: z.string(), note: z.string().min(1), caller: CallerSchema }),
   output: z.object({ message: z.string() }),
 });
 /** Close round on a reopened ticket (TR-229): its agents stopped and the ticket Done, nothing merged; `message` is what the user is told. */
 export const closeRound = defineRpc({
   name: "taro.ticket.close-round",
-  input: z.object({ project: ProjectNameSchema, ticket: z.string() }),
+  input: z.object({ project: ProjectNameSchema, ticket: z.string(), caller: CallerSchema }),
   output: z.object({ message: z.string() }),
 });
 /** Dismisses an open question (TR-234, TR-239): closed without an answer; an owner is told, the manager is not. */
 export const dismissManagerQuestion = defineRpc({
   name: "taro.decision.dismiss",
-  input: z.object({ project: ProjectNameSchema, key: z.string() }),
+  input: z.object({ project: ProjectNameSchema, key: z.string(), caller: CallerSchema }),
   output: Empty,
 });
 export const dismissSuggestion = defineRpc({
@@ -530,6 +609,29 @@ export const loadStats = defineRpc({
   input: z.object({ project: ProjectNameSchema.nullable() }),
   /** `managerIdleCompactions`: counted per project, since the manager has no ticket. */
   output: z.object({ tickets: z.array(StatsSummarySchema), managerIdleCompactions: z.number() }),
+});
+
+/** One author model's review findings (`shared/review-findings.ts`); every field defaults, so a newer field never breaks an older client. */
+export const FindingsRowSchema = z.object({
+  model: z.string().default(""),
+  tickets: z.number().default(0),
+  high: z.number().default(0),
+  medium: z.number().default(0),
+  low: z.number().default(0),
+  escapes: z.number().default(0),
+});
+export type FindingsRowView = z.infer<typeof FindingsRowSchema>;
+
+/** Review findings by the model that wrote the reviewed code, from every ticket's REVIEW and ESCAPE records. */
+export const loadReviewFindings = defineRpc({
+  name: "taro.stats.findings",
+  input: z.object({ project: ProjectNameSchema }),
+  /** `all`: the All models row; `reviews`: REVIEW records with at least one findings line. */
+  output: z.object({
+    models: z.array(FindingsRowSchema).default([]),
+    all: FindingsRowSchema.default({ model: "All models", tickets: 0, high: 0, medium: 0, low: 0, escapes: 0 }),
+    reviews: z.number().default(0),
+  }),
 });
 
 /** An image Taro shows (evidence, a sent image, one an agent read), base64; null when it may not be served. */
@@ -625,4 +727,11 @@ export const rememberRecentCommand = defineRpc({
   name: "taro.composer.remember",
   input: z.object({ project: ProjectNameSchema, name: z.string().min(1) }),
   output: z.object({ names: z.array(z.string()) }),
+});
+
+/** When the plugin saw each of an agent's tool calls begin and end, by call id (`shared/tool-times.ts`). */
+export const readToolTimes = defineRpc({
+  name: "taro.tools.times",
+  input: z.object({ agentId: z.string().min(1) }),
+  output: z.object({ calls: z.record(z.string(), CallTimeSchema) }),
 });

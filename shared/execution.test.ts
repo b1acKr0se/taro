@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { boardColumn } from "./board";
-import { acceptanceMerge, acceptedRecord, acceptedRecordText, executionMachine, executionWorkspace, finalSummaryBody, localMergeInstruction, noteRecords, notMergedRecord, pullRequestMergeInstruction, pullRequestMerged, pullRequestUrl, reviewHead } from "./execution";
+import { acceptanceMerge, followUpHeads, acceptedRecord, acceptedRecordText, deliveryMissing, claimedBy, claimRecordText, executionMachine, executionOwners, executionWorkspace, finalSummaryBody, localMergeInstruction, noteRecords, notMergedRecord, pullRequestMergeInstruction, pullRequestMerged, pullRequestUrl, reviewHead, wholeRecords } from "./execution";
 
 const managerRecord = "EXECUTION 2026-10-13T11:22Z — owner agent d86f, workspace wks_67ddffd9312aa95a, machine devbox, worktree /w/tr-001";
 // As a Haiku owner wrote it on the throwaway daemon: the relaunch could not find its workspace (TR-001).
@@ -52,6 +52,23 @@ describe("noteRecords", () => {
   it("splits on record names and drops empty blocks", () => {
     expect(noteRecords("EXECUTION a\nline two\n\nMILESTONE b")).toEqual(["EXECUTION a\nline two", "MILESTONE b"]);
     expect(noteRecords(null)).toEqual([]);
+  });
+});
+
+describe("wholeRecords", () => {
+  it("joins a block with no time and no record's name back to the record above", () => {
+    const review = "REVIEW 2026-01-05T10:00Z — reviewer over main..taro/na-12\nREADME example fixed (F3)\nFINDINGS: claude-opus-5-5 — high 0, medium 1, low 0\nverdict: clean";
+    expect(wholeRecords(`${review}\n\nMILESTONE 2026-01-05T10:05Z — next`)).toEqual([review, "MILESTONE 2026-01-05T10:05Z — next"]);
+  });
+
+  it("keeps a block with a time, or with a record's name, apart", () => {
+    const notes = "MILESTONE 2026-01-05T10:00Z — a\nNOTE 2026-01-05T10:01Z — b\nESCAPE — c\nEVIDENCE — d\nCORRECTION — e\nREVIEW — f";
+    expect(wholeRecords(notes)).toEqual(["MILESTONE 2026-01-05T10:00Z — a", "NOTE 2026-01-05T10:01Z — b", "ESCAPE — c", "EVIDENCE — d", "CORRECTION — e", "REVIEW — f"]);
+  });
+
+  it("keeps a first block that is no record", () => {
+    expect(wholeRecords("README first\nMILESTONE 2026-01-05T10:00Z — a")).toEqual(["README first", "MILESTONE 2026-01-05T10:00Z — a"]);
+    expect(wholeRecords(null)).toEqual([]);
   });
 });
 
@@ -395,5 +412,66 @@ describe("acceptanceMerge", () => {
     expect(acceptanceMerge(null)).toBeNull();
     expect(acceptanceMerge("")).toBeNull();
     expect(acceptanceMerge("ACCEPTED 2026-10-16T03:00:00.000Z — the user accepted; merging: the pull request")).toBeNull();
+  });
+});
+
+describe("deliveryMissing (TR-254)", () => {
+  const head = "a".repeat(40);
+  const merging = { acceptAlsoMerges: true, delivery: "pull-request" };
+  it("names the missing review-head, then the missing PR", () => {
+    expect(deliveryMissing(merging, false, null, null)).toBe("the ticket records no review-head");
+    expect(deliveryMissing(merging, false, `review-head: ${head}`, null)).toBe("the ticket records no PR URL");
+    expect(deliveryMissing(merging, false, `review-head: ${head}\npr: https://example.com/o/r/pull/3`, null)).toBeNull();
+  });
+  it("needs no PR for local delivery", () => {
+    expect(deliveryMissing({ acceptAlsoMerges: true, delivery: "local" }, false, `review-head: ${head}`, null)).toBeNull();
+  });
+  it("holds nothing when Accept would not merge", () => {
+    expect(deliveryMissing(merging, true, null, null)).toBeNull();
+    expect(deliveryMissing({ acceptAlsoMerges: false, delivery: "pull-request" }, false, null, null)).toBeNull();
+  });
+});
+
+describe("claimedBy", () => {
+  it("reads the newest claim's host, and null with none", () => {
+    expect(claimedBy("CLAIM 2026-12-14T04:00Z — host devbox")).toBe("devbox");
+    expect(claimedBy("CLAIM 2026-12-14T04:00Z — host devbox\nCLAIM 2026-12-14T05:00Z — host macbook")).toBe("macbook");
+    expect(claimedBy("MILESTONE 2026-12-14T04:00Z — planned")).toBeNull();
+    expect(claimedBy(null)).toBeNull();
+    expect(claimedBy(claimRecordText(new Date("2026-12-14T04:00:30Z"), "devbox"))).toBe("devbox");
+  });
+
+  it("is superseded by a later RELEASE or EXECUTION record, or a reopened round", () => {
+    const claim = "CLAIM 2026-12-14T04:00Z — host devbox";
+    expect(claimedBy(`${claim}\nRELEASE 2026-12-14T05:00Z — resumed`)).toBeNull();
+    expect(claimedBy(`${claim}\nEXECUTION 2026-12-14T05:00Z — owner started`)).toBeNull();
+    expect(claimedBy(`${claim}\nREOPENED 2026-12-14T05:00Z — again`)).toBeNull();
+  });
+
+  it("keeps a claim without a time as its own record, not joined to the one above", () => {
+    expect(wholeRecords("MILESTONE 2026-12-14T04:00Z — planned\nCLAIM — host devbox")).toHaveLength(2);
+    expect(wholeRecords("MILESTONE 2026-12-14T04:00Z — planned\nNOTAREC — host devbox")).toHaveLength(1);
+    expect(claimedBy("CLAIM — host devbox")).toBeNull();
+  });
+});
+
+describe("followUpHeads", () => {
+  const sha = "a".repeat(40);
+  const delivered = `EXECUTION 2026-11-27T05:15Z — delivered: review-head: ${sha}`;
+  it("lists the commits FOLLOW-UP records after the newest delivery name", () => {
+    expect(followUpHeads(delivered)).toEqual([]);
+    expect(followUpHeads(`${delivered}\n\nFOLLOW-UP 2026-11-27T06:06Z — head 7FA0CE54: pressable rows`)).toEqual(["7fa0ce54"]);
+    expect(followUpHeads(`FOLLOW-UP 2026-11-27T04:00Z — head 1234567: old\n\n${delivered}`)).toEqual([]);
+    expect(followUpHeads(`${delivered}\n\nFOLLOW-UP 2026-11-27T06:06Z\n- done, no commit named`)).toEqual([]);
+    expect(followUpHeads(null)).toEqual([]);
+  });
+});
+
+describe("executionOwners", () => {
+  const id = "48ca59b0-7d95-4f2e-819b-677507e81704";
+  it("reads the owner however the record words it", () => {
+    ["owner " + id, "owner agent " + id, "owner agent id: " + id, "owner: `" + id + "`"].forEach((wording) => {
+      expect(executionOwners(`EXECUTION 2026-11-30T01:33Z — ${wording} model m`)).toEqual([id]);
+    });
   });
 });

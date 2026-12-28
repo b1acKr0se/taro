@@ -73,6 +73,8 @@ function card(parts: Partial<Card>): Card {
     pullRequest: null,
     pullRequestMerged: false,
     pullRequestState: null,
+    pullRequestBodyWarning: null,
+    deliveryMissing: null,
     lastStatus: null,
     stalled: false,
     stalledReason: null,
@@ -81,6 +83,7 @@ function card(parts: Partial<Card>): Card {
     pastAgents: [],
     latestMilestone: null,
     activity: null,
+    backgroundWait: null,
     evidence: null,
     accepted: null,
     notMerged: null,
@@ -89,11 +92,45 @@ function card(parts: Partial<Card>): Card {
     pause: null,
     pausable: false,
     queuedWait: null,
+    childrenWorking: 0,
     ...parts,
   };
 }
 
 describe("cardNowLine", () => {
+  // TR-306: what an owner waits on in the background.
+  describe("a background wait", () => {
+    const wait = { kind: "command" as const, what: "npm test > /tmp/t.log", since: "2026-01-01T11:48:00Z", more: 1 };
+
+    it("is the idle owner's line, with what it runs, how long and how many more", () => {
+      expect(cardNowLine(card({ owner, lastStatus: status, backgroundWait: wait }), NOW)).toEqual({
+        kind: "background",
+        headline: "Waiting on a background command",
+        detail: "npm test > /tmp/t.log · running 12m · 1 more running",
+      });
+    });
+
+    it("names a monitor", () => {
+      const line = cardNowLine(card({ owner, backgroundWait: { kind: "monitor", what: "daemon log", since: "2026-01-01T11:57:00Z", more: 0 } }), NOW);
+      expect(line).toMatchObject({ kind: "background", headline: "Waiting on a monitor", detail: "daemon log · running 3m" });
+    });
+
+    it("only joins the detail of an owner mid-turn", () => {
+      const running = { ...owner, status: "running", turnStartedAt: "2026-01-01T11:59:00Z" };
+      const line = cardNowLine(card({ owner: running, lastStatus: status, backgroundWait: wait, activity: { text: "running tests", at: "2026-01-01T11:59:30Z" } }), NOW);
+      expect(line).toMatchObject({ kind: "working", headline: "Running tests" });
+      expect(line?.detail).toContain("waiting on a background command running 12m");
+    });
+
+    it("gives way to a subagent the owner waits on", () => {
+      expect(cardNowLine(card({ owner, lastStatus: status, backgroundWait: wait, subagents: [implementer({})] }), NOW)).toMatchObject({ kind: "subagent" });
+    });
+
+    it("leaves a card without one as it was", () => {
+      expect(cardNowLine(card({ owner, lastStatus: status }), NOW)).toMatchObject({ kind: "status" });
+    });
+  });
+
   it("says nothing for a queued card with no status", () => {
     expect(cardNowLine(card({ column: "queued", owner: null }), NOW)).toBeNull();
   });
@@ -404,6 +441,7 @@ describe("park lines (TR-088, TR-166)", () => {
 
   it("says parked, with or without a handoff or before it started, and queued to resume", () => {
     const paused = (withoutHandoff: boolean) => cardNowLine(card({ column: "parked", owner: null, pause: { state: "paused", since: "2026-01-01T11:00:00Z", withoutHandoff, notStarted: false } }), NOW);
+    expect(cardNowLine(card({ column: "parked", pause: { state: "paused", since: "2026-01-01T11:00Z", withoutHandoff: false, notStarted: false, awaiting: true } }), NOW)).toMatchObject({ detail: "1h ago · Resume brings the Accept card back" });
     expect(paused(false)).toEqual({ kind: "pause", state: "paused", headline: "Parked by you", detail: "1h ago · resumes from its handoff" });
     expect(paused(true)?.detail).toBe("1h ago · no handoff: resumes from the latest milestone");
     const unstarted = cardNowLine(card({ column: "parked", owner: null, pause: { state: "paused", since: "2026-01-01T11:00:00Z", withoutHandoff: false, notStarted: true } }), NOW);
@@ -479,21 +517,26 @@ describe("questionContext", () => {
 });
 
 describe("queued wait lines (TR-138)", () => {
-  type Wait = Omit<NonNullable<Card["queuedWait"]>, "slot"> & Partial<Pick<NonNullable<Card["queuedWait"]>, "slot">>;
+  type Wait = Omit<NonNullable<Card["queuedWait"]>, "slot" | "needsHost" | "claimedBy"> & Partial<Pick<NonNullable<Card["queuedWait"]>, "slot" | "needsHost" | "claimedBy">>;
   const queued = (wait: Wait | null, parts: Partial<Card> = {}) =>
-    cardNowLine(card({ column: "queued", status: "Queued", owner: null, queuedWait: wait === null ? null : { slot: null, ...wait }, ...parts }), NOW);
+    cardNowLine(card({ column: "queued", status: "Queued", owner: null, queuedWait: wait === null ? null : { slot: null, needsHost: null, claimedBy: null, ...wait }, ...parts }), NOW);
+
+  it("says a ticket labelled for another host needs it", () => {
+    expect(queued({ on: [], dependencies: [], hold: null, needsHost: "macbook" })?.headline).toBe("Needs host-macbook");
+    expect(queued({ on: [], dependencies: [], hold: null, claimedBy: "macbook" })?.headline).toBe("Claimed by macbook");
+  });
 
   it("names the dependency and its status, and says it is one", () => {
     expect(queued({ on: [{ id: "NA-031", status: "Planning" }], dependencies: ["NA-031"], hold: null })).toEqual({
       kind: "queued",
-      headline: "Waits on NA-031 (Planning)",
-      detail: "Depends on NA-031",
+      headline: "Waits on NA-031",
+      detail: null,
     });
   });
 
   it("names the ticket a hold names, with the hold's reason under it", () => {
     const reason = "overlaps NA-031, which now owns the acceptance card; start once NA-031 is Done";
-    expect(queued({ on: [{ id: "NA-031", status: "Planning" }], dependencies: [], hold: reason })).toEqual({ kind: "queued", headline: "Waits on NA-031 (Planning)", detail: `Held: ${reason}` });
+    expect(queued({ on: [{ id: "NA-031", status: "Planning" }], dependencies: [], hold: reason })).toEqual({ kind: "queued", headline: "Waits on NA-031", detail: `Held: ${reason}` });
   });
 
   it("says a hold naming no ticket is the manager's", () => {
@@ -502,8 +545,16 @@ describe("queued wait lines (TR-138)", () => {
 
   it("lists several tickets, a ticket the tracker lacks by id alone, and both reasons", () => {
     const line = queued({ on: [{ id: "NA-024", status: "In Progress" }, { id: "NA-099", status: null }, { id: "NA-031", status: "Done" }], dependencies: ["NA-024"], hold: "after NA-099 and NA-031" });
-    expect(line?.headline).toBe("Waits on NA-024 (In Progress), NA-099, NA-031 (Done)");
-    expect(line?.detail).toBe("Depends on NA-024 · Held: after NA-099 and NA-031");
+    expect(line?.headline).toBe("Waits on NA-024, NA-099, NA-031");
+    expect(line?.detail).toBe("Held: after NA-099 and NA-031");
+  });
+
+  it("counts a long list instead of naming it, whatever the statuses", () => {
+    const ids = ["NA-001", "NA-002", "NA-003", "NA-004", "NA-005", "NA-006", "NA-007"];
+    const line = queued({ on: ids.map((id) => ({ id, status: "Queued" })), dependencies: ids, hold: null });
+    expect(line).toEqual({ kind: "queued", headline: "Waits on 7 tickets", detail: null });
+    expect(queued({ on: ids.slice(0, 4).map((id) => ({ id, status: null })), dependencies: [], hold: "x" })?.headline).toBe("Waits on 4 tickets");
+    expect(queued({ on: ids.slice(0, 3).map((id) => ({ id, status: null })), dependencies: [], hold: "x" })?.headline).toBe("Waits on NA-001, NA-002, NA-003");
   });
 
   it("says nothing for a queued ticket that waits on nothing, and a pause wins over a wait", () => {
@@ -557,13 +608,13 @@ describe("queued wait lines (TR-138)", () => {
 
   it("puts a dependency or a hold before the slot, and a pause before both", () => {
     const slot = { running: ["TR-1"], cap: 1, startable: 1, threads: null, managerRunning: true };
-    expect(queued({ on: [{ id: "NA-031", status: "Planning" }], dependencies: ["NA-031"], hold: null, slot })?.headline).toBe("Waits on NA-031 (Planning)");
+    expect(queued({ on: [{ id: "NA-031", status: "Planning" }], dependencies: ["NA-031"], hold: null, slot })?.headline).toBe("Waits on NA-031");
     expect(queued({ on: [], dependencies: [], hold: "one rewrite at a time", slot })?.headline).toBe("Held by the manager");
     expect(slotted(slot)).toMatchObject({ headline: "Waits for an owner slot" });
     expect(queued({ on: [], dependencies: [], hold: null, slot }, { pause: { state: "paused", since: null, withoutHandoff: false, notStarted: false } })?.kind).toBe("pause");
   });
 
   it("is a queued child's own line, though its parent owner's status is not", () => {
-    expect(queued({ on: [{ id: "NA-027.01", status: "Ready" }], dependencies: ["NA-027.01"], hold: null }, { parent: "NA-027", lastStatus: status })?.headline).toBe("Waits on NA-027.01 (Ready)");
+    expect(queued({ on: [{ id: "NA-027.01", status: "Ready" }], dependencies: ["NA-027.01"], hold: null }, { parent: "NA-027", lastStatus: status })?.headline).toBe("Waits on NA-027.01");
   });
 });

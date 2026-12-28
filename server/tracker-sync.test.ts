@@ -74,6 +74,17 @@ function diverge(): void {
 const SYNC_TIMEOUT_MS = 30_000;
 
 describe("syncTracker", { timeout: SYNC_TIMEOUT_MS }, () => {
+  it("has nothing to sync, and no problem, while the repository has no origin; the remote added later is synced", async () => {
+    git(here, "remote", "remove", "origin");
+    commit(here, OTHER_TICKET, "second, edited here\n");
+    expect(await syncTracker(here)).toBeNull();
+    expect(git(here, "status", "--porcelain")).toBe("");
+
+    git(here, "remote", "add", "origin", remote);
+    expect(await syncTracker(here)).toBeNull();
+    expect(remoteFile(OTHER_TICKET)).toBe("second, edited here\n");
+  });
+
   it("merges edits to different tickets and pushes", async () => {
     commit(there, TICKET, `${withLine(1, "status: Done").join("\n")}\n`);
     git(there, "push", "-q", "origin", TRACKER_BRANCH);

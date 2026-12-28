@@ -1,7 +1,7 @@
 /**
- * The mockups of a plan (TR-235): a plan that adds or changes UI shows the user what would change
- * before they approve it. The plan's "Mockups" section holds one `file — what changes` line per
- * screenshot, or `none — <why there is no UI change>`. The files sit in the ticket's evidence
+ * The mockups of a plan (TR-235): a plan that adds or changes visible UI shows the user what would
+ * change before they approve it. Each screen in What you'll see lists its images as `file — what it
+ * shows` lines (TR-311); an older plan has a "Mockups" section of such lines, or `none — <why>`. Only a listed image is checked. The files sit in the ticket's evidence
  * folder; whether they exist is told by the caller. Pure.
  */
 import { isBareFileName, splitAtSeparator } from "./evidence";
@@ -26,12 +26,18 @@ export interface JudgedMockups {
   missing: string[];
 }
 
-/** The plan's Mockups section, its bullets read as lines (backticks around a file name allowed). */
+/**
+ * The plan's mockups: the image lines under What you'll see (each screen's states, TR-311), then an
+ * older plan's Mockups section, its bullets read as lines (backticks around a file name allowed).
+ * Null section when the plan has neither.
+ */
 export function parseMockups(plan: ParsedPlan | null): ParsedMockups {
+  const see = plan?.sections.find((each) => each.key === "see");
+  const inline: PlanMockup[] = see === undefined ? [] : [...see.images, ...see.subsections.flatMap((part) => part.images)];
   const section = plan?.sections.find((each) => each.key === "mockups");
-  if (section === undefined) return { section: null };
+  if (section === undefined) return { section: inline.length === 0 ? null : { images: inline, none: null } };
   const lines = [...section.items, ...section.prose.split("\n")].map((line) => line.trim()).filter((line) => line !== "");
-  const images: PlanMockup[] = [];
+  const images: PlanMockup[] = [...inline];
   let none: string | null = null;
   lines.forEach((line) => {
     const [first, rest] = splitAtSeparator(line);
@@ -50,9 +56,6 @@ export function judgeMockups(plan: ParsedPlan | null, existingFiles: ReadonlySet
     return { ...image, present: usable && existingFiles.has(image.file), path: usable ? `${folder}/${image.file}` : "" };
   });
   const missing: string[] = [];
-  if (section === null) missing.push("a Mockups section (the screenshots of what changes, or `none — <why there is no UI change>`)");
-  else if (images.length === 0 && section.none === null) missing.push("a mockup line (`file — what changes`) or `none — <why>` under Mockups");
-  else if (images.length === 0 && section.none === "") missing.push("a reason after `none —` under Mockups");
   images.forEach((image) => {
     if (!isBareFileName(image.file)) missing.push(`a plain file name for mockup ${image.file} (no folders)`);
     else if (!image.present) missing.push(`mockup file ${image.file} in the evidence folder`);

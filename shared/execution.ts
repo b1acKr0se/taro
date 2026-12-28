@@ -6,9 +6,9 @@
  * rounds (TR-229) delivered something else.
  */
 
-import { MERGE_METHOD_TITLES, mergeFlag } from "./merge-method";
-import type { MergeMethod } from "./project";
-import { reopenRound, roundNotes } from "./reopen";
+import { MERGE_METHOD_TITLES, mergeFlag } from "./merge-method.ts";
+import type { MergeMethod } from "./project.ts";
+import { reopenRound, roundNotes } from "./reopen.ts";
 
 /** The notes split into records; each record starts a line with its upper-case name. */
 export function noteRecords(notes: string | null): string[] {
@@ -19,16 +19,85 @@ export function noteRecords(notes: string | null): string[] {
     .filter((block) => block !== "");
 }
 
+/** The records the skill and the plugin write; any other name needs a time to count as a record. */
+export const RECORD_KINDS: ReadonlySet<string> = new Set([
+  "MILESTONE",
+  "EXECUTION",
+  "APPROVAL",
+  // An owner's call after the plan's approval (TR-263): `RULING <time> — <decision> — <why> — <cost if wrong>`.
+  "RULING",
+  "REVIEW",
+  "EVIDENCE",
+  "FINAL",
+  "ACCEPTANCE",
+  "RECOVERY",
+  "ANSWER",
+  "HANDOFF",
+  "ACCEPT-HANDOFF",
+  "DISPATCH-INTENT",
+  "TOOL-MISS",
+  "CONTEXT",
+  "PR-TEMPLATE",
+  "FOLLOW-UP",
+  "ESCAPE",
+  "CORRECTION",
+  // A host's claim on a Queued ticket: `CLAIM <time>Z — host <name>`.
+  "CLAIM",
+]);
+
+// A block's record name, then its time when it has one.
+const RECORD_HEAD = /^([A-Z][A-Z-]{2,})\b(?:[ \t]+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}))?/;
+
+/**
+ * The notes split into whole records. A body line opening with capitals ("README updated", "FINDINGS: …")
+ * splits off in `noteRecords`; a block with no time whose name is no record's is joined back to the one above.
+ */
+export function wholeRecords(notes: string | null): string[] {
+  const records: string[] = [];
+  noteRecords(notes).forEach((block) => {
+    const head = RECORD_HEAD.exec(block);
+    const continuation = head !== null && head[2] === undefined && !RECORD_KINDS.has(head[1] ?? "");
+    if (continuation && records.length > 0) records[records.length - 1] += `\n${block}`;
+    else records.push(block);
+  });
+  return records;
+}
+
 /** The records of the round in progress (TR-229): after the latest REOPENED record, else all of them. */
 export function roundRecords(notes: string | null): string[] {
   return noteRecords(roundNotes(notes));
 }
 
-/** The owners named in every round's EXECUTION records (`owner <id>`), oldest first, each once. */
+/** The round's records whole, as `wholeRecords` joins them. */
+export function wholeRoundRecords(notes: string | null): string[] {
+  return wholeRecords(roundNotes(notes));
+}
+
+/** The claim record's text: the minute, then the host that took the ticket. */
+export function claimRecordText(at: Date, host: string): string {
+  return `CLAIM ${at.toISOString().slice(0, 16)}Z — host ${host}`;
+}
+
+/**
+ * The host whose CLAIM is the newest of the round, or null. A RELEASE or an EXECUTION record after it
+ * supersedes it (a resumed or relaunched round, an owner already running), so a stale claim never blocks.
+ */
+export function claimedBy(notes: string | null): string | null {
+  const records = roundRecords(notes);
+  for (let index = records.length - 1; index >= 0; index--) {
+    const record = records[index] ?? "";
+    if (/^(?:RELEASE|EXECUTION)\b/.test(record)) return null;
+    const host = /^CLAIM[ \t]+\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z?[ \t]+(?:—|--|-)[ \t]+host[ \t]+(\S+)/.exec(record)?.[1];
+    if (host !== undefined) return host;
+  }
+  return null;
+}
+
+/** The owners named in every round's EXECUTION records (`owner <id>`, also `owner agent <id>`), oldest first, each once. */
 export function executionOwners(notes: string | null): string[] {
   const owners = noteRecords(notes)
     .filter((record) => /^EXECUTION\b/.test(record))
-    .flatMap((record) => [...record.matchAll(/\bowner[\s:=`*"']+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi)].map((match) => (match[1] ?? "").toLowerCase()));
+    .flatMap((record) => [...record.matchAll(/\bowner(?:\s+agent)?(?:\s+id)?[\s:=`*"']+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi)].map((match) => (match[1] ?? "").toLowerCase()));
   return [...new Set(owners)];
 }
 
@@ -71,6 +140,21 @@ function newestRecordMatch(notes: string | null, pattern: RegExp): string | null
  */
 export function reviewHead(notes: string | null): string | null {
   return newestRecordMatch(notes, new RegExp(REVIEW_HEAD.source, "gi"))?.toLowerCase() ?? null;
+}
+
+/**
+ * The commits the owner named in FOLLOW-UP records written after the newest delivery
+ * (`FOLLOW-UP <time> — head <sha>: <what>`): changes the user asked for, which their Accept covers.
+ * Abbreviated shas count from seven characters; the record's own time and prose never match.
+ */
+export function followUpHeads(notes: string | null): string[] {
+  if (notes === null) return [];
+  const deliveries = [...notes.matchAll(new RegExp(REVIEW_HEAD.source, "gi"))];
+  const last = deliveries[deliveries.length - 1];
+  if (last === undefined) return [];
+  const heads: string[] = [];
+  for (const record of notes.slice(last.index).matchAll(/^FOLLOW-UP [^\n]*?\bhead[ :=`*"']*([0-9a-f]{7,40})(?![0-9a-z])/gim)) heads.push((record[1] ?? "").toLowerCase());
+  return heads;
 }
 
 /** `review-head: <full sha>` as owners write it; one pattern, so presenting again and merging agree. */
@@ -121,12 +205,15 @@ export function pullRequestMergeInstruction(notes: string | null, finalSummary: 
   const { method, baseBranch, repoPath } = target;
   const title = MERGE_METHOD_TITLES[method];
   return (
-    `Merge ${url} now as roles/owner.md says (Accept, pull request), with the project's merge method, ${title}, only if its headRefOid is still the recorded review head ${head}: ` +
+    `Merge ${url} now as phases/accept.md says (pull request), with the project's merge method, ${title}, only if its headRefOid is still the recorded review head ${head}: ` +
     `gh pr merge ${url} ${mergeFlag(method)} --match-head-commit ${head}. Confirm its state is MERGED (an earlier Accept may have merged it already: then go on). ` +
     `Then bring ${baseBranch} in the main checkout (${repoPath}) up to origin, only while it is on ${baseBranch} and git -C ${repoPath} status --porcelain prints nothing (an untracked file counts): ` +
     `git -C ${repoPath} fetch origin ${baseBranch}, then git -C ${repoPath} merge --ff-only origin/${baseBranch}. ` +
     "Then record ACCEPTANCE ending with its merge field, merge: merged <merge commit>, and set the ticket Done. " +
     "If the head moved, do not merge; present it again. " +
+    `If the merge fails because the branch conflicts with or is behind ${baseBranch} (${baseBranch} moves while you work): merge origin/${baseBranch} into your branch, resolve what is mechanical, push, run the project's quick checks, then merge again with --match-head-commit set to the new head and name that head in ACCEPTANCE. ` +
+    `Wait for GitHub to compute mergeability (gh pr view ${url} --json mergeable, until it is not UNKNOWN) and repeat all of this each time ${baseBranch} moves again. If a conflict is not mechanical, present it again. ` +
+    "Never end your turn while the pull request is open and the ticket is not Done, unless you are waiting for my answer. " +
     `If GitHub refuses the ${title} method, do not use another: record NOT-MERGED with GitHub's reason. ` +
     `If ${baseBranch} cannot fast-forward (uncommitted changes, another branch checked out, commits origin lacks, the fetch failed), do not touch it, and still finish: the pull request merged, so the ticket closes. Say in the ACCEPTANCE prose that local ${baseBranch} was not updated, with the reason and what I do.`
   );
@@ -134,14 +221,14 @@ export function pullRequestMergeInstruction(notes: string | null, finalSummary: 
 
 /**
  * What Accept tells the owner of a local-branch ticket (TR-109): fast-forward the base branch in the
- * main checkout to the reviewed head, or not at all. roles/owner.md holds what to do when a check fails.
+ * main checkout to the reviewed head, or not at all. phases/accept.md holds what to do when a check fails.
  */
 export function localMergeInstruction(notes: string | null, baseBranch: string, repoPath: string): string {
   const head = reviewHead(notes);
   // As for a pull request: without the head the user reviewed, a fast-forward could land unreviewed code.
   if (head === null) return "Do not merge: the ticket records no review-head. Record it in EXECUTION and present it again.";
   return (
-    `Fast-forward ${baseBranch} to your branch in the main checkout (${repoPath}) as roles/owner.md says (Accept, local branch), only while your branch head is still the recorded review head ${head} and the main checkout is clean and on ${baseBranch}. ` +
+    `Fast-forward ${baseBranch} to your branch in the main checkout (${repoPath}) as phases/accept.md says (local branch), only while your branch head is still the recorded review head ${head} and the main checkout is clean and on ${baseBranch}. ` +
     `If ${baseBranch} moved, rebase first, and fast-forward only if the rebase applied with no conflicts and the checks pass. Then record ACCEPTANCE and set the ticket Done. ` +
     "A moved head, a conflict or failing checks: do not merge; fix it on your branch and present it again. " +
     `A dirty main checkout or one on another branch: do not touch it; record NOT-MERGED with the reason.`
@@ -298,3 +385,30 @@ function clip(text: string): string {
   return flat.length <= MERGE_TEXT_LIMIT ? flat : `${flat.slice(0, MERGE_TEXT_LIMIT - 1).trimEnd()}…`;
 }
 
+
+/**
+ * Why Accept could not merge yet: the reviewed head, or for pull-request delivery the PR URL, is not
+ * recorded (TR-254). Null when Accept would not merge (an investigation, Accept-also-merges off) or can.
+ */
+export function deliveryMissing(
+  config: { acceptAlsoMerges: boolean; delivery: string },
+  investigation: boolean,
+  notes: string | null,
+  finalSummary: string | null,
+): string | null {
+  return deliveryGaps(config, investigation, notes, finalSummary)[0] ?? null;
+}
+
+/** Every gap `deliveryMissing` reports the first of, for the delivery page's list. */
+export function deliveryGaps(
+  config: { acceptAlsoMerges: boolean; delivery: string },
+  investigation: boolean,
+  notes: string | null,
+  finalSummary: string | null,
+): string[] {
+  if (investigation || !config.acceptAlsoMerges) return [];
+  const gaps: string[] = [];
+  if (reviewHead(notes) === null) gaps.push("the ticket records no review-head");
+  if (config.delivery === "pull-request" && pullRequestUrl(notes, finalSummary) === null) gaps.push("the ticket records no PR URL");
+  return gaps;
+}

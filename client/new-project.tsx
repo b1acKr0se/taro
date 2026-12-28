@@ -1,6 +1,6 @@
 /**
  * New project (TR-056): pick one of Paseo's projects, review the few values a user might change,
- * create. "All settings" and "Add manually" open the full form (`project-setup.tsx`). While the
+ * create. "All settings" and "Start a new project" open the full form (`project-setup.tsx`). While the
  * tracker and manager are set up the screen shows `CreationProgress`. The list's order, the
  * suggestions and the defaults are in shared/project-candidates.ts.
  */
@@ -63,6 +63,11 @@ export function resetNewProject(): void {
 /** After a failed tracker step: back to the page the user created from, with the reason. */
 export function returnToNewProject(error: string): void {
   kept.error = error;
+}
+
+/** Whether the picked project has a remote; null for a typed path, which git has not been asked about. */
+function remoteKnown(candidate: PaseoProjectCandidate | null): boolean | null {
+  return candidate === null ? null : candidate.remoteUrl !== null;
 }
 
 export function NewProject({
@@ -128,6 +133,7 @@ export function NewProject({
         existing={null}
         initial={draft}
         error={error}
+        hasRemote={remoteKnown(listing.data?.projects.find((entry) => entry.repoPath === draft?.repoPath) ?? null)}
         onCreate={create}
         onCancel={() => setPage(kept.picked && draft !== null ? "review" : "list")}
       />
@@ -231,7 +237,7 @@ function ProjectPicker({
 
   const row = (candidate: PaseoProjectCandidate, index: number) => {
     const inTaro = candidate.taroProject;
-    const remote = remoteLabel(candidate.remoteUrl) ?? "No remote";
+    const remote = candidate.isGitRepository ? (remoteLabel(candidate.remoteUrl) ?? "No remote") : "Not a git repository yet";
     return (
       <Pressable
         key={candidate.paseoProjectId}
@@ -289,9 +295,9 @@ function ProjectPicker({
 
   const manualLink = (
     <View style={{ flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: SPACE.xs }}>
-      <Text style={muted}>Not listed?</Text>
+      <Text style={muted}>Starting from scratch?</Text>
       <Pressable accessibilityRole="link" onPress={onManual}>
-        <Text style={[muted, { color: colors.accent }]}>Add manually</Text>
+        <Text style={[muted, { color: colors.accent }]}>Start a new project from a path</Text>
       </Pressable>
     </View>
   );
@@ -341,9 +347,9 @@ function ProjectPicker({
           <Icon name="FolderGit2" size={22} color={colors.foregroundMuted} />
           <Text style={{ color: colors.foreground, fontSize: FONT_SIZE.subtitle, fontWeight: "600" }}>Paseo has no projects yet</Text>
           <Text style={muted}>
-            Projects you open in Paseo show up here, ready to pick. Until then, add a repository by its path on this machine.
+            Projects you open in Paseo show up here, ready to pick. Until then, start a new project from a path on this machine: Taro creates the folder and git repository if they are not there.
           </Text>
-          <IconButton theme={theme} tone="accent" icon="Plus" label="Add manually" showLabel onPress={onManual} />
+          <IconButton theme={theme} tone="accent" icon="Plus" label="Start a new project" showLabel onPress={onManual} />
         </View>
       ) : (
         <>
@@ -426,6 +432,7 @@ function ProjectReview({
   const canCreate = valid;
   const remote = candidate === null ? null : remoteLabel(candidate.remoteUrl);
   const canSync = candidate === null || remote !== null;
+  const notGitYet = candidate !== null && !candidate.isGitRepository;
   const example = ticketExample(draft.ticketPrefix);
   const branch = draft.baseBranch.trim() === "" ? "this branch" : draft.baseBranch.trim();
   const muted = { color: colors.foregroundMuted, fontSize: FONT_SIZE.small, lineHeight: lineHeightFor(FONT_SIZE.small) };
@@ -503,7 +510,7 @@ function ProjectReview({
           <View style={{ alignSelf: "flex-start" }}><IconButton theme={theme} icon="ArrowLeft" label="Back to all projects" disabled={busy} onPress={onBack} /></View>
           <Text style={{ color: colors.foreground, fontSize: wide ? FONT_SIZE.display : FONT_SIZE.heading, fontWeight: "700" }}>{`Add ${candidate?.name ?? draft.project}`}</Text>
           <Text style={{ color: colors.foregroundMuted, fontSize: FONT_SIZE.body, lineHeight: lineHeightFor(FONT_SIZE.body) }}>
-            Taro filled these in from the repository. Create it now, or change anything first.
+            {notGitYet ? "Taro filled these in with its defaults. Create it now, or change anything first." : "Taro filled these in from the repository. Create it now, or change anything first."}
           </Text>
         </View>
 
@@ -516,8 +523,8 @@ function ProjectReview({
               <Text selectable numberOfLines={1} style={{ color: colors.foreground, fontSize: FONT_SIZE.caption, fontFamily: MONOSPACE }}>
                 {draft.repoPath}
               </Text>
-              <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: FONT_SIZE.caption }}>
-                {remote ?? (canSync ? "" : "No remote")}
+              <Text numberOfLines={notGitYet ? 3 : 1} style={{ color: colors.foregroundMuted, fontSize: FONT_SIZE.caption }}>
+                {notGitYet ? "This folder is not a git repository yet. Adding it runs git init and makes a first empty commit." : (remote ?? (canSync ? "" : "No remote"))}
               </Text>
             </View>
           </View>
@@ -539,7 +546,7 @@ function ProjectReview({
               invalid={problem("ticketPrefix") !== null}
             />
           </Field>
-          <Field theme={theme} wide={wide} label="Base branch" hint={`The repository's default. Work starts from ${branch} and is delivered back to it.`} error={problem("baseBranch")}>
+          <Field theme={theme} wide={wide} label="Base branch" hint={`${notGitYet ? "Taro's default for a new repository." : "The repository's default."} Work starts from ${branch} and is delivered back to it.`} error={problem("baseBranch")}>
             <TextField theme={theme} accessibilityLabel="Base branch" value={draft.baseBranch} onChangeText={(text) => update("baseBranch", text)} invalid={problem("baseBranch") !== null} />
           </Field>
           <Field theme={theme} wide={wide} label="Tickets" hint={canSync ? null : "The repository has no remote, so tickets stay on this machine."}>

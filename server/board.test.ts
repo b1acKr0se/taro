@@ -1,9 +1,15 @@
 // TR-016: the board draws owners and decisions from live agents only, and a ticket's archived agents beside them.
+import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { StoredDecision } from "../shared/state";
 import { projectAgents, projectArchivedAgents } from "./agents";
 import { invalidateBoards, loadBoard } from "./board";
+import { DirectCancelUnavailable } from "./daemon-cancel";
+import { readBackgroundWork } from "./daemon-background-work";
 import type { PaseoAgent, PaseoApi } from "./host-types";
 import type { PluginState } from "./state";
 import { readHeadroom } from "./headroom";
@@ -13,6 +19,7 @@ import { listTickets, viewTicket } from "./tickets";
 
 vi.mock("./agents", () => ({ projectAgents: vi.fn(), projectArchivedAgents: vi.fn() }));
 vi.mock("./projects", () => ({ projectPaths: async () => ({ tracker: "/tracker", suggestions: "/nonexistent/taro-suggestions.md" }), readProjectConfig: vi.fn() }));
+vi.mock("./daemon-background-work", () => ({ readBackgroundWork: vi.fn() }));
 vi.mock("./headroom", () => ({ readHeadroom: vi.fn() }));
 vi.mock("./process", () => ({ runCommand: vi.fn(async () => ({ code: 1, stdout: "", stderr: "gh: not logged in" })) }));
 vi.mock("./tickets", () => ({ listTickets: vi.fn(), viewTicket: vi.fn(), ticketProblems: async () => [] }));
@@ -50,12 +57,18 @@ const state = (decisions: StoredDecision[]) => ({ allDecisions: async () => deci
 const notes = "EXECUTION 2026-10-13T14:00Z — owner o\n\nMILESTONE 2026-10-13T14:30Z — tests green";
 
 let now = Date.parse("2026-10-13T15:00:00Z");
+let paseoHome: string;
+const previousPaseoHome = process.env.PASEO_HOME;
 
 beforeEach(() => {
+  // The board writes the live list into the plugin's state folder: never the real home's.
+  paseoHome = mkdtempSync(join(tmpdir(), "taro-board-home-"));
+  process.env.PASEO_HOME = paseoHome;
   invalidateBoards();
   vi.spyOn(Date, "now").mockImplementation(() => now);
   vi.mocked(readProjectConfig).mockReset().mockResolvedValue(null);
   vi.mocked(readHeadroom).mockReset().mockResolvedValue(null);
+  vi.mocked(readBackgroundWork).mockReset().mockResolvedValue([]);
   vi.mocked(viewTicket).mockReset().mockResolvedValue({ implementationNotes: notes, finalSummary: "" } as unknown as Awaited<ReturnType<typeof viewTicket>>);
   vi.mocked(listTickets).mockReset().mockResolvedValue([ticket("TR-1", "In Progress"), ticket("TR-2", "Done")] as unknown as Awaited<ReturnType<typeof listTickets>>);
   vi.mocked(projectAgents).mockReset().mockResolvedValue([agent("owner-live", "owner", "TR-1", "2026-10-13T14:50:00Z"), agent("reviewer-live", "reviewer", "TR-1", "2026-10-13T14:55:00Z"), agent("legacy-live", "helper", "TR-1", "2026-10-13T14:56:00Z"), agent("researcher-live", "researcher", "TR-1", "2026-10-13T14:57:00Z")]);
@@ -72,9 +85,53 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  if (previousPaseoHome === undefined) delete process.env.PASEO_HOME;
+  else process.env.PASEO_HOME = previousPaseoHome;
+  rmSync(paseoHome, { recursive: true, force: true });
 });
 
 describe("loadBoard", () => {
+  it("writes the live list once", async () => {
+    const livePath = join(paseoHome, "plugin-data", "taro", "state", "live.json");
+    const states = {
+      allDecisions: async () => [stored("owner-old", "TR-1"), stored("owner-live", "TR-1")],
+      allAgents: async () => ({ "owner-live": { lastStatus: { state: "working", text: "building", at: "2026-10-13T14:58:00Z" } }, "owner-old": { lastStatus: { state: "done", text: "old", at: "2026-10-13T13:00:00Z" } } }),
+    } as unknown as PluginState;
+    await loadBoard({} as PaseoApi, states, "taro");
+    const written = JSON.parse(readFileSync(livePath, "utf8"));
+    const entry = written.projects.taro;
+    expect(entry.project).toBe("taro");
+    expect(entry.writtenAt).toBe("2026-10-13T15:00:00.000Z");
+    // Live agents only: the archived owner, reviewer and manager are left out.
+    expect(entry.agents.map((agent: { id: string }) => agent.id)).toEqual(["legacy-live", "owner-live", "researcher-live", "reviewer-live"]);
+    expect(entry.agents.find((agent: { id: string }) => agent.id === "owner-live")).toEqual({ id: "owner-live", role: "owner", ticket: "TR-1", title: "TR-1 · owner", state: "working", text: "building", at: "2026-10-13T14:58:00Z" });
+    // Open cards of live agents only.
+    expect(entry.cardKeys).toEqual(["owner-live:scope-approval"]);
+
+    // Unchanged and written less than a minute ago: the file is not written again.
+    const past = new Date("2026-01-01T00:00:00Z");
+    utimesSync(livePath, past, past);
+    now += 30_000;
+    invalidateBoards();
+    await loadBoard({} as PaseoApi, states, "taro");
+    expect(statSync(livePath).mtime.toISOString()).toBe(past.toISOString());
+    expect(JSON.parse(readFileSync(livePath, "utf8")).projects.taro.writtenAt).toBe("2026-10-13T15:00:00.000Z");
+
+    // Unchanged for a minute: a heartbeat rewrites it, so a list a stopped daemon left behind shows its age.
+    now += 60_000;
+    invalidateBoards();
+    await loadBoard({} as PaseoApi, states, "taro");
+    expect(JSON.parse(readFileSync(livePath, "utf8")).projects.taro.writtenAt).toBe("2026-10-13T15:01:30.000Z");
+
+    // An agent archived: written again, with the new time.
+    vi.mocked(projectAgents).mockResolvedValue([agent("owner-live", "owner", "TR-1", "2026-10-13T14:50:00Z")]);
+    invalidateBoards();
+    await loadBoard({} as PaseoApi, states, "taro");
+    const rewritten = JSON.parse(readFileSync(livePath, "utf8")).projects.taro;
+    expect(rewritten.agents.map((agent: { id: string }) => agent.id)).toEqual(["owner-live"]);
+    expect(rewritten.writtenAt).toBe("2026-10-13T15:01:30.000Z");
+  });
+
   it("takes the owner, subagents (by job, the legacy helper label as implementer) and decisions from live agents and lists archived ones apart", async () => {
     const board = await loadBoard({} as PaseoApi, state([stored("owner-old", "TR-1"), stored("owner-live", "TR-1")]), "taro");
     const [working, done] = board.cards;
@@ -224,8 +281,8 @@ describe("loadBoard", () => {
     expect(waits).toEqual({
       "TR-1": null,
       "TR-2": null,
-      "TR-3": { on: [{ id: "TR-1", status: "Planning" }], dependencies: [], hold: "overlaps TR-1, which reworks the same card; start TR-3 once TR-1 is Done.", slot: null },
-      "TR-4": { on: [{ id: "TR-1", status: "Planning" }], dependencies: ["TR-1"], hold: null, slot: null },
+      "TR-3": { on: [{ id: "TR-1", status: "Planning" }], dependencies: [], hold: "overlaps TR-1, which reworks the same card; start TR-3 once TR-1 is Done.", slot: null, needsHost: null, claimedBy: null },
+      "TR-4": { on: [{ id: "TR-1", status: "Planning" }], dependencies: ["TR-1"], hold: null, slot: null, needsHost: null, claimedBy: null },
       "TR-5": null,
       // Parked, so it is not queued and the card says the park; its dependency shows once it is resumed.
       "TR-6": null,
@@ -253,7 +310,7 @@ describe("loadBoard", () => {
     ]);
     const board = await loadBoard({} as PaseoApi, state([]), "taro");
     const waits = Object.fromEntries(board.cards.map((card) => [card.id, card.queuedWait]));
-    expect(waits["TR-3"]).toEqual({ on: [], dependencies: [], hold: null, slot: { running: ["TR-1", "TR-2"], cap: 2, startable: 1, threads: { current: 900, max: 2048 }, managerRunning: true } });
+    expect(waits["TR-3"]).toEqual({ on: [], dependencies: [], hold: null, slot: { running: ["TR-1", "TR-2"], cap: 2, startable: 1, threads: { current: 900, max: 2048 }, managerRunning: true }, needsHost: null, claimedBy: null });
     expect(waits["TR-4"]?.slot).toBeNull();
     expect(waits["TR-5"]?.slot).toBeNull();
     expect(waits["TR-1"]).toBeNull();
@@ -297,6 +354,65 @@ describe("loadBoard", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
+  // TR-306: what the owner waits on in the background, from Paseo's own list.
+  describe("a background wait", () => {
+    const live = () => vi.mocked(projectAgents).mockResolvedValue([agent("owner-live", "owner", "TR-1", "2026-10-13T14:50:00Z")]);
+    const waitOf = async (paseo: PaseoApi) => {
+      now += 20_000;
+      invalidateBoards();
+      return (await loadBoard(paseo, state([]), "taro")).cards[0]?.backgroundWait;
+    };
+    const refetch = vi.fn(async () => ({ entries: [] as unknown[] }));
+    const paseo = { agents: { ref: () => ({ timeline: { refetch } }) } } as unknown as PaseoApi;
+
+    it("is the daemon's newest item for the owner, not read from the timeline", async () => {
+      live();
+      vi.mocked(readBackgroundWork).mockResolvedValue([{ id: "b1", kind: "shell", description: null, command: "npm test", startedAt: "2026-10-13T14:58:00Z" }]);
+      refetch.mockClear();
+      expect(await waitOf(paseo)).toEqual({ kind: "command", what: "npm test", since: "2026-10-13T14:58:00Z", more: 0 });
+      expect(refetch).not.toHaveBeenCalled();
+    });
+
+    it("asks nothing of the daemon for an owner Paseo counts no background work for", async () => {
+      vi.mocked(projectAgents).mockResolvedValue([{ ...agent("owner-live", "owner", "TR-1", "2026-10-13T14:50:00Z"), backgroundWork: { count: 0 } } as PaseoAgent]);
+      vi.mocked(readBackgroundWork).mockClear();
+      refetch.mockClear();
+      expect(await waitOf(paseo)).toBeNull();
+      expect(readBackgroundWork).not.toHaveBeenCalled();
+      expect(refetch).not.toHaveBeenCalled();
+    });
+
+    it("asks the daemon when the count is positive or missing", async () => {
+      vi.mocked(projectAgents).mockResolvedValue([{ ...agent("owner-live", "owner", "TR-1", "2026-10-13T14:50:00Z"), backgroundWork: { count: 1 } } as PaseoAgent]);
+      vi.mocked(readBackgroundWork).mockClear();
+      await waitOf(paseo);
+      expect(readBackgroundWork).toHaveBeenCalledTimes(1);
+    });
+
+    it("is none when the daemon lists nothing", async () => {
+      live();
+      expect(await waitOf(paseo)).toBeNull();
+    });
+
+    it("reads the owner's timeline when the daemon cannot be asked, and says why once", async () => {
+      live();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.mocked(readBackgroundWork).mockRejectedValue(new DirectCancelUnavailable("the websocket failed"));
+      const entries = [{ item: { type: "tool_call", name: "Bash", detail: { type: "shell", command: "sleep 60", output: "Command running in background with ID: b9" } }, timestamp: "2026-10-13T14:59:00Z" }];
+      refetch.mockResolvedValue({ entries });
+      expect(await waitOf(paseo)).toMatchObject({ kind: "command", what: "sleep 60", since: "2026-10-13T14:59:00Z" });
+      await waitOf(paseo);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toContain("the websocket failed");
+    });
+
+    it("is none for an owner whose read fails altogether", async () => {
+      live();
+      vi.mocked(readBackgroundWork).mockRejectedValue(new Error("boom"));
+      expect(await waitOf(paseo)).toBeNull();
+    });
+  });
+
   it("reads a running owner's timeline once per ten seconds, and takes an empty or failed read as no activity", async () => {
     const refetch = vi.fn(async () => ({ entries: [] as unknown[] }));
     const paseo = { agents: { ref: () => ({ timeline: { refetch } }) } } as unknown as PaseoApi;
@@ -317,12 +433,39 @@ describe("loadBoard", () => {
   it("judges evidence for Awaiting acceptance cards only", async () => {
     vi.mocked(listTickets).mockResolvedValue([ticket("TR-1", "Awaiting acceptance"), ticket("TR-3", "In Progress")] as unknown as Awaited<ReturnType<typeof listTickets>>);
     vi.mocked(viewTicket).mockResolvedValue({
-      implementationNotes: "EVIDENCE 2026-10-13T14:00Z — x\ncheck: npm test — ok\nreview: self\nscreenshots: none — no visible change",
+      implementationNotes: "EVIDENCE 2026-10-13T14:00Z — x\ncheck: npm test — ok\nreview: self\nscreenshots: none — nothing drawn: no visible change",
       finalSummary: "",
     } as unknown as Awaited<ReturnType<typeof viewTicket>>);
     const board = await loadBoard({} as PaseoApi, state([]), "taro");
-    expect(board.cards[0]?.evidence).toMatchObject({ complete: true, missing: [], screenshotsNone: "no visible change" });
+    expect(board.cards[0]?.evidence).toMatchObject({ complete: true, missing: [], screenshotsNone: "nothing drawn: no visible change" });
     expect(board.cards[1]?.evidence).toBeNull();
+  });
+
+  // TR-254: an Awaiting acceptance card carries why Accept would stop, so the card holds Accept back.
+  it("sets deliveryMissing on an Awaiting acceptance card that lacks what Accept merges, and not otherwise", async () => {
+    const head = "a".repeat(40);
+    vi.mocked(listTickets).mockResolvedValue([ticket("TR-1", "Awaiting acceptance"), ticket("TR-3", "In Progress")] as unknown as Awaited<ReturnType<typeof listTickets>>);
+    const configured = (acceptAlsoMerges: boolean) => vi.mocked(readProjectConfig).mockResolvedValue({ acceptAlsoMerges, delivery: "pull-request", repoPath: "/nonexistent/repo" } as unknown as Awaited<ReturnType<typeof readProjectConfig>>);
+    const load = async (notes: string) => {
+      invalidateBoards();
+      vi.mocked(viewTicket).mockResolvedValue({ implementationNotes: notes, finalSummary: "", labels: [] } as unknown as Awaited<ReturnType<typeof viewTicket>>);
+      return (await loadBoard({} as PaseoApi, state([]), "taro")).cards;
+    };
+    configured(true);
+    const cards = await load("nothing yet");
+    expect(cards[0]?.deliveryMissing).toBe("the ticket records no review-head");
+    // Only the owner can fix it, so it is not the user's move.
+    expect(cards[0]?.column).toBe("working");
+    expect(cards[1]?.deliveryMissing).toBeNull();
+    expect((await load(`review-head: ${head}`))[0]?.deliveryMissing).toBe("the ticket records no PR URL");
+    const complete = (await load(`review-head: ${head}\npr: https://example.com/o/r/pull/3`))[0];
+    expect(complete?.deliveryMissing).toBeNull();
+    expect(complete?.column).toBe("needs-you");
+    configured(false);
+    expect((await load("nothing yet"))[0]?.deliveryMissing).toBeNull();
+    configured(true);
+    vi.mocked(listTickets).mockResolvedValue([{ ...ticket("TR-1", "Awaiting acceptance"), labels: ["investigation"] }] as unknown as Awaited<ReturnType<typeof listTickets>>);
+    expect((await load("nothing yet"))[0]?.deliveryMissing).toBeNull();
   });
 
   // TR-045: a card shows what the owner's permission asks and, awaiting acceptance, the delivery in a line.

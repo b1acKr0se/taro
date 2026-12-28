@@ -60,8 +60,11 @@ export function ProjectSetup({
   onDone,
   onHidden,
   onCancel,
+  hasRemote = null,
 }: {
   theme: PluginTheme;
+  /** False when the repository is known to have no remote, so only local tickets are offered; null when unknown. */
+  hasRemote?: boolean | null;
   /** The project being edited, or null to add one. */
   existing: ProjectConfig | null;
   /** The existing project's manager, or null when it has none: which manager actions show (TR-072). */
@@ -294,7 +297,7 @@ export function ProjectSetup({
               <FixedValue theme={theme} text={existing.project} />
             )}
           </Field>
-          <Field theme={theme} wide={wide} label="Repository" hint={existing === null ? "The absolute path of a local git checkout." : null} error={problem("repoPath")}>
+          <Field theme={theme} wide={wide} label="Repository" hint={existing === null ? "The absolute path of a folder. Taro creates it and its git repository if they are not there." : null} error={problem("repoPath")}>
             {existing === null ? (
               <TextField
                 theme={theme}
@@ -331,14 +334,16 @@ export function ProjectSetup({
               <FixedValue theme={theme} text={existing.ticketPrefix} />
             )}
           </Field>
-          <Field theme={theme} wide={wide} label="Tickets">
+          <Field theme={theme} wide={wide} label="Tickets" hint={hasRemote === false ? "The repository has no remote, so tickets stay on this machine." : null}>
             <ChoiceCards
               theme={theme}
-              value={draft.trackerSync}
+              value={hasRemote === false ? "local" : draft.trackerSync}
               onChange={(value) => update("trackerSync", value)}
               options={[
                 { value: "local", title: "This machine only", description: "The taro/tickets branch stays in this checkout; nothing is pushed." },
-                { value: "remote", title: "Synced with the remote", description: "Ticket changes are pushed to the taro/tickets branch, so other machines see the same board." },
+                ...(hasRemote === false
+                  ? []
+                  : [{ value: "remote" as const, title: "Synced with the remote", description: "Ticket changes are pushed to the taro/tickets branch, so other machines see the same board." }]),
               ]}
             />
           </Field>

@@ -7,13 +7,17 @@
  * startable ticket, and the escalation ladder when the manager still does not dispatch.
  */
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 
 import { carriedSlot } from "../shared/chat-queue";
+import { answerWords, severalAnswers, type QuestionAnswer } from "../shared/decision-answers";
 import { SCOPE_APPROVAL } from "../shared/decision-view";
 import { questionHoldingAccept } from "../shared/delivery-end";
 import { doneTicketOf, planRelease } from "../shared/done-release";
+import { EXTERNAL_HOST_LABEL, externalHostRefusal, isExternalHostTicket, otherHostRefusal } from "../shared/external-host";
+import { hostName, sameHost } from "../shared/host-name";
 import { acceptanceText, handoffText, ownerIsWarm, type AcceptOutcome, type Handover } from "../shared/accept-merge";
-import { acceptanceMerge, acceptedRecord, acceptedRecordText, executionBranch, executionWorkspace, localMergeInstruction, pluginAcceptPending, pullRequestMergeInstruction, pullRequestUrl, reviewHead } from "../shared/execution";
+import { acceptanceMerge, acceptedRecord, acceptedRecordText, claimedBy, deliveryMissing, executionBranch, executionMachine, executionWorkspace, localMergeInstruction, pluginAcceptPending, pullRequestMergeInstruction, pullRequestUrl, reviewHead, followUpHeads } from "../shared/execution";
 import { ownerRelaunchedText, ownerRelaunchFailedText, ticketsWithClosedOwner } from "../shared/closed-owner";
 import { dependsOn, holdsSlot, shouldWakeManager, statusChanges, withRecordedStatuses, type StatusChange } from "../shared/owner-cap";
 import {
@@ -22,6 +26,9 @@ import {
   pausedAgainHoldText,
   pausedByTaro,
   pausedHold,
+  parkedWhileAwaiting,
+  parkedAwaitingHoldText,
+  unparkedAwaitingReleaseText,
   pausedHoldText,
   parkedUnstartedHoldText,
   parksBeforeStart,
@@ -64,10 +71,12 @@ import { hasHeadroom, type BoardAlert } from "../shared/recovery";
 import { refusedMessage } from "../shared/refused-commands";
 import { reopenRound, roundBranch } from "../shared/reopen";
 import { specChangeRefusal } from "../shared/spec-change";
-import { carriedQuestionLines, dismissDecision, questionsToCarry } from "../shared/state";
+import { questionsOf } from "../shared/reports";
+import { carriedQuestionLines, dismissDecision, parseTrackerKey, questionsToCarry } from "../shared/state";
 import { TARO_LABELS, TICKET_STATUSES, type ProjectConfig } from "../shared/project";
 import { acceptLocalBranch, acceptPullRequest } from "./accept-merge";
 import { fetchLiveAgent, isAgentGone, isMidTurn, listTaroAgents, projectAgents, projectArchivedAgents } from "./agents";
+import { markRestedOwners } from "./rested-owners";
 import { stopAgent } from "./cli";
 import { taroEnvironment } from "./environment";
 import { requireCompleteEvidence } from "./evidence";
@@ -77,6 +86,7 @@ import { restartManager, tellManager } from "./manager";
 import { bypassModeId } from "./models";
 import { TEMPLATES, message, skillDirectory } from "./package-files";
 import { listProjectConfigs, projectPaths, requireProjectConfig } from "./projects";
+import { thisHostName } from "./host-setting";
 import { runCommand } from "./process";
 import { serialized } from "./serialize";
 import { sendFromPlugin, sendUserAnswer, sendWithoutInterrupting } from "./send";
@@ -85,10 +95,16 @@ import type { ChatQueue } from "./chat-queue";
 import type { Recovery } from "./recovery";
 import type { PluginState } from "./state";
 import { identityFromLabels, lastHumanMessageAt, managerHandoffPath, type Supervisor } from "./supervision";
-import { appendTicketNote, closeRound as closeRoundRecord, closeTicket, listTickets, recordChangesRequested, reopenTicket as reopenTicketRecord, viewTicket, type TicketDetail, type TicketSummary } from "./tickets";
+import { answerTrackerCard, appendTicketNote, closeRound as closeRoundRecord, closeTicket, listTickets, recordChangesRequested, reopenTicket as reopenTicketRecord, viewTicket, withdrawTrackerCard, type TicketDetail, type TicketSummary } from "./tickets";
 import { usageReading, type Stats } from "./stats";
 import { isStopping, reportFailure } from "./stopping";
 import type { TrackerWatch } from "./tracker-watch";
+import { stopOwnerDaemons, stopTicketDaemons } from "./test-daemon-cleanup";
+
+/** A workspace archive that took longer is logged with its duration: Paseo's usual is a few seconds. */
+const SLOW_WORKSPACE_ARCHIVE_MS = 30_000;
+/** Paseo sets no time limit on a workspace archive; past this the plugin stops waiting for one, so the project's next ones are not held for good. */
+const WORKSPACE_ARCHIVE_LIMIT_MS = 10 * 60_000;
 
 export class Actions {
   /** Last seen status per project and ticket, to notice transitions to Done; on disk once acted on (TR-043). */
@@ -109,6 +125,14 @@ export class Actions {
   private readonly releasing = new Map<string, Promise<void>>();
   /** Agents already archived here: Paseo may still list one for a moment after archiving it. */
   private readonly released = new Set<string>();
+  /** The workspace archives running per project, in the background (`archiveWorkspacesLater`). */
+  private readonly workspaceArchives = new Map<string, Promise<void>>();
+  /** Per project, workspaces whose archive failed or got no answer, each with its test for an agent archived here: tried once more with the next ones. */
+  private readonly workspacesToRetry = new Map<string, Map<string, (agentId: string) => boolean>>();
+  /** Projects with a wake-up that did not go out: the minute check repeats their pass, as no tracker commit may follow for hours (TR-329). */
+  private readonly wakeRetries = new Set<string>();
+  /** Tickets (`project:ticket`) whose owner is being replaced: the old one's archive frees no slot, as the new one takes it (TR-245). */
+  private readonly replacing = new Set<string>();
   /** The escalation ladder per project (TR-062); in memory, so a reload starts it again. */
   private readonly queues = new Map<string, QueueWatch>();
   /** The manager's condition per project at the last minute check, which the queued alert's text follows. */
@@ -139,17 +163,40 @@ export class Actions {
     private readonly queue: ChatQueue | null = null,
   ) {}
 
-  async answerDecision(paseo: PaseoApi, key: string, label: string | null, text: string, from: "screen" | "tab" = "screen"): Promise<void> {
+  /** A ticket whose owner runs on another host is worked there: a button here would change a record that host's owner is writing. */
+  private async refuseOtherHost(project: string, ticket: string): Promise<void> {
+    let owner: string | null;
+    try {
+      const { implementationNotes } = await viewTicket((await projectPaths(project)).tracker, ticket);
+      owner = executionMachine(implementationNotes);
+    } catch {
+      // An unreadable or missing ticket is the action's own error to report.
+      return;
+    }
+    if (owner !== null && !sameHost(owner, await thisHostName(), hostname())) throw new Error(otherHostRefusal(ticket, hostName(owner, null)));
+  }
+
+  /** The same refusal for a question that belongs to a ticket: a tracker card by its key, an open decision by its record. */
+  private async refuseOtherHostDecision(key: string, tracker: { project: string; ticket: string } | null): Promise<void> {
+    if (tracker !== null) return this.refuseOtherHost(tracker.project, tracker.ticket);
+    const decision = await this.state.decision(key);
+    if (decision !== null && decision.ticket !== null) await this.refuseOtherHost(decision.project, decision.ticket);
+  }
+
+  async answerDecision(paseo: PaseoApi, key: string, label: string | null, text: string, from: "screen" | "tab" = "screen", answers?: QuestionAnswer[]): Promise<void> {
     if (this.answering.has(key)) throw new Error("That decision is already being answered.");
     this.answering.add(key);
     try {
-      await this.answerOpenDecision(paseo, key, label, text, from);
+      const tracker = parseTrackerKey(key);
+      await this.refuseOtherHostDecision(key, tracker);
+      if (tracker !== null) await answerTracker(tracker, label, text, from, answers ?? []);
+      else await this.answerOpenDecision(paseo, key, label, text, from, answers ?? []);
     } finally {
       this.answering.delete(key);
     }
   }
 
-  private async answerOpenDecision(paseo: PaseoApi, key: string, label: string | null, text: string, from: "screen" | "tab"): Promise<void> {
+  private async answerOpenDecision(paseo: PaseoApi, key: string, label: string | null, text: string, from: "screen" | "tab", answers: QuestionAnswer[]): Promise<void> {
     const decision = await this.state.decision(key);
     // An answered or withdrawn decision stays stored for a while; a second answer would contradict the first.
     if (decision === null || decision.status !== "open") throw new Error("That decision is no longer open.");
@@ -158,34 +205,36 @@ export class Actions {
       await this.supervisor.withdrawDecisionsOf(decision.agentId);
       throw new Error("The agent that asked this is archived or gone, so nothing was sent; its open questions are withdrawn.");
     }
-    const option = label === null ? null : decision.options.find((candidate) => candidate.label === label) ?? null;
-    const typed = text.trim();
-    const prompt = option?.prompt.trim() ?? "";
-    const lead = prompt.replace(/\u2026$/, "").trim();
+    const questions = questionsOf(decision);
+    // Checked before anything is sent: a card asking several is answered whole or not at all (TR-207).
+    const several = questions.length > 0 ? severalAnswers(questions, answers) : null;
+    const option = several !== null || label === null ? null : decision.options.find((candidate) => candidate.label === label) ?? null;
     // Typed text goes with a chosen option (an option whose prompt ends with "…" asks for it): the prompt, then the text.
-    // Text that already starts with the prompt (the card prefills it; older cards send the prompt alone) is not repeated.
-    const words = option === null ? typed : typed === "" ? prompt : typed.startsWith(lead) ? typed : `${lead}: ${typed}`;
+    const words = several?.message ?? answerWords(option, text);
     if (words === "") throw new Error("Type an answer or press an option.");
     // Words typed on a plan without a button are Request changes, never approval (TR-140): bare, an owner took them for one.
-    const changesRequested = option === null && decision.id === SCOPE_APPROVAL;
+    const changesRequested = several === null && option === null && decision.id === SCOPE_APPROVAL;
     // Tagged as the plugin's, so this answer closes only its own decision, not the agent's others.
     await sendUserAnswer(paseo, decision.agentId, await message(changesRequested ? TEMPLATES.planChanges : TEMPLATES.answer, { text: words }));
     // A decision without a ticket is the manager's: answering it acts on a queued alert as a message would.
     if (decision.ticket === null) this.userToldManager(decision.project);
     const at = new Date().toISOString();
+    // Marked answered only after the note: the note can wait on the tracker lock, and the lists drop an answered decision on
+    // their next poll, which would take its card (and what the user picked on it) away while the send is still under way (TR-251).
+    if (decision.ticket !== null) {
+      const paths = await projectPaths(decision.project);
+      const given = several !== null ? several.record : option === null ? (changesRequested ? `Request changes ("${words}")` : `"${words}"`) : `${option.label} ("${words}")`;
+      await appendTicketNote(paths.tracker, decision.ticket, `ANSWER ${at} — ${decision.id}: "${decision.question}" → ${given} (the user, from ${from === "tab" ? "the agent's tab" : "the Taro screen"})`).catch(
+        (error: unknown) => console.warn(`[taro] could not record the answer on ${decision.ticket}: ${error instanceof Error ? error.message : String(error)}`),
+      );
+    }
     await this.state.updateDecisions((decisions) => {
       const stored = decisions.find((candidate) => candidate.key === key);
       if (stored !== undefined) {
         stored.status = "answered";
-        stored.answer = { text: words, label: option?.label ?? null, at };
+        stored.answer = several === null ? { text: words, label: option?.label ?? null, at } : { text: words, label: null, at, answers: several.answers };
       }
     });
-    if (decision.ticket !== null) {
-      const paths = await projectPaths(decision.project);
-      await appendTicketNote(paths.tracker, decision.ticket, `ANSWER ${at} — ${decision.id}: "${decision.question}" → ${option === null ? (changesRequested ? `Request changes ("${words}")` : `"${words}"`) : `${option.label} ("${words}")`} (the user, from ${from === "tab" ? "the agent's tab" : "the Taro screen"})`).catch(
-        (error: unknown) => console.warn(`[taro] could not record the answer on ${decision.ticket}: ${error instanceof Error ? error.message : String(error)}`),
-      );
-    }
   }
 
   /**
@@ -196,6 +245,13 @@ export class Actions {
     if (this.answering.has(key)) throw new Error("That decision is already being answered.");
     this.answering.add(key);
     try {
+      // A card asked outside Paseo is withdrawn in its ticket file; no agent is told, as none of Paseo's asked it.
+      const tracker = parseTrackerKey(key);
+      await this.refuseOtherHostDecision(key, tracker);
+      if (tracker !== null) {
+        await withdrawTrackerCard((await projectPaths(tracker.project)).tracker, tracker.ticket, tracker.cardId);
+        return;
+      }
       const decision = await this.state.decision(key);
       if (decision === null || decision.status !== "open") throw new Error("That decision is no longer open.");
       const at = new Date().toISOString();
@@ -261,18 +317,13 @@ export class Actions {
     return listTaroAgents(paseo, { [TARO_LABELS.project]: project, [TARO_LABELS.role]: "owner", [TARO_LABELS.ticket]: ticket });
   }
 
-  private async requireOwner(paseo: PaseoApi, project: string, ticket: string) {
-    const owner = (await this.owners(paseo, project, ticket)).filter((agent) => agent.status !== "closed").sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
-    if (owner === undefined) throw new Error(`${ticket} has no live owner. Relaunch it from its card.`);
-    return owner;
-  }
-
   /**
    * Accept (TR-141): the plugin runs the merge's fixed steps itself, so an owner idle for hours is
    * not woken to reread its whole context for a few commands. It records ACCEPTED (the card says it
    * merges) and runs the steps after answering; a surprise goes to an owner (`handOffAccept`).
    */
   async accept(paseo: PaseoApi, project: string, ticket: string): Promise<void> {
+    await this.refuseOtherHost(project, ticket);
     const key = acceptKey(project, ticket);
     if (this.accepting.has(key) || this.ticketCalls.get(key) === "accept") throw new Error(`${ticket} is already being accepted.`);
     if (this.ticketCalls.get(key) === "changes") throw new Error(`${ticket}'s changes are being sent to its owner: Accept is off until they are.`);
@@ -286,9 +337,11 @@ export class Actions {
 
   private async acceptChecked(paseo: PaseoApi, project: string, ticket: string): Promise<void> {
     const config = await requireProjectConfig(project);
-    await this.requireOwner(paseo, project, ticket);
     const paths = await projectPaths(project);
     const detail = await viewTicket(paths.tracker, ticket);
+    if (parkedWhileAwaiting(detail.implementationNotes)) throw new Error(`${ticket} is parked: resume it first.`);
+    // A ticket worked outside Paseo has no Paseo owner: the user's Accept merges it all the same.
+    // Nor needs a live one: the plugin runs the merge itself, and only a surprise starts a fresh owner (TR-322).
     // Nothing happens while the evidence is incomplete.
     await requireCompleteEvidence(project, ticket, detail.implementationNotes, detail.labels);
     // Nor while the owner waits on a question (TR-146): its answer may change what merges.
@@ -333,7 +386,7 @@ export class Actions {
       if (plan.merging === null) outcome = { kind: "done", acceptance: acceptanceText(at(), ticket, detail.labels.includes("investigation") ? "An investigation: nothing to merge" : "Not merged: the project does not merge on Accept", "none") };
       else if (head === null) outcome = { kind: "surprise", found: "the ticket records no review-head" };
       else if (config.delivery === "pull-request")
-        outcome = url === null ? { kind: "surprise", found: "the ticket records no PR URL" } : await acceptPullRequest({ ...common, url, head, method: config.mergeMethod });
+        outcome = url === null ? { kind: "surprise", found: "the ticket records no PR URL" } : await acceptPullRequest({ ...common, url, head, method: config.mergeMethod, followUpHeads: followUpHeads(detail.implementationNotes) });
       else {
         const recorded = executionBranch(detail.implementationNotes);
         // A reopened round works on its own branch (TR-229); the first round's is merged and may be gone.
@@ -360,7 +413,19 @@ export class Actions {
    * otherwise a fresh owner starts in the same worktree and reads the ticket, not the old chat.
    */
   private async handOffAccept(paseo: PaseoApi, project: string, ticket: string, found: string, mergeInstruction: string): Promise<void> {
-    const owner = await this.requireOwner(paseo, project, ticket);
+    const paths = await projectPaths(project);
+    // Worked outside Paseo: no Paseo owner is handed the surprise; the record says what stopped the merge, for whoever works it.
+    if (isExternalHostTicket(await viewTicket(paths.tracker, ticket))) {
+      await appendTicketNote(paths.tracker, ticket, `NOT-MERGED ${new Date().toISOString()} — ${found}; the ticket is worked outside Paseo (${EXTERNAL_HOST_LABEL}), so no Paseo owner was handed it`);
+      return;
+    }
+    const owner = (await this.owners(paseo, project, ticket)).sort((left, right) => Number(left.status === "closed") - Number(right.status === "closed") || right.updatedAt.localeCompare(left.updatedAt))[0];
+    // No owner alive or resting (archived): a fresh one takes the surprise, as after a cold one (TR-322).
+    if (owner === undefined) {
+      const fresh = await this.relaunchOwner(paseo, project, ticket, await message(TEMPLATES.acceptFreshOwner, { ticket, found, mergeInstruction }));
+      await appendTicketNote(paths.tracker, ticket, `ACCEPT-HANDOFF ${new Date().toISOString()} — Fresh owner ${fresh.slice(0, 8)}: its owner was archived. The plugin stopped: ${found}`).catch(() => undefined);
+      return;
+    }
     const lastTurnEndedAt = (await this.state.agent(owner.id))?.lastTurnEndedAt ?? owner.updatedAt;
     const now = Date.now();
     const midTurn = isMidTurn(owner);
@@ -374,7 +439,6 @@ export class Actions {
       const fresh = await this.relaunchOwner(paseo, project, ticket, await message(TEMPLATES.acceptFreshOwner, { ticket, found, mergeInstruction }));
       handover = { kind: "fresh", owner: owner.id, fresh, idleMs };
     }
-    const paths = await projectPaths(project);
     await appendTicketNote(paths.tracker, ticket, handoffText(new Date().toISOString(), found, handover)).catch(() => undefined);
   }
 
@@ -391,6 +455,7 @@ export class Actions {
   }
 
   async requestChanges(paseo: PaseoApi, project: string, ticket: string, text: string): Promise<void> {
+    await this.refuseOtherHost(project, ticket);
     const key = acceptKey(project, ticket);
     // Changes sent while the merge runs would send the owner to work the merge then closes as Done.
     if (this.accepting.has(key) || this.ticketCalls.get(key) === "accept") throw new Error(`${ticket} is being accepted: wait for the merge to finish.`);
@@ -404,9 +469,17 @@ export class Actions {
   }
 
   private async sendChanges(paseo: PaseoApi, project: string, ticket: string, text: string): Promise<void> {
-    const owner = await this.requireOwner(paseo, project, ticket);
-    await sendWithoutInterrupting(paseo, owner.id, await message(TEMPLATES.requestChanges, { ticket, text: text.trim() }));
     const paths = await projectPaths(project);
+    const detail = await viewTicket(paths.tracker, ticket);
+    if (parkedWhileAwaiting(detail.implementationNotes)) throw new Error(`${ticket} is parked: resume it first.`);
+    // Worked outside Paseo: the record is what its session reads; there is no Paseo owner to message.
+    if (!isExternalHostTicket(detail)) {
+      const owner = (await this.owners(paseo, project, ticket)).sort((left, right) => Number(left.status === "closed") - Number(right.status === "closed") || right.updatedAt.localeCompare(left.updatedAt))[0];
+      const words = await message(TEMPLATES.requestChanges, { ticket, text: text.trim() });
+      // An archived owner cannot be messaged: a fresh one starts from the ticket with the user's words first (TR-322).
+      if (owner === undefined) await this.relaunchOwner(paseo, project, ticket, words);
+      else await sendWithoutInterrupting(paseo, owner.id, words);
+    }
     // Sending ends the delivery (TR-131): back to In Progress at once, so the card and its Accept row leave the chat.
     // A failed write keeps the card: the user is told the words went but the ticket did not move, rather than shown a delivery that ended only on screen.
     await recordChangesRequested(paths.tracker, ticket, `CHANGES-REQUESTED ${new Date().toISOString()} — the user: "${text.trim()}"`).catch((error: unknown) => {
@@ -416,6 +489,7 @@ export class Actions {
 
   /** Change spec… (TR-129): only while the ticket waits in Queued with no owner; an owner takes changes in its own chat. */
   async changeQueuedSpec(paseo: PaseoApi, project: string, ticket: string, text: string): Promise<void> {
+    await this.refuseOtherHost(project, ticket);
     const words = text.trim();
     if (words === "") throw new Error("Say what to change first.");
     const paths = await projectPaths(project);
@@ -424,6 +498,11 @@ export class Actions {
     const paused = pauseView(detail.implementationNotes, ownerRunning) !== null;
     const refusal = specChangeRefusal(ticket, { status: detail.status, parent: detail.parentTaskId, ownerRunning, paused });
     if (refusal !== null) throw new Error(refusal);
+    // Worked outside Paseo: the manager does not dispatch it, so the change is recorded for the session that works it.
+    if (isExternalHostTicket(detail)) {
+      await appendTicketNote(paths.tracker, ticket, `CHANGES-REQUESTED ${new Date().toISOString()} — the user: "${words}"`);
+      return;
+    }
     await tellManager(paseo, project, await message(TEMPLATES.specChange, { ticket, title: detail.title, text: words }));
     await appendTicketNote(paths.tracker, ticket, `SCOPE-CHANGE ${new Date().toISOString()} — sent to the manager before an owner started; the user: "${words}"`).catch(() => undefined);
   }
@@ -434,6 +513,7 @@ export class Actions {
    * is no failure: the ticket is Queued, so the queue check wakes or restarts one as for any other.
    */
   async reopenTicket(paseo: PaseoApi, project: string, ticket: string, note: string): Promise<string> {
+    await this.refuseOtherHost(project, ticket);
     const paths = await projectPaths(project);
     const words = note.trim();
     // An owner that set Done and is still in its last turn is released only while the ticket stays Done (review S1).
@@ -443,7 +523,10 @@ export class Actions {
       if (isMidTurn(owner)) throw new Error(`${ticket}'s owner is still finishing its last turn; reopen it in a minute.`);
       await paseo.agents.ref(owner.id).archive();
     };
+    const outside = isExternalHostTicket(await viewTicket(paths.tracker, ticket));
     const reopened = await reopenTicketRecord(paths.tracker, ticket, words, new Date().toISOString(), lastOwner);
+    // Worked outside Paseo: the REOPENED record is the whole of it; the manager never dispatches such a ticket.
+    if (outside) return `${ticket} is reopened and back in Queued; it is worked outside Paseo (${EXTERNAL_HOST_LABEL}), so no owner starts.`;
     const text = await message(TEMPLATES.ticketReopened, {
       ticket,
       title: reopened.title,
@@ -466,9 +549,11 @@ export class Actions {
    * Close round (TR-229): the user ends a reopened ticket's round before its owner delivers. Every
    * live agent of the ticket is archived, mid-turn or not, once the refusals pass, then the ticket is
    * Done with a ROUND-CLOSED record and nothing merged. The release after Done archives only the
-   * workspaces of agents it archives itself, so the round owner's emptied workspace is archived here.
+   * workspaces of agents it archives itself, so the round owner's emptied workspace is archived here,
+   * in the background as the release does.
    */
   async closeRound(paseo: PaseoApi, project: string, ticket: string): Promise<string> {
+    await this.refuseOtherHost(project, ticket);
     // Under the project's tracker lock, with Resume and the minute check, so no owner starts on the round as it closes.
     return serialized(`tracker-changed:${project}`, async () => {
       const paths = await projectPaths(project);
@@ -486,8 +571,21 @@ export class Actions {
   /** A fresh owner in the same workspace, from the ticket's latest handoff or milestone (decision 30). */
   /** `then`: what the new owner does first, after reading in (a hand-off on Accept, TR-141). */
   async relaunchOwner(paseo: PaseoApi, project: string, ticket: string, then = ""): Promise<string> {
+    const key = `${project}:${ticket.toUpperCase()}`;
+    this.replacing.add(key);
+    try {
+      return await this.startReplacementOwner(paseo, project, ticket, then);
+    } finally {
+      this.replacing.delete(key);
+    }
+  }
+
+  private async startReplacementOwner(paseo: PaseoApi, project: string, ticket: string, then: string): Promise<string> {
     const config = await requireProjectConfig(project);
     const paths = await projectPaths(project);
+    // A session outside Paseo works a labelled ticket: a Paseo owner beside it would work it twice.
+    const labelled = await viewTicket(paths.tracker, ticket);
+    if (isExternalHostTicket(labelled)) throw new Error(externalHostRefusal(labelled.id));
     const previous = (await this.owners(paseo, project, ticket)).sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0] ?? null;
     // A detail view left open past Accept must not start an owner for a finished ticket (TR-219).
     const status = (await viewTicket(paths.tracker, ticket)).status;
@@ -547,6 +645,13 @@ export class Actions {
     return agentId;
   }
 
+  /** Whether the ticket has a live owner other than this agent (a replacement); when Paseo cannot say, it may (daemons left running beat daemons stopped mid-work). */
+  private async otherLiveOwner(paseo: PaseoApi, project: string, ticket: string, agentId: string): Promise<boolean> {
+    const owners = await projectAgents(paseo, project, "owner").catch(() => null);
+    if (owners === null) return true;
+    return owners.some((agent) => agent.id !== agentId && agent.status !== "closed" && (agent.archivedAt ?? null) === null && dependsOn([agent.labels[TARO_LABELS.ticket] ?? ""], ticket));
+  }
+
   /** A ticket's live owner, if any; ids compare without case. */
   private async liveOwner(paseo: PaseoApi, project: string, ticket: string): Promise<PaseoAgent | null> {
     const owners = (await projectAgents(paseo, project, "owner")).filter((agent) => agent.status !== "closed" && dependsOn([agent.labels[TARO_LABELS.ticket] ?? ""], ticket));
@@ -558,6 +663,7 @@ export class Actions {
    * the minute check finish the pause (`advancePauses`). With no live owner it pauses at once.
    */
   async pause(paseo: PaseoApi, project: string, ticket: string): Promise<string> {
+    await this.refuseOtherHost(project, ticket);
     // Under the project's tracker lock, with the minute check and the turn-end hook, so a pause is never finished twice.
     return serialized(`tracker-changed:${project}`, () => this.pauseTicket(paseo, project, ticket));
   }
@@ -581,6 +687,11 @@ export class Actions {
       if (dispatchPending(notes, Date.now())) throw new Error(`The manager is starting ${detail.id}'s owner right now: park it in a minute, once the owner runs.`);
       await appendTicketNote(paths.tracker, detail.id, parkedUnstartedHoldText(at));
       return `${detail.id} is parked: it stays out of the queue until you resume it.`;
+    }
+    // Awaiting acceptance: nothing to hand off. Its owner stays idle and its PR open, so Resume only lifts the hold.
+    if (detail.status === "Awaiting acceptance") {
+      await appendTicketNote(paths.tracker, detail.id, parkedAwaitingHoldText(at));
+      return `${detail.id} is parked: it leaves Needs you until you resume it, and Resume brings its Accept card back.`;
     }
     const minutes = PAUSE_HANDOFF_TIMEOUT_MS / 60_000;
     await appendTicketNote(paths.tracker, detail.id, `PAUSE-REQUESTED ${new Date().toISOString()} — the user pressed Park; waiting up to ${minutes} minutes for the owner's HANDOFF`);
@@ -620,14 +731,77 @@ export class Actions {
     const candidates = new Set(archived.flatMap((agent) => (agent.labels[TARO_LABELS.role] === "owner" && agent.workspaceId && agent.workspaceId !== config.managerWorkspaceId ? [agent.workspaceId] : [])));
     if (candidates.size === 0) return;
     const gone = new Set(archived.map((agent) => agent.id));
-    // Paseo archives a workspace with every agent in it: one where another agent lives (the user's own) is kept.
-    const occupied = await listTaroAgents(paseo, {}).then(
-      (all) => new Set(all.filter((agent) => !gone.has(agent.id)).flatMap((agent) => (agent.workspaceId ? [agent.workspaceId] : []))),
-      () => candidates,
+    this.archiveWorkspacesLater(paseo, project, [...candidates], (agentId) => gone.has(agentId));
+  }
+
+  /**
+   * Archives workspaces in the background, one at a time per project, each only once no agent lives
+   * in it but those `archivedHere` names. Never under the project's tracker lock and never awaited
+   * by a pass (TR-329): Paseo sets no time limit on the call, which runs the worktree's teardown and
+   * removes it, and one that took minutes held a Done's wake-up and every later pass behind it.
+   * `ended` gets the counts for `workspaces`; one that failed is tried once more with the next call's.
+   */
+  private archiveWorkspacesLater(
+    paseo: PaseoApi,
+    project: string,
+    workspaces: readonly string[],
+    archivedHere: (agentId: string) => boolean,
+    ended: (counts: { archived: number; kept: number }) => void = () => undefined,
+  ): void {
+    const run = (this.workspaceArchives.get(project) ?? Promise.resolve()).then(async () => {
+      const batch = new Map([...(this.workspacesToRetry.get(project) ?? [])].map(([workspaceId, test]) => [workspaceId, { archivedHere: test, lastTry: true }]));
+      this.workspacesToRetry.delete(project);
+      for (const workspaceId of workspaces) batch.set(workspaceId, { archivedHere, lastTry: false });
+      // Listed now, not when queued: an agent may have started in one while an earlier archive ran.
+      const agents = await listTaroAgents(paseo, {}).catch(() => null);
+      const counts = { archived: 0, kept: 0 };
+      for (const [workspaceId, entry] of batch) {
+        // Paseo archives a workspace with every agent in it: keep one where any agent still lives (the
+        // user's own, without Taro labels, or one whose archive just failed and is retried next time).
+        if (agents === null || agents.some((agent) => agent.workspaceId === workspaceId && !entry.archivedHere(agent.id))) {
+          if (!entry.lastTry) counts.kept += 1;
+        } else if (await this.archiveWorkspace(paseo, project, workspaceId, entry.lastTry)) {
+          if (!entry.lastTry) counts.archived += 1;
+        } else if (!entry.lastTry) {
+          const again = this.workspacesToRetry.get(project) ?? new Map<string, (agentId: string) => boolean>();
+          this.workspacesToRetry.set(project, again.set(workspaceId, entry.archivedHere));
+        }
+      }
+      ended(counts);
+    });
+    this.workspaceArchives.set(
+      project,
+      run.catch((error: unknown) => reportFailure(`[taro] ${project}: archiving workspaces failed:`, error)),
     );
-    for (const workspaceId of [...candidates].filter((candidate) => !occupied.has(candidate))) {
-      await paseo.workspaces.archive(workspaceId).catch((error: unknown) => console.warn(`[taro] ${project}: could not archive workspace ${workspaceId}: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
+  /** One workspace archive, waited for up to the limit. True once Paseo archived it; a failure is logged here. */
+  private async archiveWorkspace(paseo: PaseoApi, project: string, workspaceId: string, lastTry: boolean): Promise<boolean> {
+    const started = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unanswered = new Promise<"unanswered">((resolve) => {
+      timer = setTimeout(() => resolve("unanswered"), WORKSPACE_ARCHIVE_LIMIT_MS);
+      // The wait alone must not keep a stopping plugin's process alive.
+      timer.unref();
+    });
+    const outcome = await Promise.race([paseo.workspaces.archive(workspaceId).then(() => "archived" as const, (error: unknown) => ({ error })), unanswered]);
+    clearTimeout(timer);
+    const elapsed = Date.now() - started;
+    const seconds = Math.round(elapsed / 1000);
+    if (outcome === "archived") {
+      if (elapsed > SLOW_WORKSPACE_ARCHIVE_MS) console.warn(`[taro] ${project}: Paseo took ${seconds} s to archive workspace ${workspaceId}; nothing waited on it`);
+      return true;
     }
+    if (isStopping()) return false;
+    const next = lastTry ? "it was the second try, so it is left as it is" : "tried once more after the next release";
+    if (outcome === "unanswered") console.error(`[taro] ${project}: Paseo has not answered the archive of workspace ${workspaceId} for ${seconds} s; no longer waiting (Paseo may still finish it), ${next}`);
+    else console.warn(`[taro] ${project}: could not archive workspace ${workspaceId}: ${outcome.error instanceof Error ? outcome.error.message : String(outcome.error)}; ${next}`);
+    return false;
+  }
+
+  /** For tests: resolves once the workspace archives queued for the project so far have ended. */
+  async workspaceArchivesEnded(project: string): Promise<void> {
+    await this.workspaceArchives.get(project);
   }
 
   /**
@@ -648,6 +822,13 @@ export class Actions {
     const owner = await this.liveOwner(paseo, project, detail.id);
     const refusal = resumeRefusal({ id: detail.id, status: detail.status, parentTaskId: detail.parentTaskId, notes }, merging, owner !== null);
     if (refusal !== null) throw new Error(refusal);
+    // Awaiting acceptance: its owner never stopped and the PR stayed open, so lifting the hold returns the Accept card.
+    if (detail.status === "Awaiting acceptance") {
+      await appendTicketNote(paths.tracker, detail.id, unparkedAwaitingReleaseText(new Date().toISOString().slice(0, 16) + "Z"));
+      return { message: `${detail.id} is back in Needs you with its Accept card.`, agentId: null };
+    }
+    // Handed back only once the label is gone: a fresh owner on a ticket worked outside Paseo would work it twice.
+    if (isExternalHostTicket(detail)) throw new Error(externalHostRefusal(detail.id));
     const at = new Date().toISOString().slice(0, 16) + "Z";
     // Parked before it started (TR-166): no handoff to resume from, so it rejoins the queue and the manager starts it.
     if (pausedHold(notes)?.notStarted === true) {
@@ -730,7 +911,7 @@ export class Actions {
     }
     const queued = [];
     for (const candidate of await this.pauseCandidates(project, tickets)) {
-      if (queuedToResume(candidate.notes) && (await this.liveOwner(paseo, project, candidate.ticket.id)) === null) queued.push(candidate.ticket);
+      if (queuedToResume(candidate.notes) && !isExternalHostTicket(candidate.ticket) && (await this.liveOwner(paseo, project, candidate.ticket.id)) === null) queued.push(candidate.ticket);
     }
     for (const ticket of queued) {
       const count = await this.recountQueue(paseo, project, tickets, config.maxParallelOwners, true);
@@ -772,11 +953,12 @@ export class Actions {
   }
 
   /**
-   * Called after every tracker commit, and once per project after a start: releases Done tickets'
-   * agents and wakes the manager for cleared dependencies and freed owner slots. One pass at a time
-   * per project. A change counts as seen only once acted on: one whose wake-up failed stays unseen
-   * and is retried by the next pass, and one whose wake-up is held for threads is stored unseen until
-   * it went out, so a stop repeats it at the next start (a wake-up may come twice, never not at all).
+   * Called after every tracker commit, and once per project after a start: wakes the manager for
+   * Done tickets, cleared dependencies and freed owner slots, then releases Done tickets' agents. One
+   * pass at a time per project. A change counts as seen only once acted on: one whose wake-up failed
+   * stays unseen and is retried by the next pass, which the minute check runs when no commit does, and
+   * one whose wake-up is held for threads is stored unseen until it went out, so a stop repeats it at
+   * the next start (a wake-up may come twice, never not at all).
    */
   onTrackerChanged(paseo: PaseoApi, project: string): Promise<void> {
     return serialized(`tracker-changed:${project}`, () => this.trackerChanged(paseo, project));
@@ -806,35 +988,48 @@ export class Actions {
     }
     const done = tickets.filter((ticket) => ticket.status === "Done" && previous.get(ticket.id) !== "Done");
     let failure: unknown = null;
-    // Every Done ticket, not only the new ones: a transition missed during a reload still releases its
-    // agents, so a failed release is retried by the next pass and need not hold up the wake-ups.
-    await this.releaseDoneTickets(paseo, project, done.map((ticket) => ticket.id)).catch((error: unknown) => {
-      failure = error;
-    });
+    // The wake-ups first, before anything is archived (TR-329): the manager hears of a Done within
+    // seconds, whatever Paseo's archiving does after it.
+    this.wakeRetries.delete(project);
     for (const change of statusChanges(lastLook, tickets)) {
       const before = previous.get(change.ticket);
-      // Seen as before, so the next pass makes the same change again.
-      const retryLater = () => {
+      // Seen as before, so the next pass makes the same change again. The minute check runs that pass,
+      // except with `why` null: a project whose manager was never started has nobody to tell yet.
+      const retryLater = (why: string | null) => {
         if (before === undefined) {
           current.delete(change.ticket);
           retrying.add(change.ticket);
         } else current.set(change.ticket, before);
+        if (why === null) return;
+        this.wakeRetries.add(project);
+        if (!isStopping()) console.warn(`[taro] ${project}: the manager was not told ${change.ticket} is ${change.status}: ${why}; tried again every minute`);
       };
       try {
         const reached = await this.wakeManager(paseo, project, change, tickets, () => this.markUndelivered(project, change.ticket, before));
-        if (!reached) retryLater();
+        if (!reached) retryLater((await requireProjectConfig(project)).managerAgentId === "" ? null : "no manager is live");
         else if (!this.undelivered.get(project)?.has(change.ticket)) retrying.delete(change.ticket);
       } catch (error: unknown) {
         failure ??= error;
-        retryLater();
+        retryLater(error instanceof Error ? error.message : String(error));
       }
     }
-    await this.storeStatuses(project);
+    await this.storeStatuses(project).catch((error: unknown) => {
+      failure ??= error;
+    });
     // A ticket filed while a slot is free (TR-062); missed here, the minute check still finds it.
     if (lastLook !== null && queuedTickets(tickets).some((ticket) => !lastLook.has(ticket.id))) {
       await this.wakeForNewTickets(paseo, project, tickets, lastLook).catch((error: unknown) => {
         reportFailure(`[taro] waking ${project}'s manager for a new ticket:`, error);
       });
+    }
+    // Every Done ticket, not only the new ones: a transition missed during a reload still releases its
+    // agents, and a failed release is retried by the next one.
+    await this.releaseDoneTickets(paseo, project, done.map((ticket) => ticket.id)).catch((error: unknown) => {
+      failure ??= error;
+    });
+    // Test daemons an owner left (TR-263): a closed ticket needs none of them.
+    for (const ticket of tickets.filter((each) => (each.status === "Done" || each.status === "Cancelled") && previous.get(each.id) !== each.status)) {
+      await stopTicketDaemons(project, ticket.id, `${ticket.id} is ${ticket.status}`).catch((error: unknown) => reportFailure(`[taro] stopping ${ticket.id}'s test daemons:`, error));
     }
     if (failure !== null) throw failure;
   }
@@ -900,9 +1095,10 @@ export class Actions {
   }
 
   /**
-   * Archives the idle agents of every Done ticket, and their owners' workspaces once empty; an agent
-   * mid-turn waits for its turn end (TR-024). `newlyDone` tickets have their open questions withdrawn
-   * even when no agent is left. Queued per project, since a turn end and a commit may arrive together.
+   * Archives the idle agents of every Done ticket, and queues their owners' workspaces to be archived
+   * in the background once empty; an agent mid-turn waits for its turn end (TR-024). `newlyDone`
+   * tickets have their open questions withdrawn even when no agent is left. Queued per project, since
+   * a turn end and a commit may arrive together.
    */
   private releaseDoneTickets(paseo: PaseoApi, project: string, newlyDone: readonly string[]): Promise<void> {
     const run = (this.releasing.get(project) ?? Promise.resolve()).then(() => this.release(paseo, project, newlyDone));
@@ -936,26 +1132,6 @@ export class Actions {
       this.released.add(agent.id);
       await this.state.forgetAgent(agent.id);
     }
-    // Paseo archives a workspace with every agent in it: keep one where any agent still lives (the
-    // user's own, without Taro labels, or one whose archive just failed and is retried next time).
-    const occupied =
-      plan.workspaces.length === 0
-        ? new Set<string>()
-        : await listTaroAgents(paseo, {}).then(
-            (all) => new Set(all.filter((agent) => !this.released.has(agent.id)).flatMap((agent) => (agent.workspaceId ? [agent.workspaceId] : []))),
-            () => new Set(plan.workspaces),
-          );
-    let archivedWorkspaces = 0;
-    for (const workspaceId of plan.workspaces.filter((candidate) => !occupied.has(candidate))) {
-      await paseo.workspaces.archive(workspaceId).then(
-        () => {
-          archivedWorkspaces += 1;
-        },
-        (error: unknown) => {
-          if (!isStopping()) console.warn(`[taro] could not archive workspace ${workspaceId}: ${error instanceof Error ? error.message : String(error)}`);
-        },
-      );
-    }
     // Questions about a finished ticket are moot.
     const finished = new Set([...newlyDone, ...plan.archive.map((entry) => entry.ticket), ...plan.waiting.flatMap((agent) => doneTicketOf(agent.labels[TARO_LABELS.ticket], done) ?? [])]);
     if (finished.size > 0) {
@@ -965,17 +1141,20 @@ export class Actions {
         }
       });
     }
-    if (plan.archive.length > 0 || newlyDone.length > 0) {
+    // The summary line waits for the workspaces, which nothing else does.
+    const summary = (workspaces: { archived: number; kept: number }) => {
+      if (plan.archive.length === 0 && newlyDone.length === 0) return;
       const tickets = [...new Set([...newlyDone, ...plan.archive.map((entry) => entry.ticket)])].join(", ");
       const failed = plan.archive.length - archivedAgents;
-      const kept = plan.workspaces.filter((candidate) => occupied.has(candidate)).length;
       console.log(
-        `[taro] ${project}: ${tickets}: archived ${archivedAgents} agents and ${archivedWorkspaces} workspaces` +
+        `[taro] ${project}: ${tickets}: archived ${archivedAgents} agents and ${workspaces.archived} workspaces` +
           (failed > 0 ? `; ${failed} failed to archive, retried on the next release` : "") +
-          (kept > 0 ? `; kept ${kept} workspaces another agent still uses` : "") +
+          (workspaces.kept > 0 ? `; kept ${workspaces.kept} workspaces another agent still uses` : "") +
           `; ${plan.waiting.length} mid-turn, archived when their turn ends`,
       );
-    }
+    };
+    if (plan.workspaces.length === 0) summary({ archived: 0, kept: 0 });
+    else this.archiveWorkspacesLater(paseo, project, plan.workspaces, (agentId) => this.released.has(agentId), summary);
   }
 
   /**
@@ -1000,7 +1179,9 @@ export class Actions {
     }
     const dependentsCleared = cleared ? dependents.length : 0;
     // A child's Done is its owner's business; the manager hears of it only for its dependents.
-    const announcesDone = cleared && tickets.find((candidate) => candidate.id === change.ticket)?.parentTaskId === null;
+    // Nor of one worked outside Paseo: the manager has no after-Done duties for it.
+    const changed = tickets.find((candidate) => candidate.id === change.ticket);
+    const announcesDone = cleared && changed?.parentTaskId === null && !isExternalHostTicket(changed);
     const config = await requireProjectConfig(project);
     // Only the cap comparison needs the owners, and listing them is a round trip to the daemon.
     const count = dependentsCleared > 0 || (change.freesSlot && queued.length > 0) ? await this.recountQueue(paseo, project, tickets, config.maxParallelOwners) : null;
@@ -1039,7 +1220,7 @@ export class Actions {
   }
 
   /** The plugin's recount (TR-062): owners from Paseo, the queue from the tracker, threads from the host. */
-  private async recountQueue(paseo: PaseoApi, project: string, tickets: readonly TicketSummary[], cap: number, withOwners = false): Promise<Recount> {
+  private async recountQueue(paseo: PaseoApi, project: string, tickets: readonly TicketSummary[], cap: number, withOwners = false, excluding: string | null = null): Promise<Recount> {
     const paths = await projectPaths(project);
     const queued: QueuedTicket[] = [];
     for (const ticket of queuedTickets(tickets)) {
@@ -1050,15 +1231,16 @@ export class Actions {
         continue;
       }
       const detail = await viewTicket(paths.tracker, ticket.id);
-      const entry = { id: ticket.id, dependencies: detail.dependencies, notes: detail.implementationNotes ?? null };
+      const entry = { id: ticket.id, dependencies: detail.dependencies, notes: detail.implementationNotes ?? null, labels: ticket.labels, claimedBy: claimedBy(detail.implementationNotes ?? null) };
       if (ticket.updatedAt !== null) this.queuedDetails.set(key, { updatedAt: ticket.updatedAt, ticket: entry });
       queued.push(entry);
     }
     // With nothing queued only a resume needs the count (TR-088); a wake-up does not.
     const counted = withOwners || queued.length > 0;
-    const owners = !counted ? [] : (await projectAgents(paseo, project)).filter((agent) => agent.labels[TARO_LABELS.role] === "owner");
+    const owners = !counted ? [] : await markRestedOwners((await projectAgents(paseo, project)).filter((agent) => agent.labels[TARO_LABELS.role] === "owner" && agent.id !== excluding), this.state);
     const headroom = !counted ? null : await readHeadroom();
-    return recount({ owners, tickets, queued, cap, threads: headroom === null ? null : { current: headroom.current, max: headroom.max } });
+    const thisHost = await thisHostName();
+    return recount({ thisHost, owners, tickets, queued, cap, threads: headroom === null ? null : { current: headroom.current, max: headroom.max } });
   }
 
   private queueWatch(project: string): QueueWatch {
@@ -1116,6 +1298,40 @@ export class Actions {
     }
   }
 
+  /**
+   * An owner was archived (a park, an Archive, a close that was not relaunched): when its ticket held a
+   * slot, no status changes, so nothing else would tell the manager. Same wake-up as a freed slot, with
+   * the recount, once per situation (TR-245). An owner of a ticket already in a slot-free status was
+   * announced by that status change.
+   */
+  async onOwnerArchived(paseo: PaseoApi, agentId: string): Promise<void> {
+    const archived = (await paseo.agents.ref(agentId).refresh())?.agent;
+    const project = archived?.labels[TARO_LABELS.project];
+    const ticketId = archived?.labels[TARO_LABELS.ticket];
+    if (archived === undefined || project === undefined || ticketId === undefined || archived.labels[TARO_LABELS.role] !== "owner") return;
+    // A relaunch (crash recovery, resume, a fresh owner) archives the old owner while the work goes on:
+    // its daemons stay for the new one; Done or Cancelled stops them later. The archive event may come
+    // while the relaunch runs or after it, when the new owner is live.
+    const replaced = this.replacing.has(`${project}:${ticketId.toUpperCase()}`) || (await this.otherLiveOwner(paseo, project, ticketId, agentId));
+    // Otherwise its test daemons and its child tickets' go with it (TR-263): parked or archived, nobody uses them any more.
+    if (!replaced) await stopOwnerDaemons(project, ticketId, "its owner was archived").catch((error: unknown) => reportFailure(`[taro] stopping ${ticketId}'s test daemons:`, error));
+    await serialized(`tracker-changed:${project}`, async () => {
+      // A relaunch that then fails leaves the slot free unannounced; the minute idle check wakes the manager for it.
+      if (this.replacing.has(`${project}:${ticketId.toUpperCase()}`)) return;
+      const config = await requireProjectConfig(project);
+      const paths = await projectPaths(project);
+      const tickets = await listTickets(paths.tracker);
+      const freed = tickets.find((candidate) => dependsOn([ticketId], candidate.id));
+      if (freed === undefined || freed.parentTaskId !== null || !holdsSlot(freed.status) || queuedTickets(tickets).length === 0) return;
+      const count = await this.recountQueue(paseo, project, tickets, config.maxParallelOwners, false, agentId);
+      if (!count.freeSlot || count.startable.length === 0 || this.queueWatch(project).wokenFor === situationKey(count)) return;
+      const manager = await fetchLiveAgent(paseo, config.managerAgentId);
+      if (manager === null) return;
+      const text = await message(TEMPLATES.ownerSlotFreed, { ticket: freed.id, status: freed.status, recount: await recountText(count) });
+      await this.recovery.tellManagerWhenHeadroom(paseo, project, manager.id, text, () => this.woken(project, count, `${freed.id}'s owner was archived, freeing its slot`));
+    });
+  }
+
   /** New Queued tickets that could start now, with the manager idle: it may have miscounted (TR-062). */
   private async wakeForNewTickets(paseo: PaseoApi, project: string, tickets: readonly TicketSummary[], lastLook: ReadonlyMap<string, string>): Promise<void> {
     const config = await requireProjectConfig(project);
@@ -1156,6 +1372,8 @@ export class Actions {
   }
 
   private async checkQueue(paseo: PaseoApi, project: string, now: number): Promise<boolean> {
+    // A wake-up that did not go out is tried again now (TR-329): each failed try is logged by the pass, with its ticket.
+    if (this.wakeRetries.has(project)) await this.trackerChanged(paseo, project).catch(() => undefined);
     // Pauses run out and queued resumes take freed slots on the same minute, before the manager hears of a slot (TR-088).
     const paused = await this.advancePauses(paseo, project, now).catch((error: unknown) => {
       reportFailure(`[taro] pause check for ${project} failed:`, error);
@@ -1169,7 +1387,7 @@ export class Actions {
   }
 
   /**
-   * TR-217: a daemon update or restart closes owners of tickets still being worked. Each gets a fresh
+   * TR-217: a daemon restart or crash cuts owners of tickets still being worked off mid-turn (one Paseo freed after an idle hour is left to wake on a message). Each gets a fresh
    * owner from its latest HANDOFF while a slot and thread headroom allow, oldest ticket first, with a
    * note on the ticket. Returns whether any started.
    */
@@ -1177,9 +1395,17 @@ export class Actions {
     const config = await requireProjectConfig(project);
     const paths = await projectPaths(project);
     const tickets = await listTickets(paths.tracker);
-    const candidates = await this.pauseCandidates(project, tickets);
-    const owners = (await projectAgents(paseo, project)).filter((agent) => agent.labels[TARO_LABELS.role] === "owner");
-    const due = ticketsWithClosedOwner(candidates.map(({ ticket, notes }) => ({ id: ticket.id, status: ticket.status, parentTaskId: ticket.parentTaskId, notes })), owners, now);
+    // A ticket worked outside Paseo keeps its closed owner closed: that session works it now.
+    const candidates = (await this.pauseCandidates(project, tickets)).filter(({ ticket }) => !isExternalHostTicket(ticket));
+    const owners = await markRestedOwners((await projectAgents(paseo, project)).filter((agent) => agent.labels[TARO_LABELS.role] === "owner"), this.state);
+    const stored = await this.state.allDecisions();
+    // An owner's open question, or one withdrawn when its owner went away, is the user's to answer.
+    const waitingOnUser = new Set(
+      tickets
+        .filter((ticket) => stored.some((decision) => decision.project === project && decision.agentRole === "owner" && decision.status === "open" && decision.ticket?.toUpperCase() === ticket.id.toUpperCase()) || questionsToCarry(stored, project, ticket.id).length > 0)
+        .map((ticket) => ticket.id.toUpperCase()),
+    );
+    const due = ticketsWithClosedOwner(candidates.map(({ ticket, notes }) => ({ id: ticket.id, status: ticket.status, parentTaskId: ticket.parentTaskId, notes })), owners, now, waitingOnUser);
     let started = false;
     for (const id of due) {
       const count = await this.recountQueue(paseo, project, tickets, config.maxParallelOwners, true);
@@ -1351,6 +1577,23 @@ function ladderSnapshot(watch: QueueWatch): string {
   return JSON.stringify([watch.restarts, [...watch.dismissed].sort()]);
 }
 
+/**
+ * A card asked outside Paseo, answered from Paseo: one locked write of the ticket file (the card and its ANSWER note),
+ * the same `taro card answer` makes, so the first answer from either app wins. No agent is looked up or messaged:
+ * the session that asked reads the ticket (`taro card show --wait`).
+ */
+async function answerTracker(
+  tracker: { project: string; ticket: string; cardId: string },
+  label: string | null,
+  text: string,
+  from: "screen" | "tab",
+  answers: readonly QuestionAnswer[],
+): Promise<void> {
+  if (answers.length > 0) throw new Error("A card asked outside Paseo takes one answer: an option, words, or both.");
+  const by = `the user, from ${from === "tab" ? "the agent's tab" : "the Taro screen"}`;
+  await answerTrackerCard((await projectPaths(tracker.project)).tracker, tracker.ticket, tracker.cardId, { label, text, by });
+}
+
 function acceptKey(project: string, ticket: string): string {
   return `${project}\n${ticket}`;
 }
@@ -1363,13 +1606,10 @@ function acceptPlan(config: ProjectConfig, detail: TicketDetail): { merging: str
   const notes = detail.implementationNotes;
   if (detail.labels.includes("investigation")) return { merging: null, instruction: "Record ACCEPTANCE with my words and set the ticket Done.", missing: null };
   if (!config.acceptAlsoMerges) return { merging: null, instruction: "Do not merge; record ACCEPTANCE with my words and set the ticket Done.", missing: null };
-  const head = reviewHead(notes);
   if (config.delivery === "pull-request") {
-    const url = pullRequestUrl(notes, detail.finalSummary);
     const instruction = pullRequestMergeInstruction(notes, detail.finalSummary, { method: config.mergeMethod, baseBranch: config.baseBranch, repoPath: config.repoPath });
-    const missing = head === null ? "the ticket records no review-head" : url === null ? "the ticket records no PR URL" : null;
-    return { merging: "the pull request", instruction, missing };
+    return { merging: "the pull request", instruction, missing: deliveryMissing(config, false, notes, detail.finalSummary) };
   }
   const instruction = localMergeInstruction(notes, config.baseBranch, config.repoPath);
-  return { merging: `into ${config.baseBranch}`, instruction, missing: head === null ? "the ticket records no review-head" : null };
+  return { merging: `into ${config.baseBranch}`, instruction, missing: deliveryMissing(config, false, notes, detail.finalSummary) };
 }

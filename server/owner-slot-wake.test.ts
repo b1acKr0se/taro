@@ -327,10 +327,10 @@ describe("the dependency-cleared message", () => {
     const text = await realMessage(TEMPLATES.dependencyCleared, { ticket: "DM-1", status: "Awaiting acceptance", dependents: "DM-4", afterDone, recount });
     expect(text).not.toContain("{{");
     expect(text).toContain("DM-1 is now Awaiting acceptance");
-    expect(text).toContain("Merge: merged 0a1b2c3. Do what your standing orders ask once a ticket is Done");
+    expect(text).toContain("Merge: merged 0a1b2c3.\nBefore anything else, do what your standing orders ask once a ticket is Done");
     expect(text).toContain("Tickets that depend on it: DM-4; they can start only once DM-1 is Done.");
-    expect(text).toContain("trust it over your own count: owners counting towards the cap 1 of 2 (DM-2), so 1 free; threads 820 of 2048 (40%).");
-    expect(text).toContain("startable now (no unmet dependency, no HOLD), oldest first: DM-3. Waiting on dependencies: DM-4 (on DM-1). Held: DM-5 (exclusive rewrite DM-2 first). Queued but already with an owner (counted above): DM-6.");
+    expect(text).toContain("trust it over your own count:\n- Owners counting towards the cap: 1 of 2 (DM-2), so 1 free. Threads: 820 of 2048 (40%).");
+    expect(text).toContain("startable now (no unmet dependency, no HOLD), oldest first: DM-3.\n- Waiting on dependencies: DM-4 (on DM-1). Held: DM-5 (exclusive rewrite DM-2 first).\n- Queued but already with an owner (counted above): DM-6.");
   });
 
   it("fills every placeholder of the short Done message (TR-147)", async () => {
@@ -338,7 +338,7 @@ describe("the dependency-cleared message", () => {
     const afterDone = await realMessage(TEMPLATES.afterDone, { merge: "not merged — GitHub refused the squash" });
     const text = await realMessage(TEMPLATES.ticketDone, { ticket: "DM-1", afterDone });
     expect(text).not.toContain("{{");
-    expect(text).toMatch(/^DM-1 is Done\. Merge: not merged — GitHub refused the squash\. Do what your standing orders ask/);
+    expect(text).toMatch(/^DM-1 is Done\. Merge: not merged — GitHub refused the squash\.\nBefore anything else, do what your standing orders ask/);
     // Only what the plugin checked: an accepted ticket's slot was freed (and announced) at Awaiting acceptance.
     expect(text).toContain("This Done clears no dependents and frees no new owner slot, so it starts nothing new");
   });
@@ -500,7 +500,8 @@ describe("a change made while the plugin was down or stopping still wakes the ma
     live = [agent("one", "DM-1", "owner", "idle")];
     vi.mocked(listTickets).mockResolvedValue(before);
     await actions.primeStatuses();
-    vi.mocked(projectAgents).mockRejectedValueOnce(new Error("daemon busy"));
+    // The wake-up's recount lists the owners first; the release's listing is the one that fails.
+    vi.mocked(projectAgents).mockImplementationOnce(async () => [...live]).mockRejectedValueOnce(new Error("daemon busy"));
     vi.mocked(listTickets).mockResolvedValue(after);
     await expect(actions.onTrackerChanged(paseo, "demo")).rejects.toThrow("daemon busy");
     expect(told.map((entry) => [entry.ticket, entry.status])).toEqual([["DM-1", "Done"]]);
@@ -573,5 +574,79 @@ describe("a tracker onboarded again", () => {
     tell = async (text) => void told.push(flatten(text));
     await actions.onTrackerChanged(paseo, "demo");
     expect(told.map((entry) => [entry.ticket, entry.status])).toEqual([["DM-1", "Awaiting acceptance"]]);
+  });
+});
+
+describe("an archived owner frees its slot without a status change (TR-245)", () => {
+  /** The archive hook's agent, read back by `refresh`; the owner is gone from the live list. */
+  async function archive(owner: PaseoAgent, tickets: ReturnType<typeof ticket>[]): Promise<void> {
+    vi.mocked(listTickets).mockResolvedValue(tickets);
+    const archivedPaseo = { agents: { ref: () => ({ refresh: async () => ({ agent: owner }) }) } } as unknown as PaseoApi;
+    await actions.onOwnerArchived(archivedPaseo, owner.id);
+  }
+
+  it("wakes the manager when a parked ticket's owner is archived and a queued ticket can start", async () => {
+    live = [agent("two", "DM-2", "owner")];
+    await archive(agent("one", "DM-1", "owner"), [ticket("DM-1", "In Progress"), ticket("DM-2", "Planning"), ticket("DM-3", "Queued")]);
+    expect(told.map((entry) => [entry.path, entry.ticket, entry.status, entry.counting, entry.startable])).toEqual([["messages/owner-slot-freed.md", "DM-1", "In Progress", "1", "DM-3"]]);
+  });
+
+  it("stays quiet when the owners still counting fill the cap", async () => {
+    live = [agent("two", "DM-2", "owner"), agent("three", "DM-3", "owner")];
+    await archive(agent("one", "DM-1", "owner"), [ticket("DM-1", "In Progress"), ticket("DM-2", "Planning"), ticket("DM-3", "Planning"), ticket("DM-4", "Queued")]);
+    expect(told).toEqual([]);
+  });
+
+  it("stays quiet when nothing is queued", async () => {
+    await archive(agent("one", "DM-1", "owner"), [ticket("DM-1", "In Progress")]);
+    expect(told).toEqual([]);
+  });
+
+  it("stays quiet for an owner of a ticket whose status change already announced the slot", async () => {
+    await archive(agent("one", "DM-1", "owner"), [ticket("DM-1", "Awaiting acceptance"), ticket("DM-2", "Queued")]);
+    await archive(agent("one", "DM-1", "owner"), [ticket("DM-1", "Done"), ticket("DM-2", "Queued")]);
+    expect(told).toEqual([]);
+  });
+
+  it("stays quiet for a subagent, and for a held ticket that cannot start", async () => {
+    await archive(agent("sub", "DM-1", "implementer"), [ticket("DM-1", "In Progress"), ticket("DM-2", "Queued")]);
+    notes = { "DM-2": "HOLD 2026-11-01T17:12Z — waiting on the user" };
+    await archive(agent("one", "DM-1", "owner"), [ticket("DM-1", "In Progress"), ticket("DM-2", "Queued")]);
+    expect(told).toEqual([]);
+  });
+
+  it("still wakes it while Paseo lists the archived owner for a moment", async () => {
+    const owner = agent("one", "DM-1", "owner");
+    live = [owner, agent("two", "DM-2", "owner")];
+    await archive(owner, [ticket("DM-1", "In Progress"), ticket("DM-2", "Planning"), ticket("DM-3", "Queued")]);
+    expect(told.map((entry) => [entry.path, entry.counting, entry.startable])).toEqual([["messages/owner-slot-freed.md", "1", "DM-3"]]);
+  });
+
+  it("stays quiet while the ticket's owner is being replaced: the new one takes the slot", async () => {
+    (actions as unknown as { replacing: Set<string> }).replacing.add("demo:DM-1");
+    await archive(agent("one", "DM-1", "owner"), [ticket("DM-1", "In Progress"), ticket("DM-3", "Queued")]);
+    expect(told).toEqual([]);
+  });
+
+  it("tells no one when no manager is live", async () => {
+    vi.mocked(fetchLiveAgent).mockResolvedValue(null);
+    await archive(agent("one", "DM-1", "owner"), [ticket("DM-1", "In Progress"), ticket("DM-3", "Queued")]);
+    expect(told).toEqual([]);
+  });
+
+  it("does not count a wake-up held for threads as made, so the idle check still wakes the manager", async () => {
+    tell = async () => "held";
+    const tickets = [ticket("DM-1", "In Progress"), ticket("DM-3", "Queued")];
+    await archive(agent("one", "DM-1", "owner"), tickets);
+    tell = async (text) => void told.push(flatten(text));
+    await archive(agent("one", "DM-1", "owner"), tickets);
+    expect(told.map((entry) => entry.path)).toEqual(["messages/owner-slot-freed.md"]);
+  });
+
+  it("does not wake twice for the same situation", async () => {
+    const tickets = [ticket("DM-1", "In Progress"), ticket("DM-3", "Queued")];
+    await archive(agent("one", "DM-1", "owner"), tickets);
+    await archive(agent("one", "DM-1", "owner"), tickets);
+    expect(told).toHaveLength(1);
   });
 });

@@ -4,19 +4,29 @@
  */
 import { stat } from "node:fs/promises";
 import { hostname } from "node:os";
+import { hostName, sameHost } from "../shared/host-name";
+import { thisHostName } from "./host-setting";
 
 import { latestActivity, type Activity } from "../shared/activity";
+import { backgroundWait, backgroundWorkFromTimeline, type BackgroundWait, type BackgroundWorkItem, type TimelineEntryLike } from "../shared/background-work";
 import { ticketFileAlerts } from "../shared/alerts";
-import { boardColumn, complexityOf, FIRST_PAGE, hasStarted, newestOwner, PAGED_COLUMNS, pageColumns, questionsForUser, ticketAgents } from "../shared/board";
+import { boardColumn, childrenWorking, complexityOf, FIRST_PAGE, hasStarted, newestOwner, PAGED_COLUMNS, pageColumns, questionsForUser, ticketAgents, waitingOnUser } from "../shared/board";
+import { DirectCancelUnavailable } from "./daemon-cancel";
+import { readBackgroundWork } from "./daemon-background-work";
+import { paseoHome } from "./data-dir";
+import { markRestedOwners } from "./rested-owners";
 import { offersCompact } from "../shared/compact";
 import { parseEvidence, type ParsedEvidence } from "../shared/evidence";
-import { acceptedRecord, executionMachine, notMergedRecord, pullRequestMerged, pullRequestUrl, type AcceptedRecord, type NotMergedRecord } from "../shared/execution";
+import { isExternalHostTicket } from "../shared/external-host";
+import { acceptedRecord, deliveryMissing, claimedBy, executionMachine, notMergedRecord, pullRequestMerged, pullRequestUrl, type AcceptedRecord, type NotMergedRecord } from "../shared/execution";
 import type { Board, BoardPaging, Card, EvidenceView, TicketDetailView } from "../shared/contracts";
 import { latestMilestone, type Milestone } from "../shared/milestones";
 import { deliveredLine, firstAsk } from "../shared/needs-you";
 import { dependsOn } from "../shared/owner-cap";
 import { pastTicketAgents } from "../shared/past-agents";
+import { pullRequestBodyProblem, pullRequestBodyWarning, pullRequestTemplateWaived } from "../shared/pull-request-template";
 import { createPullRequestStates } from "./pull-request-states";
+import { hasRepositoryTemplate } from "./repository-template";
 import { pauseRefusal, pauseView, type PauseView } from "../shared/pause";
 import { holdReason, queuedTickets, recount, type Recount } from "../shared/queue-check";
 import { queuedSlot, queuedWait } from "../shared/queued-wait";
@@ -25,19 +35,22 @@ import { closeRoundRefusal, reopenRefusal, reopenRound, roundFinalSummary } from
 import { offersSpecChange } from "../shared/spec-change";
 import { isSubagentRole, roleFromLabel, TARO_LABELS } from "../shared/project";
 import { boardAlerts, type BoardAlert } from "../shared/recovery";
-import { decisionsOfLiveAgents, type StoredDecision } from "../shared/state";
+import { decisionsOfLiveAgents, parseTrackerKey, trackerDecision, withTrackerCards, type StoredDecision } from "../shared/state";
+import type { TrackerAgent, TrackerCard } from "../shared/tracker-cards";
 import { currentSuggestions, parseSuggestions, suggestionKey, withoutFixedActions } from "../shared/suggestions";
 import { isMidTurn, projectAgents, projectArchivedAgents } from "./agents";
 import { statePath } from "./data-dir";
+import { liveListEntry, recordLiveList } from "./live-list";
 import { judgeTicketEvidence, ticketEvidence, ticketMockups } from "./evidence";
 import { readHeadroom } from "./headroom";
 import { readJsonIfPresent, readTextIfPresent, writeJsonAtomically } from "./files";
 import type { PaseoAgent, PaseoApi } from "./host-types";
-import { projectPaths, readProjectConfig } from "./projects";
+import { listProjectConfigs, projectPaths, readProjectConfig } from "./projects";
 import { serialized } from "./serialize";
 import { pastPlan, previousPlan } from "./plan-history";
 import type { PluginState } from "./state";
 import { agentBrief } from "./summaries";
+import { isHidden } from "../shared/ticket-hide";
 import { childRecords, listTickets, ticketProblems, viewTicket } from "./tickets";
 
 const UNDER_WAY = new Set(["Planning", "In Progress", "Reviewing", "Awaiting acceptance", "Blocked"]);
@@ -56,12 +69,15 @@ async function recordedFacts(
   notMerged: NotMergedRecord | null;
   finalSummary: string | null;
   notes: string | null;
+  trackerCards: TrackerCard[];
+  trackerAgents: TrackerAgent[];
 }> {
   try {
     const detail = await viewTicket(trackerPath, ticketId);
     const host = executionMachine(detail.implementationNotes);
+    const thisHost = await thisHostName();
     return {
-      hostElsewhere: host !== null && host !== hostname() ? host : null,
+      hostElsewhere: host !== null && !sameHost(host, thisHost, hostname()) ? hostName(host, null) : null,
       pullRequest: pullRequestUrl(detail.implementationNotes, detail.finalSummary),
       pullRequestMerged: pullRequestMerged(detail.implementationNotes),
       latestMilestone: latestMilestone(detail.implementationNotes),
@@ -70,9 +86,12 @@ async function recordedFacts(
       notMerged: notMergedRecord(detail.implementationNotes),
       finalSummary: detail.finalSummary ?? null,
       notes: detail.implementationNotes,
+      // From the same read: a ticket file holds its cards and agents.
+      trackerCards: detail.trackerCards ?? [],
+      trackerAgents: detail.trackerAgents ?? [],
     };
   } catch {
-    return { hostElsewhere: null, pullRequest: null, pullRequestMerged: false, latestMilestone: null, evidenceRecord: null, accepted: null, notMerged: null, finalSummary: null, notes: null };
+    return { hostElsewhere: null, pullRequest: null, pullRequestMerged: false, latestMilestone: null, evidenceRecord: null, accepted: null, notMerged: null, finalSummary: null, notes: null, trackerCards: [], trackerAgents: [] };
   }
 }
 
@@ -125,6 +144,60 @@ function cachedActivity(paseo: PaseoApi, agent: PaseoAgent | null): Promise<Acti
   activityCache.set(agent.id, { at: Date.now(), activity });
   for (const [id, entry] of activityCache) if (Date.now() - entry.at > ACTIVITY_CACHE_MS) activityCache.delete(id);
   return activity;
+}
+
+/**
+ * What a live owner waits on in the background (TR-306). Paseo's own list first: the agent's count when
+ * the plugin API carries it (none skips the rest), else the daemon asked over its websocket; only when
+ * neither answers, the owner's timeline, which can miss a start older than its tail. One read per owner,
+ * reused for a few seconds like the activity.
+ */
+const BACKGROUND_CACHE_MS = 10_000;
+const BACKGROUND_TAIL = 60;
+const backgroundCache = new Map<string, { at: number; wait: Promise<BackgroundWait | null> }>();
+const timelineFallbackReported = new Set<string>();
+
+async function backgroundWorkOf(paseo: PaseoApi, agent: PaseoAgent): Promise<BackgroundWorkItem[]> {
+  const summary: unknown = Reflect.get(agent, "backgroundWork");
+  const count = typeof summary === "object" && summary !== null ? Reflect.get(summary, "count") : undefined;
+  if (count === 0) return [];
+  try {
+    return await readBackgroundWork(agent.id, { home: paseoHome() });
+  } catch (error) {
+    if (!(error instanceof DirectCancelUnavailable)) throw error;
+    // Said once per reason: the board polls, and a daemon that cannot be asked stays that way.
+    if (!timelineFallbackReported.has(error.message)) {
+      timelineFallbackReported.add(error.message);
+      console.warn(`[taro] reading background work from the timeline: ${error.message}`);
+    }
+  }
+  const page = await paseo.agents.ref(agent.id).timeline.refetch({ direction: "tail", limit: BACKGROUND_TAIL, projection: "projected" });
+  return backgroundWorkFromTimeline(page.entries as unknown as TimelineEntryLike[]);
+}
+
+function cachedBackgroundWait(paseo: PaseoApi, agent: PaseoAgent | null): Promise<BackgroundWait | null> {
+  if (agent === null || agent.status === "error" || agent.status === "closed") return Promise.resolve(null);
+  const cached = backgroundCache.get(agent.id);
+  if (cached !== undefined && Date.now() - cached.at < BACKGROUND_CACHE_MS) return cached.wait;
+  const wait = backgroundWorkOf(paseo, agent)
+    .then(backgroundWait)
+    .catch(() => null);
+  backgroundCache.set(agent.id, { at: Date.now(), wait });
+  for (const [id, entry] of backgroundCache) if (Date.now() - entry.at > BACKGROUND_CACHE_MS) backgroundCache.delete(id);
+  return wait;
+}
+
+/** TR-250: the default PR template applies to pull-request delivery in a repository with no template of its own. */
+async function defaultTemplateApplies(config: { delivery: string; repoPath: string } | null): Promise<boolean> {
+  return config !== null && config.delivery === "pull-request" && !(await hasRepositoryTemplate(config.repoPath));
+}
+
+/** The warning once delivered, unless the owner recorded why the template does not fit; null until gh has answered. */
+function bodyWarning(status: string, pullRequest: string | null, notes: string | null): string | null {
+  if (status !== "Awaiting acceptance" || pullRequest === null || pullRequestTemplateWaived(notes)) return null;
+  const description = pullRequestStates.description(pullRequest);
+  const problem = description === null ? null : pullRequestBodyProblem(description);
+  return problem === null ? null : pullRequestBodyWarning(problem);
 }
 
 /** Not forgotten after an action: a merge at Accept shows from its record at once. */
@@ -194,6 +267,10 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
     readHeadroom(),
   ]);
 
+  // An owner Paseo freed after an idle hour stays its ticket's owner on the board: Accept and the chat reach it, and a message loads it.
+  await markRestedOwners(agents, { agent: async (id) => agentStates[id] ?? null });
+  const projectConfig = await readProjectConfig(project).catch(() => null);
+  const bodyChecked = await defaultTemplateApplies(projectConfig);
   const byTicket = groupByTicket(agents);
   const archivedByTicket = groupByTicket(archived);
   // Only questions a live agent asked: one archived outside the plugin may not be withdrawn yet.
@@ -202,14 +279,20 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
     new Set(agents.map((agent) => agent.id)),
   );
 
+  // For `taro board` outside Paseo: who is live now, and whose open cards are still asked.
+  await recordLiveList(liveListEntry(project, agents, agentStates, openDecisions.map((decision) => decision.key), new Date(Date.now()).toISOString())).catch((error: unknown) =>
+    console.warn(`[taro] could not write ${project}'s live list: ${error instanceof Error ? error.message : String(error)}`),
+  );
+
   const childrenOf = new Map<string, { id: string; title: string; status: string }[]>();
   for (const ticket of tickets) {
-    if (ticket.parentTaskId !== null) childrenOf.set(ticket.parentTaskId, [...(childrenOf.get(ticket.parentTaskId) ?? []), { id: ticket.id, title: ticket.title, status: ticket.status }]);
+    if (!isHidden(ticket) && ticket.parentTaskId !== null) childrenOf.set(ticket.parentTaskId, [...(childrenOf.get(ticket.parentTaskId) ?? []), { id: ticket.id, title: ticket.title, status: ticket.status }]);
   }
 
   // Placing a ticket needs only the list, live agents and under-way records; a full card is built only for the page (TR-082).
   const placed = await Promise.all(
-    tickets.map(async (ticket) => {
+    // A hidden ticket is off the board and out of its parent's children, but the queue still sees it as a dependency.
+    tickets.filter((ticket) => !isHidden(ticket)).map(async (ticket) => {
       const { owner, subagents: ownSubagents, childSubagents, columnAgent, askers } = ticketAgents(ticket.id, ticket.parentTaskId, byTicket, ticket.status, (childrenOf.get(ticket.id) ?? []).map((child) => child.id));
       // A parent's detail also lists its children's live subagents (TR-212).
       const liveSubagents = [...ownSubagents, ...childSubagents];
@@ -217,15 +300,19 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
       const ownLine = ticket.parentTaskId === null || hasStarted(ticket.status);
       const ownerState = owner === null ? null : agentStates[owner.id] ?? null;
       const finished = ticket.status === "Done" || ticket.status === "Cancelled";
-      const ticketDecisions = finished ? [] : openDecisions.filter((decision) => decision.ticket === ticket.id);
       const needsHost = owner === null && UNDER_WAY.has(ticket.status);
       // Reading a ticket reads its whole file: only under-way cards show what it holds, and only once per change.
       // A Ready or Queued ticket is read too, as it may be parked (TR-088, TR-166).
       const facts = UNDER_WAY.has(ticket.status) || ticket.status === "Ready" || ticket.status === "Queued" ? await cachedRecordedFacts(paths.tracker, ticket.id, ticket.updatedAt) : null;
+      // Cards asked outside Paseo come from that same read; an open one hides a Paseo question with its id.
+      const trackerDecisions = finished ? [] : trackerDecisionsOf(project, ticket.id, facts?.trackerCards ?? []);
+      const ticketDecisions = finished ? [] : withTrackerCards(openDecisions.filter((decision) => decision.ticket === ticket.id), trackerDecisions);
       // The record is cached with the other facts; whether its screenshot files exist is read each time.
       const accepted = ticket.status === "Awaiting acceptance" ? facts?.accepted ?? null : null;
       const elsewhere = needsHost ? facts?.hostElsewhere ?? null : null;
       const pausing = ticketPause(ticket, owner, facts);
+      // Held back for want of a delivery record (TR-254): the owner's to complete, so it is not the user's move.
+      const held = ticket.status === "Awaiting acceptance" && projectConfig !== null && facts !== null ? deliveryMissing(projectConfig, ticket.labels.includes("investigation"), facts.notes, facts.finalSummary) : null;
       const column = boardColumn({
         status: ticket.status,
         ownerElsewhere: elsewhere !== null,
@@ -234,18 +321,21 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
         openQuestions: questionsForUser(ticketDecisions),
         stalledAfterNudge: ownerState?.stalled ?? false,
         crashedOut: ownLine && ownerState?.stalled === true && ownerState.stalledReason !== null,
-        accepted: accepted !== null,
+        accepted: accepted !== null || held !== null,
         parked: pausing.pause?.state === "paused",
         queuedToResume: pausing.pause?.state === "queued-to-resume",
+        externalHost: isExternalHostTicket(ticket),
+        restingOwner: owner?.status === "closed",
       });
-      return { id: ticket.id, updatedAt: ticket.updatedAt, column, ticket, owner, liveSubagents, askers, ownLine, ownerState, ticketDecisions, facts, accepted, elsewhere, pausing };
+      const working = childrenWorking((childrenOf.get(ticket.id) ?? []).map((child) => child.id), liveSubagents);
+      return { id: ticket.id, updatedAt: ticket.updatedAt, column, ticket, owner, liveSubagents, working, askers, ownLine, ownerState, ticketDecisions, trackerDecisions, facts, accepted, elsewhere, pausing };
     }),
   );
   const page = pageColumns(placed, paging.limits, paging.include);
   const queue = page.kept.some((entry) => entry.column === "queued") ? await queueRecount(project, paths.tracker, tickets, agents, headroom) : null;
 
   const cards: Card[] = await Promise.all(
-    page.kept.map(async ({ ticket, column, owner, liveSubagents, askers, ownLine, ownerState, ticketDecisions, facts, accepted, elsewhere, pausing }) => {
+    page.kept.map(async ({ ticket, column, owner, liveSubagents, working, askers, ownLine, ownerState, ticketDecisions, facts, accepted, elsewhere, pausing }) => {
       const subagents = liveSubagents.flatMap((agent) => {
         const role = roleFromLabel(agent.labels[TARO_LABELS.role]);
         return role !== null && isSubagentRole(role) ? [{ ...agentBrief(agent), role }] : [];
@@ -263,6 +353,8 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
               holdReason: holdReason(pageFacts?.notes ?? null),
               tickets,
               slot: queue === null ? null : queuedSlot(queue.count, ticket.id, queue.managerRunning),
+              needsHost: queue?.count.needsHost.find((entry) => entry.id === ticket.id)?.host ?? null,
+              claimedBy: queue?.count.claimed.find((entry) => entry.id === ticket.id)?.host ?? null,
             })
           : null;
       const evidence = ticket.status === "Awaiting acceptance" && facts !== null ? await judgeTicketEvidence(project, ticket.id, facts.evidenceRecord, investigation) : null;
@@ -284,6 +376,7 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
         investigation,
         parent: ticket.parentTaskId,
         children: childrenOf.get(ticket.id) ?? [],
+        childrenWorking: working,
         acceptanceDone: ticket.acceptanceCriteriaCompleted,
         acceptanceTotal: ticket.acceptanceCriteriaCount,
         updatedAt: ticket.updatedAt,
@@ -292,6 +385,11 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
         pullRequest,
         pullRequestMerged: pullRequestFacts?.pullRequestMerged ?? false,
         pullRequestState: pullRequest === null ? null : pullRequestStates.current(pullRequest),
+        pullRequestBodyWarning: bodyChecked ? bodyWarning(ticket.status, pullRequest, facts?.notes ?? null) : null,
+        deliveryMissing:
+          ticket.status === "Awaiting acceptance" && projectConfig !== null && facts !== null
+            ? deliveryMissing(projectConfig, investigation, facts.notes, facts.finalSummary)
+            : null,
         lastStatus: ownLine ? ownerState?.lastStatus ?? null : null,
         stalled: ownerState?.stalled ?? false,
         stalledReason: ownerState?.stalled === true ? ownerState.stalledReason : null,
@@ -300,6 +398,7 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
         pastAgents: past,
         latestMilestone: UNDER_WAY.has(ticket.status) ? facts?.latestMilestone ?? null : null,
         activity: UNDER_WAY.has(ticket.status) ? await cachedActivity(paseo, owner) : null,
+        backgroundWait: UNDER_WAY.has(ticket.status) ? await cachedBackgroundWait(paseo, owner) : null,
         evidence,
         accepted,
         notMerged: ticket.status === "Awaiting acceptance" ? facts?.notMerged ?? null : null,
@@ -320,7 +419,7 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
     project,
     cards,
     managerDecisions: openDecisions.filter((decision) => decision.ticket === null),
-    ticketQuestions: openDecisions.filter((decision) => decision.ticket !== null).length,
+    ticketQuestions: waitingOnUser(withTrackerCards(openDecisions.filter((decision) => decision.ticket !== null), placed.flatMap((entry) => entry.trackerDecisions))).length,
     managerPermission: firstAsk(managerAskers(agents)),
     suggestions: await readSuggestions(project, tickets),
     headroom,
@@ -339,16 +438,20 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
 async function queueRecount(
   project: string,
   trackerPath: string,
-  tickets: readonly { id: string; status: string; parentTaskId: string | null; dependencies: readonly string[]; updatedAt: string | null }[],
+  tickets: readonly { id: string; status: string; parentTaskId: string | null; dependencies: readonly string[]; updatedAt: string | null; labels: readonly string[] }[],
   agents: readonly PaseoAgent[],
   headroom: { current: number; max: number } | null,
 ): Promise<{ count: Recount; managerRunning: boolean } | null> {
   const config = await readProjectConfig(project).catch(() => null);
   if (config === null) return null;
   const queued = await Promise.all(
-    queuedTickets(tickets).map(async (ticket) => ({ id: ticket.id, dependencies: ticket.dependencies, notes: (await cachedRecordedFacts(trackerPath, ticket.id, ticket.updatedAt)).notes })),
+    queuedTickets(tickets).map(async (ticket) => {
+      const notes = (await cachedRecordedFacts(trackerPath, ticket.id, ticket.updatedAt)).notes;
+      return { id: ticket.id, dependencies: ticket.dependencies, notes, labels: ticket.labels, claimedBy: claimedBy(notes) };
+    }),
   );
-  const count = recount({ owners: agents, tickets, queued, cap: config.maxParallelOwners, threads: headroom === null ? null : { current: headroom.current, max: headroom.max } });
+  const thisHost = await thisHostName();
+  const count = recount({ thisHost, owners: agents, tickets, queued, cap: config.maxParallelOwners, threads: headroom === null ? null : { current: headroom.current, max: headroom.max } });
   const managerRunning = config.managerAgentId !== "" && agents.some((agent) => agent.id === config.managerAgentId && agent.status !== "closed");
   return { count, managerRunning };
 }
@@ -362,17 +465,60 @@ function ticketPause(
   if (facts === null || ticket.parentTaskId !== null) return { pause: null, pausable: false };
   const ownerAlive = owner !== null && owner.status !== "closed";
   return {
-    pause: pauseView(facts.notes, ownerAlive),
+    pause: pauseView(facts.notes, ownerAlive, ticket.status),
     pausable: pauseRefusal({ id: ticket.id, status: ticket.status, parentTaskId: ticket.parentTaskId, notes: facts.notes }, facts.accepted !== null) === null,
   };
 }
 
-/** Open decisions across one project (or all), from live agents only, for the Inbox and the ticket panel. */
+function trackerDecisionsOf(project: string, ticket: string, cards: readonly TrackerCard[]): StoredDecision[] {
+  return cards.filter((card) => card.status === "open").map((card) => trackerDecision(project, ticket, card));
+}
+
+/**
+ * One project's open tracker cards, from the reads the board makes (cached while the ticket is unchanged), so the
+ * Inbox adds none of its own. A project whose tracker cannot be read shows none rather than hide the rest.
+ */
+async function projectTrackerDecisions(project: string): Promise<StoredDecision[]> {
+  try {
+    const tracker = (await projectPaths(project)).tracker;
+    const open = (await listTickets(tracker)).filter((ticket) => ticket.status !== "Done" && ticket.status !== "Cancelled");
+    const read = await Promise.all(open.map(async (ticket) => trackerDecisionsOf(project, ticket.id, (await cachedRecordedFacts(tracker, ticket.id, ticket.updatedAt)).trackerCards)));
+    return read.flat();
+  } catch (error) {
+    console.warn(`[taro] could not read ${project}'s tracker cards: ${error instanceof Error ? error.message : String(error)}`);
+    return [];
+  }
+}
+
+/** Every project's name, for the Inbox's tracker cards; none when the configs cannot be listed. */
+async function allProjects(): Promise<string[]> {
+  try {
+    return (await listProjectConfigs()).map((config) => config.project);
+  } catch {
+    return [];
+  }
+}
+
+/** Open decisions across one project (or all), from live agents only, with open tracker cards, for the Inbox and the ticket panel. */
 export async function liveOpenDecisions(paseo: PaseoApi, state: PluginState, project: string | null): Promise<StoredDecision[]> {
   const open = (await state.allDecisions()).filter((decision) => decision.status === "open" && (project === null || decision.project === project));
   const projects = [...new Set(open.map((decision) => decision.project))];
   const live = new Set((await Promise.all(projects.map((name) => projectAgents(paseo, name)))).flat().map((agent) => agent.id));
-  return decisionsOfLiveAgents(open, live);
+  const trackerProjects = project === null ? [...new Set([...(await allProjects()), ...projects])] : [project];
+  const tracker = (await Promise.all(trackerProjects.map(projectTrackerDecisions))).flat();
+  return withTrackerCards(decisionsOfLiveAgents(open, live), tracker);
+}
+
+/**
+ * A decision by its key, any status: a tracker card's from its ticket file (read afresh, as its card is about to be
+ * answered or drawn), any other from the plugin's state. Null when there is none.
+ */
+export async function findDecision(state: PluginState, key: string): Promise<StoredDecision | null> {
+  const tracker = parseTrackerKey(key);
+  if (tracker === null) return state.decision(key);
+  const detail = await viewTicket((await projectPaths(tracker.project)).tracker, tracker.ticket).catch(() => null);
+  const card = detail?.trackerCards.find((each) => each.id === tracker.cardId);
+  return detail === null || card === undefined ? null : trackerDecision(tracker.project, detail.id, card);
 }
 
 /** A finished plan card's plan (TR-157), from the ticket's tracker history. */
@@ -409,10 +555,15 @@ export async function loadTicketDetail(paseo: PaseoApi, project: string, ticketI
     plan: detail.implementationPlan,
     notes: detail.implementationNotes,
     finalSummary: detail.finalSummary,
+    trackerCards: detail.trackerCards,
+    trackerAgents: detail.trackerAgents,
     dependencies: detail.dependencies,
-    children: await Promise.all(detail.subtasks.map(async (child) => ({ id: child.id, title: child.title, status: child.status, evidence: await childEvidence(project, tracker, child.id) }))),
+    children: await Promise.all(detail.subtasks.filter((child) => !isHidden(child)).map(async (child) => ({ id: child.id, title: child.title, status: child.status, evidence: await childEvidence(project, tracker, child.id) }))),
     evidence: hasRecord || detail.status === "Awaiting acceptance" ? await ticketEvidence(project, detail.id, detail.implementationNotes, detail.labels, detail.status) : null,
     mockups: await ticketMockups(project, detail.id, detail.implementationPlan),
+    pullRequestBodyWarning: (await defaultTemplateApplies(await readProjectConfig(project).catch(() => null)))
+      ? bodyWarning(detail.status, pullRequestUrl(detail.implementationNotes, detail.finalSummary), detail.implementationNotes)
+      : null,
     pause: pausing.pause,
     pausable: pausing.pausable,
     compactOwner:
@@ -420,7 +571,7 @@ export async function loadTicketDetail(paseo: PaseoApi, project: string, ticketI
     specChangeable: offersSpecChange({ status: detail.status, parent: detail.parentTaskId, ownerRunning: owner !== null, paused: pausing.pause !== null }),
     closable: closeRoundRefusal(detail.id, { status: detail.status, parent: detail.parentTaskId, round: reopenRound(detail.implementationNotes) }) === null,
     reopenable: reopenRefusal(detail.id, { status: detail.status, parent: detail.parentTaskId, note: "reopen" }) === null,
-    relaunchable: offersRelaunch({ status: detail.status, parent: detail.parentTaskId, paused: pausing.pause !== null, ownerRunning: owner !== null && isMidTurn(owner) }),
+    relaunchable: offersRelaunch({ status: detail.status, parent: detail.parentTaskId, paused: pausing.pause !== null, ownerRunning: owner !== null && isMidTurn(owner), externalHost: isExternalHostTicket(detail) }),
     previousPlan: detail.implementationPlan === null ? null : await previousPlan(tracker, detail.id, detail.implementationNotes),
     ownerRunning: owner !== null && isMidTurn(owner),
   };

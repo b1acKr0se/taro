@@ -14,6 +14,11 @@ export function captionOf(alt: string): string {
   return alt.trim() === "" ? "Image" : alt;
 }
 
+/** True for alt text that says nothing: empty, or just the fallback name "Image". Such an image has no caption under it. */
+export function isFallbackCaption(alt: string): boolean {
+  return alt.trim().toLowerCase() === "" || alt.trim().toLowerCase() === captionOf("").toLowerCase();
+}
+
 export function viewerBarText({ title, alt, index, count }: { title?: string | undefined; alt: string; index: number; count: number }): ViewerBarText {
   const position = count > 1 ? `${index + 1} of ${count}` : null;
   const named = title === undefined || title.trim() === "" ? null : title.trim();

@@ -25,6 +25,8 @@ vi.mock("./package-files", () => ({
   skillDirectory: async () => "/skill",
   message: async (path: string, values: Record<string, string> = {}) => `${path}:${values.ticket ?? values.handoff ?? ""}:${values.usedTokens ?? ""}`,
 }));
+const caches: Record<string, { lifetimeMs: number; lastRequestAt: string; cachedTokens: number | null; model: string | null }> = {};
+vi.mock("./prompt-cache", () => ({ freshCacheOf: async (found: { id: string }) => caches[found.id] ?? null }));
 vi.mock("./projects", () => ({
   readProjectConfig: async () => ({ project: "taro", compactThresholdTokens: 250_000, idleCompactThresholdTokens: 200_000 }),
   projectPaths: async () => ({ home: "/taro/projects/taro" }),
@@ -42,6 +44,7 @@ const turn = [
 function agent(id: string, role: string, ticket: string | null, usedTokens: number): PaseoAgent {
   const labels: Record<string, string> = { "taro.project": "taro", "taro.role": role };
   if (ticket !== null) labels["taro.ticket"] = ticket;
+  caches[id] = { lifetimeMs: 60 * 60_000, lastRequestAt: endedAt, cachedTokens: usedTokens, model: "sonnet" };
   return { id, provider: "claude", model: "sonnet", title: id, status: "idle", pendingPermissions: [], labels, updatedAt: endedAt, lastUsage: { contextWindowUsedTokens: usedTokens } } as unknown as PaseoAgent;
 }
 
@@ -96,7 +99,7 @@ describe("Supervisor.compactIdleAgents", () => {
     vi.mocked(sendFromPlugin).mockClear();
     vi.mocked(listTaroAgents).mockResolvedValue(all);
 
-    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(56), 55 * 60_000)).toBe(2);
+    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(59.5))).toBe(2);
     expect(sent()).toEqual(["owner-1 handoff:TR-5:250k", "manager-1 manager-handoff:/taro/projects/taro/manager-handoff.md:250k"]);
     expect([agents["owner-1"]?.compaction, agents["owner-1"]?.idleCompaction]).toEqual(["handoff", "running"]);
     expect([agents["manager-1"]?.compaction, agents["manager-1"]?.idleCompaction]).toEqual(["handoff", "running"]);
@@ -106,7 +109,7 @@ describe("Supervisor.compactIdleAgents", () => {
     expect(stats.countProject).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves agents under the idle threshold, too early or too late", async () => {
+  it("leaves agents under the idle threshold, too early or once the cache is cold", async () => {
     const { taro } = setup();
     const small = agent("owner-1", "owner", "TR-5", 200_000);
     const large = agent("owner-2", "owner", "TR-6", 250_000);
@@ -114,10 +117,24 @@ describe("Supervisor.compactIdleAgents", () => {
     await seenIdle(taro, large);
     vi.mocked(sendFromPlugin).mockClear();
     vi.mocked(listTaroAgents).mockResolvedValue([small, large]);
-    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(54), 55 * 60_000)).toBe(0);
-    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(61), 55 * 60_000)).toBe(0);
-    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(57), 55 * 60_000)).toBe(1);
+    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(54))).toBe(0);
+    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(61))).toBe(0);
+    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(59.5))).toBe(1);
     expect(sent()).toEqual(["owner-2 handoff:TR-6:250k"]);
+  });
+
+  it("times a 5-minute cache by its own expiry and leaves an agent whose cache is unknown", async () => {
+    const { taro } = setup();
+    const short = agent("owner-1", "owner", "TR-5", 250_000);
+    const unknown = agent("owner-2", "owner", "TR-6", 250_000);
+    caches["owner-1"] = { lifetimeMs: 5 * 60_000, lastRequestAt: endedAt, cachedTokens: 250_000, model: "sonnet" };
+    delete caches["owner-2"];
+    vi.mocked(sendFromPlugin).mockClear();
+    vi.mocked(listTaroAgents).mockResolvedValue([short, unknown]);
+    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(3.9))).toBe(0);
+    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(5.1))).toBe(0);
+    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(4.5))).toBe(1);
+    expect(sent()).toEqual(["owner-1 handoff:TR-5:250k"]);
   });
 
   it("runs the manager through handoff → /compact → reload, then not again until a turn of its own", async () => {
@@ -125,7 +142,7 @@ describe("Supervisor.compactIdleAgents", () => {
     const manager = agent("manager-1", "manager", null, 250_000);
     await seenIdle(taro, manager);
     vi.mocked(listTaroAgents).mockResolvedValue([manager]);
-    await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(56), 55 * 60_000);
+    await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(59.5));
 
     await endTurn(taro, manager); // the handoff turn
     expect(vi.mocked(sendCommand).mock.calls.map(([, id, text]) => `${id} ${text}`)).toEqual(["manager-1 /compact manager-keep:/taro/projects/taro/manager-handoff.md:"]);
@@ -139,14 +156,12 @@ describe("Supervisor.compactIdleAgents", () => {
     await endTurn(taro, manager); // the reload's turn
     expect(agents["manager-1"]?.idleCompaction).toBe("done");
     // Still above the threshold an hour after the reload: not compacted again.
-    const reloadEndedAt = Date.parse(agents["manager-1"]?.lastTurnEndedAt ?? "");
     vi.mocked(sendFromPlugin).mockClear();
-    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], reloadEndedAt + 56 * 60_000, 55 * 60_000)).toBe(0);
+    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(59.5))).toBe(0);
 
     await endTurn(taro, manager); // the user came back
     expect(agents["manager-1"]?.idleCompaction).toBe("none");
-    const userEndedAt = Date.parse(agents["manager-1"]?.lastTurnEndedAt ?? "");
-    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], userEndedAt + 56 * 60_000, 55 * 60_000)).toBe(1);
+    expect(await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(59.5))).toBe(1);
   });
 
   it("reloads an owner with its ticket after an idle compaction, as after the Compact button", async () => {
@@ -154,7 +169,7 @@ describe("Supervisor.compactIdleAgents", () => {
     const owner = agent("owner-1", "owner", "TR-5", 250_000);
     await seenIdle(taro, owner);
     vi.mocked(listTaroAgents).mockResolvedValue([owner]);
-    await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(56), 55 * 60_000);
+    await taro.compactIdleAgents({} as PaseoApi, ["taro"], at(59.5));
     await endTurn(taro, owner);
     vi.mocked(sendFromPlugin).mockClear();
     await endTurn(taro, owner);

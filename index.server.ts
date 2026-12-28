@@ -1,9 +1,11 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 
+import { refuseDecisionWorker, refuseProjectAgent, refuseTicketWorker } from "./server/worker-guard";
 import {
   acceptTicket,
   answerDecision,
   getDecision,
+  loadReviewFindings,
   loadStats,
   catchUp,
   compactAgent,
@@ -21,6 +23,7 @@ import {
   stopAgentTurn,
   pauseTicket,
   relaunchOwner,
+  ticketNextStep,
   reopenTicket,
   closeRound,
   resumeTicket,
@@ -34,6 +37,7 @@ import {
   sendQueuedMessageNow,
   retryQueuedMessage,
   checkOnboarding,
+  chooseProjectStart,
   checkPrerequisites as checkPrerequisitesRpc,
   compactManager as compactManagerRpc,
   launchManager as launchManagerRpc,
@@ -45,6 +49,7 @@ import {
   listProjectFiles,
   listTicketsForPicks,
   readRecentCommands,
+  readToolTimes,
   rememberRecentCommand as rememberRecentCommandRpc,
   onboardProject as onboardProjectRpc,
   pollNotifications,
@@ -64,34 +69,39 @@ import {
   dismissCrash,
 } from "./shared/contracts";
 import { inboxCount } from "./shared/board";
-import { askFromRequest } from "./shared/permission-asks";
 import { ProjectSettingsSchema } from "./shared/project";
+import { isTrackerAgentId } from "./shared/state";
 import { Actions } from "./server/actions";
 import { hiddenProjects, setProjectHidden } from "./server/hidden-projects";
+import { createUnlabelledAgents } from "./server/unlabelled-agents";
+import type { BoardAlert } from "./shared/recovery";
 import { inTabOrder, saveVisibleTabOrder } from "./server/project-order";
 import { ChatQueue } from "./server/chat-queue";
 import { createCrashTrail } from "./server/crash-trail";
 import { backfillCosts, recordArchivedUsage } from "./server/cost-recording";
 import { decisionsOfAgent } from "./server/agent-decisions";
 import { fetchLiveAgent, isAgentLive } from "./server/agents";
-import { dismissSuggestion, invalidateBoards, liveOpenDecisions, loadBoard, loadTicketDetail, loadTicketPastPlan } from "./server/board";
+import { dismissSuggestion, findDecision, invalidateBoards, liveOpenDecisions, loadBoard, loadTicketDetail, loadTicketPastPlan } from "./server/board";
 import type { PaseoApi } from "./server/host-types";
 import { Recovery } from "./server/recovery";
 import { PluginState } from "./server/state";
+import { projectFindings } from "./server/review-findings";
 import { Stats, turnMayStillEnd } from "./server/stats";
 import { withSavedContext } from "./shared/past-context";
 import { summarize, waitingTickets } from "./shared/stats";
-import { idleCompactAfterMs } from "./shared/idle-compaction";
 import { Supervisor, identityFromLabels } from "./server/supervision";
+import { forgetCallTimes, readCallTimes, resumeToolTimes, toolTimePollers } from "./server/tool-times";
+import { nextStepAnswer } from "./server/next-step";
 import { sessionEnvironment } from "./server/environment";
 import { readTextIfPresent, writeTextAtomically } from "./server/files";
 import { trimAgentLaunch } from "./server/agent-trim";
 import { ensureCompactHook, installCompactHook, removeReloadFile } from "./server/compact-hook";
 import { forgetOwnerStart, markOwnerStarted } from "./server/owner-start";
-import { catchUpText, compactManager, launchManager, restartManager, resumeManager, tellManager, writeManagerInstructions } from "./server/manager";
+import { newProjectPending as newProjectPendingFor, catchUpText, compactManager, launchManager, restartManager, resumeManager, tellManager, writeManagerInstructions } from "./server/manager";
 import { onboardProject, onboardingProblems } from "./server/onboard";
+import { asksStart, chooseStart } from "./server/project-start";
 import { listPaseoProjects, settingsTemplate } from "./server/paseo-projects";
-import { isTaroAsker, triageAsk } from "./server/permission-triage";
+import { countPermissionWait, onPermissionRequested } from "./server/permission-triage";
 import { readImage } from "./server/images";
 import { Notifier } from "./server/notifications";
 import { allowedMergeMethods } from "./server/merge-methods";
@@ -113,10 +123,14 @@ export default function contribute(server: PluginServerContext) {
   const recovery = new Recovery(state, stats, chatQueue);
   const supervisor = new Supervisor(state, stats, recovery, chatQueue);
   const actions = new Actions(state, supervisor, trackers, stats, recovery, chatQueue);
+  const unlabelled = createUnlabelledAgents();
+  const alertsFor = (project: string): BoardAlert[] => [...actions.queueAlerts(project), ...unlabelled.alerts(project)];
   recovery.setRelaunchOwner((paseo, project, ticket) => actions.relaunchOwner(paseo, project, ticket));
   // Each Needs-you check also records which cards wait on the user, for Stats' Waiting on you (TR-100).
   const crashTrail = createCrashTrail();
   const notifier = new Notifier({ onBoard: (project, board) => stats.waitingSeen(project, waitingTickets(board.cards)) });
+  const toolTimes = toolTimePollers();
+  const toolTimeFailure = (agentId: string) => (error: unknown) => reportFailure(`[taro] recording ${agentId}'s tool call times:`, error);
   // The server half is given Paseo only inside handlers and hooks; keep the first one for timers.
   let kept: PaseoApi | null = null;
   const keep = (paseo: PaseoApi): PaseoApi => {
@@ -129,6 +143,10 @@ export default function contribute(server: PluginServerContext) {
           if (repaired > 0) console.log(`[taro] reconciled ${repaired} agents after start`);
         })
         .catch((error: unknown) => reportFailure("[taro] reconcile after start failed:", error));
+      // A turn running at a reload has no turn start to begin its tool call times (TR-284).
+      void listProjectConfigs()
+        .then((configs) => resumeToolTimes(paseo, configs.map((config) => config.project), toolTimes, (error) => reportFailure("[taro] resuming tool call times:", error)))
+        .catch((error: unknown) => reportFailure("[taro] resuming tool call times failed:", error));
       // Changes made while the plugin was down (TR-043: the merge at an accept reloads it as the ticket
       // goes Done), and Done tickets whose agents were left open (an owner mid-turn at a reload).
       void actions.catchUpAfterStart(paseo).catch((error: unknown) => reportFailure("[taro] catching up after start failed:", error));
@@ -182,6 +200,25 @@ export default function contribute(server: PluginServerContext) {
         if (changed) invalidateBoards();
       })
       .catch((error: unknown) => reportFailure("[taro] queue check failed:", error))
+      // Agents an owner started without Taro's labels (TR-259) ride the same minute.
+      .then(async () => {
+        if (kept === null || isStopping()) return;
+        const paseo = kept;
+        const changed = await unlabelled.sweep(paseo, (await listProjectConfigs()).map((config) => config.project));
+        if (changed) {
+          invalidateBoards();
+          checkNotifications();
+        }
+      })
+      .catch((error: unknown) => reportFailure("[taro] unlabelled-agent check failed:", error))
+      // A step page whose ticket could not be read at the turn end rides the same minute.
+      .then(async () => {
+        if (kept === null || isStopping()) return;
+        const paseo = kept;
+        const sent = await supervisor.retryUnreadSteps(paseo, (await listProjectConfigs()).map((config) => config.project));
+        if (sent > 0) console.log(`[taro] sent ${sent} step page(s) whose ticket could not be read before`);
+      })
+      .catch((error: unknown) => reportFailure("[taro] step page retry failed:", error))
       .finally(() => {
         backstopping = false;
       });
@@ -200,7 +237,7 @@ export default function contribute(server: PluginServerContext) {
     const paseo = kept;
     notifying = true;
     void listProjectConfigs()
-      .then((configs) => Promise.all(configs.map((config) => notifier.check(paseo, state, config.project, actions.queueAlerts(config.project)).catch((error: unknown) => reportFailure(`[taro] notifications for ${config.project}:`, error)))))
+      .then((configs) => Promise.all(configs.map((config) => notifier.check(paseo, state, config.project, alertsFor(config.project)).catch((error: unknown) => reportFailure(`[taro] notifications for ${config.project}:`, error)))))
       .catch((error: unknown) => reportFailure("[taro] notification check failed:", error))
       .finally(() => {
         notifying = false;
@@ -228,15 +265,14 @@ export default function contribute(server: PluginServerContext) {
       });
   }, 15_000);
 
-  // Idle compaction (TR-015): once a minute, so an agent is caught inside its 55–60 minute window.
-  const idleAfterMs = idleCompactAfterMs(process.env.TARO_IDLE_COMPACT_AFTER_SECONDS);
+  // Idle compaction (TR-015): every 15 seconds, so an agent is caught inside the last minute of its cache (TR-145).
   let checkingIdle = false;
   const idleTimer = setInterval(() => {
     if (kept === null || checkingIdle || isStopping()) return;
     const paseo = kept;
     checkingIdle = true;
     void listProjectConfigs()
-      .then((configs) => supervisor.compactIdleAgents(paseo, configs.map((config) => config.project), Date.now(), idleAfterMs))
+      .then((configs) => supervisor.compactIdleAgents(paseo, configs.map((config) => config.project), Date.now()))
       .then((started) => {
         if (started > 0) {
           console.log(`[taro] started idle compaction for ${started} agents`);
@@ -247,7 +283,7 @@ export default function contribute(server: PluginServerContext) {
       .finally(() => {
         checkingIdle = false;
       });
-  }, 60_000);
+  }, 15_000);
 
   server.handle(listProjects, async (_input, { paseo }) => {
     keep(paseo);
@@ -257,11 +293,12 @@ export default function contribute(server: PluginServerContext) {
       configs.map(async (config) => {
         const manager = await fetchLiveAgent(paseo, config.managerAgentId);
         void trackers.pullIfDue(config.project);
-        const board = await loadBoard(paseo, state, config.project, actions.queueAlerts(config.project)).catch(() => null);
+        const board = await loadBoard(paseo, state, config.project, alertsFor(config.project)).catch(() => null);
         const trackerSyncProblem = config.trackerSync === "remote" ? trackers.syncProblem(config.project) : null;
         const needsYou = inboxCount(board, trackerSyncProblem !== null);
-        const managerLastTurnEndedAt = manager === null ? null : ((await state.agent(manager.id))?.lastTurnEndedAt ?? null);
-        return { config, manager: manager === null ? null : agentBrief(manager), managerLastTurnEndedAt, trackerSyncProblem, needsYou, hidden: hidden.has(config.project) };
+        const askStart = await asksStart(config);
+        const newProjectPending = await newProjectPendingFor(config);
+        return { config, manager: manager === null ? null : agentBrief(manager), trackerSyncProblem, needsYou, askStart, newProjectPending, hidden: hidden.has(config.project) };
       }),
     );
     return { taroHome: await taroHome(), projects };
@@ -288,6 +325,13 @@ export default function contribute(server: PluginServerContext) {
     await trackers.refresh();
     await actions.primeStatuses();
     return result;
+  });
+
+  server.handle(chooseProjectStart, async ({ project, choice, caller }, { paseo }) => {
+    await refuseProjectAgent(paseo, caller, project, `taro project start-${choice}`);
+    const answer = await chooseStart(keep(paseo), project, choice);
+    invalidateBoards();
+    return answer;
   });
 
   server.handle(checkOnboarding, async (input) => ({ problems: await onboardingProblems(input) }));
@@ -336,7 +380,7 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(loadBoardRpc, async ({ project, limits, include }, { paseo }) => {
     void trackers.pullIfDue(project);
-    const [board, saved] = await Promise.all([loadBoard(keep(paseo), state, project, actions.queueAlerts(project), { limits, include }), stats.all(project)]);
+    const [board, saved] = await Promise.all([loadBoard(keep(paseo), state, project, alertsFor(project), { limits, include }), stats.all(project)]);
     return withSavedContext(board, saved);
   });
   server.handle(loadTicket, async ({ project, ticket }, { paseo }) => {
@@ -349,15 +393,16 @@ export default function contribute(server: PluginServerContext) {
     const identity = agent === null ? null : identityFromLabels(agent.labels, agent.title ?? null);
     return { project: identity?.project ?? null, ticket: identity?.ticket ?? null, role: identity?.role ?? null };
   });
-  server.handle(answerDecision, async ({ key, label, text, from }, { paseo }) => {
-    await actions.answerDecision(keep(paseo), key, label, text, from);
+  server.handle(answerDecision, async ({ key, label, text, from, answers, caller }, { paseo }) => {
+    await refuseDecisionWorker(paseo, caller, await findDecision(state, key), "decision answer");
+    await actions.answerDecision(keep(paseo), key, label, text, from, answers);
     invalidateBoards();
     return {};
   });
   server.handle(getDecision, async ({ agentId, id }, { paseo }) => {
-    const decision = await state.decision(`${agentId}:${id}`);
-    // Only an open decision's card depends on the agent still being there.
-    return { decision, agentLive: decision?.status === "open" ? await isAgentLive(keep(paseo), agentId) : true };
+    const decision = await findDecision(state, `${agentId}:${id}`);
+    // Only an open decision's card depends on the agent still being there; a tracker card has none.
+    return { decision, agentLive: decision?.status === "open" && !isTrackerAgentId(agentId) ? await isAgentLive(keep(paseo), agentId) : true };
   });
   server.handle(listOpenDecisions, async ({ project }, { paseo }) => ({ decisions: await liveOpenDecisions(keep(paseo), state, project) }));
   server.handle(answeredPermissionAsks, async ({ agentId }) => ({ asks: await state.answeredPermissionAsks(agentId) }));
@@ -401,17 +446,23 @@ export default function contribute(server: PluginServerContext) {
     invalidateBoards();
     return result;
   });
-  server.handle(reopenTicket, async ({ project, ticket, note }, { paseo }) => {
+  server.handle(reopenTicket, async ({ project, ticket, note, caller }, { paseo }) => {
+    await refuseTicketWorker(paseo, caller, project, ticket, "ticket reopen");
     const text = await actions.reopenTicket(keep(paseo), project, ticket, note);
     invalidateBoards();
     return { message: text };
   });
-  server.handle(closeRound, async ({ project, ticket }, { paseo }) => {
+  server.handle(closeRound, async ({ project, ticket, caller }, { paseo }) => {
+    await refuseTicketWorker(paseo, caller, project, ticket, "ticket close-round");
     const text = await actions.closeRound(keep(paseo), project, ticket);
     invalidateBoards();
     return { message: text };
   });
   server.handle(relaunchOwner, async ({ project, ticket }, { paseo }) => ({ agentId: await actions.relaunchOwner(keep(paseo), project, ticket) }));
+  server.handle(ticketNextStep, async ({ project, ticket }) => {
+    await requireProjectConfig(project);
+    return nextStepAnswer(project, ticket);
+  });
   server.handle(resolveTrackerSyncRpc, async ({ project, resolution }) => {
     await requireProjectConfig(project);
     return { problem: await trackers.resolve(project, resolution) };
@@ -421,19 +472,23 @@ export default function contribute(server: PluginServerContext) {
     invalidateBoards();
     return {};
   });
-  server.handle(acceptTicket, async ({ project, ticket }, { paseo }) => {
+  server.handle(acceptTicket, async ({ project, ticket, caller }, { paseo }) => {
+    await refuseTicketWorker(paseo, caller, project, ticket, "ticket accept");
     await actions.accept(keep(paseo), project, ticket);
     return {};
   });
-  server.handle(requestChanges, async ({ project, ticket, text }, { paseo }) => {
+  server.handle(requestChanges, async ({ project, ticket, text, caller }, { paseo }) => {
+    await refuseTicketWorker(paseo, caller, project, ticket, "ticket request-changes");
     await actions.requestChanges(keep(paseo), project, ticket, text);
     return {};
   });
-  server.handle(changeQueuedSpec, async ({ project, ticket, text }, { paseo }) => {
+  server.handle(changeQueuedSpec, async ({ project, ticket, text, caller }, { paseo }) => {
+    await refuseTicketWorker(paseo, caller, project, ticket, "ticket change-spec");
     await actions.changeQueuedSpec(keep(paseo), project, ticket, text);
     return {};
   });
-  server.handle(dismissManagerQuestionRpc, async ({ key }, { paseo }) => {
+  server.handle(dismissManagerQuestionRpc, async ({ key, caller }, { paseo }) => {
+    await refuseDecisionWorker(paseo, caller, await findDecision(state, key), "decision dismiss");
     await actions.dismissDecision(keep(paseo), key);
     invalidateBoards();
     return {};
@@ -464,6 +519,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(listAgentCommands, async ({ agentId }, { paseo }) => agentCommands(paseo, agentId));
   server.handle(listProjectFiles, async ({ project, agentId }, { paseo }) => projectFiles(paseo, project, agentId));
   server.handle(listTicketsForPicks, async ({ project }) => ({ tickets: await ticketsForPicks(project) }));
+  server.handle(readToolTimes, async ({ agentId }) => ({ calls: await readCallTimes(agentId) }));
   server.handle(readRecentCommands, async ({ project }) => ({ names: await recentCommands(project) }));
   server.handle(rememberRecentCommandRpc, async ({ project, name }) => ({ names: await rememberRecentCommand(project, name) }));
 
@@ -471,8 +527,23 @@ export default function contribute(server: PluginServerContext) {
     tickets: (await stats.all(project)).map((ticket) => summarize(ticket)),
     managerIdleCompactions: (await stats.projectCounts(project)).idleCompactions,
   }));
+  server.handle(loadReviewFindings, async ({ project }) => projectFindings(project));
+  // Each Taro agent's running turn is read every few seconds for when its tool calls begin and end (TR-284).
   const removeTurnStartHook = server.on("agent.turn_started", async ({ agent }, { paseo }) => {
+    toolTimes.turnStarted(agent.id);
+    const live = await fetchLiveAgent(paseo, agent.id).catch(() => null);
+    if (live === null || identityFromLabels(live.labels, live.title ?? null) === null) toolTimes.cancel(agent.id);
+    if (live !== null && identityFromLabels(live.labels, live.title ?? null) !== null) toolTimes.start(paseo, agent.id, toolTimeFailure(agent.id));
     await stats.turnStarted(agent.id).catch((error: unknown) => reportFailure(`[taro] recording ${agent.id}'s turn start:`, error));
+    // Kept per owner so a closed one that was mid-turn is told from one Paseo freed after an idle hour; an owner with no record yet gets its first at its turn end.
+    const known = await state.agent(agent.id).catch(() => null);
+    if (known?.role === "owner") {
+      await state
+        .updateAgent(agent.id, () => known, (record) => {
+          record.lastTurnStartedAt = new Date().toISOString();
+        })
+        .catch((error: unknown) => reportFailure(`[taro] recording ${agent.id}'s turn start time:`, error));
+    }
     await ensureCompactHook(paseo, agent)
       .then((done) => (done === null ? undefined : console.log(`[taro] ${agent.id}: ${done}`)))
       .catch((error: unknown) => reportFailure(`[taro] compact hook for ${agent.id}:`, error));
@@ -491,6 +562,7 @@ export default function contribute(server: PluginServerContext) {
     // Every agent's turn start is taken here, first: queued before `keep` can queue the drop of stale
     // starts, and before supervision prompts the agent into a new turn whose start must survive.
     const taking = stats.takeTurnDuration(agent.id).catch(() => undefined);
+    await toolTimes.finish(paseo, agent.id, toolTimeFailure(agent.id));
     keep(paseo);
     const activeMs = await taking;
     await supervisor.onTurnEnded(paseo, agent, outcome, turnId, activeMs).catch((error: unknown) => {
@@ -508,8 +580,11 @@ export default function contribute(server: PluginServerContext) {
   const removeArchiveHook = server.on("agent.archived", async ({ agent }, { paseo }) => {
     await recordArchivedUsage(paseo, stats, agent.id).catch((error: unknown) => reportFailure(`[taro] recording ${agent.id}'s cost at archive:`, error));
     await removeReloadFile(agent.id).catch((error: unknown) => reportFailure(`[taro] removing ${agent.id}'s reload file:`, error));
+    toolTimes.cancel(agent.id);
+    await forgetCallTimes(agent.id).catch((error: unknown) => reportFailure(`[taro] removing ${agent.id}'s tool call times:`, error));
     await chatQueue.forget(agent.id).catch((error: unknown) => reportFailure(`[taro] removing ${agent.id}'s chat queue:`, error));
     forgetOwnerStart(agent.id);
+    await actions.onOwnerArchived(paseo, agent.id).catch((error: unknown) => reportFailure(`[taro] waking the manager for ${agent.id}'s freed slot:`, error));
     const withdrawn = await supervisor.withdrawDecisionsOf(agent.id).catch((error: unknown) => {
       reportFailure(`[taro] withdrawing ${agent.id}'s decisions:`, error);
       return 0;
@@ -523,22 +598,15 @@ export default function contribute(server: PluginServerContext) {
   // A bypass-mode agent's shell ask is answered by fixed rules when they decide it; the rest wait for the user (TR-143).
   // A Taro agent's asks are recorded first, so the rules can mark one as theirs before they answer it (TR-149).
   const removePermissionHook = server.on("agent.permission_requested", async ({ agent, request }, { paseo }) => {
-    await isTaroAsker(paseo, (agentId) => state.agent(agentId), agent.id)
-      .then((taro) => (taro ? state.recordPermissionAsk(askFromRequest(agent.id, request, new Date().toISOString())) : undefined))
-      .catch((error: unknown) => reportFailure(`[taro] recording ${agent.id}'s permission ask:`, error));
-    const rulesMark = {
-      mark: (requestId: string, rule: string) => state.markPermissionAskByRules(agent.id, requestId, rule),
-      clear: (requestId: string) => state.clearPermissionAskRules(agent.id, requestId),
-    };
-    const decided = await triageAsk(paseo, stats, agent, request, rulesMark).catch((error: unknown) => {
-      reportFailure(`[taro] triaging ${agent.id}'s permission ask:`, error);
-      return null;
-    });
-    if (decided !== null) invalidateBoards();
+    await onPermissionRequested(paseo, agent, request, { state, stats, invalidateBoards, checkNotifications, reportFailure });
   });
   // Whoever answered: the rules' mark on the ask says it was them, otherwise it was the user.
-  const removePermissionResolvedHook = server.on("agent.permission_resolved", async ({ agent, requestId, resolution }) => {
+  const removePermissionResolvedHook = server.on("agent.permission_resolved", async ({ agent, requestId, resolution }, { paseo }) => {
     await state.resolvePermissionAsk(agent.id, requestId, resolution, new Date().toISOString()).catch((error: unknown) => reportFailure(`[taro] recording the answer to ${agent.id}'s permission ask:`, error));
+    await countPermissionWait(state, stats, agent.id, requestId, async (agentId) => {
+      const live = await fetchLiveAgent(paseo, agentId);
+      return live === null ? null : identityFromLabels(live.labels, live.title ?? null);
+    }).catch((error: unknown) => reportFailure(`[taro] counting ${agent.id}'s permission wait:`, error));
   });
 
   // Every Taro agent knows where its tracker and skill are, and has `taro` on PATH, on create and on resume (decision 38).
@@ -574,6 +642,7 @@ export default function contribute(server: PluginServerContext) {
     removeTurnHook();
     removeTurnStartHook();
     removeArchiveHook();
+    toolTimes.stopAll();
     removeSessionHook();
     removeCreateHook();
     removePermissionHook();

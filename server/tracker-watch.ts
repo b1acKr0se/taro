@@ -23,6 +23,7 @@ import { serialized } from "./serialize";
 import type { SyncResolution, TrackerSyncProblem } from "../shared/contracts";
 import { runChecked, runCommand } from "./process";
 import { forgetTicketFile } from "./tickets";
+import { pullStep } from "./ticket-sync";
 import { commitTracker, syncTracker, trackerPathspecs, type SyncStrategy } from "./tracker";
 
 const DEBOUNCE_MS = 5_000;
@@ -179,6 +180,11 @@ export class TrackerWatch {
       if (config?.trackerSync !== "remote") return;
       const paths = await projectPaths(project);
       const before = await this.head(paths.tracker);
+      // Under the tracker lock, brings work made offline on top of origin (renumbering a clash) so the pull below has nothing to rebase.
+      await pullStep(paths.tracker).then(
+        (stepped) => stepped.notes.forEach((note) => console.log(`[taro] ${project}: ${note}`)),
+        (error: unknown) => console.error(`[taro] ${project}'s pull step failed: ${error instanceof Error ? error.message : String(error)}`),
+      );
       await this.syncAndRecord(project, paths.tracker, "rebase");
       if ((await this.head(paths.tracker)) === before) return;
       await this.notify(project, paths.tracker);

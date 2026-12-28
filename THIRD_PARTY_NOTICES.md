@@ -63,7 +63,7 @@ and `client/turn-time.ts` (`src/utils/time.ts` and `src/timeline/turn-time.ts`).
 `src/agent-controls/labels.ts`) and `client/provider-icon-data.ts` (the provider marks of `src/components/icons/*-icon.tsx`,
 drawn to PNG). The project tabs' letter avatars are ported from Paseo too: `shared/project-avatar.ts` (the ten tones of
 `src/styles/identity-colors.ts`, the name hash, the letter of `src/utils/project-display-name.ts` and the corner radius of
-`src/components/project-icon-view.tsx`). Paseo ships
+`src/components/project-icon-view.tsx`). The message rows are ported at commit `cf1a5a9e`: `client/message-parts.tsx` (the time and copy row, the "Sent by" line and the fold's fade from `UserMessage`, `MessageSender` and `MessagePreview` in `src/components/message.tsx` and `src/components/user-message/index.tsx`) and `client/copy-button.tsx` (`TurnCopyButton`). Paseo ships
 no NOTICE file. Its license, with the Apache License 2.0 in full:
 
 ```
@@ -278,4 +278,65 @@ Portions of this software are licensed as follows:
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+```
+
+## superlite
+
+The benchmark tasks `sitegen`, `brownfield` and `combo-planted` in `bench/tasks/` are ported from
+**superlite** (`github.com/iha2/superlite`, commit `0d19ac4`, `bench/`), which declares the MIT License
+in its README and `package.json`. It ships no LICENSE file and no copyright line, so none is
+reproduced; the licence text follows. Which files were copied and which were changed is in
+`bench/tasks/PORTED.md`. `bench/score.ts` and `bench/selfcheck.ts` follow the way superlite's
+`bench/harness.py` (`hidden_score`) runs hidden tests, in new code.
+
+```
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## rich
+
+`bench/tasks/brownfield/repo/vendor/rich/` is an unmodified copy of **rich** 15.0.0 (Will McGugan,
+`github.com/Textualize/rich`), vendored by superlite's brownfield task as a large third-party tree for
+the agent to navigate. It keeps its own `LICENSE` there, reproduced here:
+
+```
+MIT License
+
+Copyright (c) 2020 Will McGugan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```

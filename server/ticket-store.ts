@@ -8,9 +8,11 @@
  * Runs under plain `node` type stripping too (the `taro` command): erasable TypeScript only, `.ts`
  * import extensions, Node builtins only.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, stat, unlink } from "node:fs/promises";
 import { hostname } from "node:os";
+import { hostName, sameHost } from "../shared/host-name.ts";
 import { join } from "node:path";
 
 import {
@@ -59,9 +61,14 @@ export interface TicketChanges {
   addLabels?: string[];
   removeLabels?: string[];
   addDependencies?: string[];
+  /** Removed by exact text, so a stored entry that is not a ticket id can be cleared too. */
+  removeDependencies?: string[];
   appendNotes?: string[];
   checkCriteria?: number[];
   uncheckCriteria?: number[];
+  /** The whole cards or agents section, replaced (`server/tracker-cards.ts` works it out under the lock). */
+  cards?: string;
+  agents?: string;
 }
 
 export interface TicketView {
@@ -113,6 +120,9 @@ export interface TicketStore {
   cacheEntries(): ReadonlyMap<string, CacheEntry>;
 }
 
+/** The frontmatter key holding when the plan text last changed; a ticket written before it was kept has none. */
+export const PLAN_UPDATED = "plan_updated";
+
 export class RevisionConflict extends Error {
   readonly id: string;
   readonly expected: string;
@@ -145,12 +155,15 @@ export class TicketInvalid extends Error {
 }
 
 const DEFAULT_LOCK_TIMEOUT_MS = 30_000;
+
+/** Tracker lock folders the current async call already holds: a write made inside `withLock` must not wait on its own lock. */
+const heldLocks = new AsyncLocalStorage<ReadonlySet<string>>();
 const OWNERLESS_LOCK_STALE_MS = 10_000;
 /** A breaker holds its mutex for a few file operations; one older than this died mid-break. */
 const BREAKER_STALE_MS = 5_000;
 const STRAY_TEMP_MS = 60_000;
 const TRACKER_SCHEMA = 1;
-const ID_PATTERN = /^[A-Za-z][A-Za-z0-9]*-\d+(\.\d+)*$/;
+export const ID_PATTERN = /^[A-Za-z][A-Za-z0-9]*-\d+(\.\d+)*$/;
 const TICKET_FILE = /^[^.].*\.md$/;
 const TEMP_FILE = /\.tmp$/;
 
@@ -203,6 +216,21 @@ function assertId(id: string): void {
   if (!ID_PATTERN.test(id)) throw new Error(`"${id}" is not a ticket id (like TR-081 or TR-081.01).`);
 }
 
+/**
+ * Each dependency as the ticket file spells it. Refuses one that is not a ticket id or names no ticket file in `names`;
+ * the case of an id is forgiven because the queue reads ids without case (shared/owner-cap.ts).
+ */
+export function resolveDependencies(dependencies: readonly string[], names: readonly string[]): string[] {
+  return dependencies.map((dependency) => {
+    if (!ID_PATTERN.test(dependency)) {
+      throw new Error(`Dependency "${dependency}" is not a ticket id (like TR-081 or TR-081.01); pass one id per --dep, or a comma-separated list.`);
+    }
+    const file = names.find((name) => name.toLowerCase() === `${dependency}.md`.toLowerCase());
+    if (file === undefined) throw new Error(`Dependency "${dependency}" names no existing ticket.`);
+    return file.slice(0, -".md".length);
+  });
+}
+
 function unique(values: readonly string[]): string[] {
   return [...new Set(values)];
 }
@@ -216,7 +244,7 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
   const lockTimeoutMs = options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
   const now = options.now ?? (() => new Date());
   const read = options.readFile ?? ((path: string) => readFile(path, "utf8"));
-  const host = hostname();
+  const host = hostName(hostname(), null);
   const cache = new Map<string, CacheEntry>();
   // Writes from this process queue here rather than polling their own lock.
   let writeQueue: Promise<unknown> = Promise.resolve();
@@ -291,7 +319,7 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
   /** The lock is taken: break it when its holder is gone, otherwise wait with backoff or fail after the timeout. */
   async function waitOrBreak(started: number, attempt: number): Promise<void> {
     const owner = await readOwner();
-    if (owner !== null && owner.host === host && !processIsAlive(owner.pid)) {
+    if (owner !== null && sameHost(owner.host, host, hostname()) && !processIsAlive(owner.pid)) {
       await breakLock(owner.token);
       return;
     }
@@ -312,7 +340,7 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
 
   async function releaseLock(token: string): Promise<void> {
     const owner = await readOwner();
-    if (owner === null || owner.pid !== process.pid || owner.host !== host || owner.token !== token) return;
+    if (owner === null || owner.pid !== process.pid || !sameHost(owner.host, host, hostname()) || owner.token !== token) return;
     await rm(lockDirectory, { recursive: true, force: true });
   }
 
@@ -347,13 +375,15 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
 
   /** The one write path: lock, sweep stray temp files, run the change, unlock. */
   function locked<T>(work: () => Promise<T>): Promise<T> {
+    // Already held by this call (a sync that holds the lock across its change): run inside it, as the queue would wait forever.
+    if (heldLocks.getStore()?.has(lockDirectory) === true) return work();
     const run = async (): Promise<T> => {
       const token = await acquireLock();
       try {
         await removeStrayTemps(ticketsDirectory);
         await removeStrayTemps(taroDirectory);
         await removeBrokenLocks();
-        return await work();
+        return await heldLocks.run(new Set([...(heldLocks.getStore() ?? []), lockDirectory]), work);
       } finally {
         await releaseLock(token);
       }
@@ -480,15 +510,37 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
     if (changes.description !== undefined) ticket.description = changes.description;
     if (changes.plan !== undefined) ticket.plan = changes.plan;
     if (changes.finalSummary !== undefined) ticket.finalSummary = changes.finalSummary;
+    if (changes.cards !== undefined) ticket.cards = changes.cards;
+    if (changes.agents !== undefined) ticket.agents = changes.agents;
     if (changes.addLabels !== undefined) ticket.labels = unique([...ticket.labels, ...changes.addLabels]);
     if (changes.removeLabels !== undefined) {
       const removed = new Set(changes.removeLabels);
       ticket.labels = ticket.labels.filter((label) => !removed.has(label));
     }
     if (changes.addDependencies !== undefined) ticket.dependsOn = unique([...ticket.dependsOn, ...changes.addDependencies]);
+    if (changes.removeDependencies !== undefined) {
+      // Exact text first (clears a stored entry that is not an id); only an id with no exact entry matches ignoring case.
+      let remaining = ticket.dependsOn;
+      for (const removed of changes.removeDependencies) {
+        const exact = remaining.filter((dependency) => dependency !== removed);
+        remaining = exact.length < remaining.length ? exact : remaining.filter((dependency) => dependency.toLowerCase() !== removed.toLowerCase());
+      }
+      ticket.dependsOn = remaining;
+    }
     if (changes.checkCriteria !== undefined) setCriteria(ticket, changes.checkCriteria, true);
     if (changes.uncheckCriteria !== undefined) setCriteria(ticket, changes.uncheckCriteria, false);
     for (const record of changes.appendNotes ?? []) ticket.notes = withNote(ticket.notes, record);
+  }
+
+  /** Stamps the edit, and the plan's own change time when its text changed: a plan review counts only when newer (TR-263). */
+  function stampEdit(ticket: Ticket, planBefore: string): void {
+    ticket.updated = timestampOf(now());
+    if (ticket.plan !== planBefore) ticket.extra[PLAN_UPDATED] = ticket.updated;
+  }
+
+  async function withResolvedDependencies(changes: TicketChanges): Promise<TicketChanges> {
+    if (changes.addDependencies === undefined) return changes;
+    return { ...changes, addDependencies: resolveDependencies(changes.addDependencies, await ticketNames()) };
   }
 
   async function list(): Promise<TicketList> {
@@ -583,6 +635,7 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
       await mkdir(ticketsDirectory, { recursive: true });
       const names = await ticketNames();
       if (parent !== null && !names.includes(`${parent}.md`)) throw new TicketNotFound(parent);
+      const dependsOn = resolveDependencies(input.dependsOn ?? [], names);
       const tracker = await readTracker(names);
       const id = nextId(tracker, names, parent);
       const stamp = timestampOf(now());
@@ -593,7 +646,7 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
         priority: input.priority ?? null,
         labels: unique(input.labels ?? []),
         parent,
-        dependsOn: unique(input.dependsOn ?? []),
+        dependsOn: unique(dependsOn),
         created: stamp,
         updated: stamp,
         description: input.description ?? "",
@@ -627,8 +680,9 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
       if (editOptions.revision !== undefined && editOptions.revision !== revision) {
         throw new RevisionConflict(id, editOptions.revision, revision);
       }
-      applyChanges(ticket, changes);
-      ticket.updated = timestampOf(now());
+      const plan = ticket.plan;
+      applyChanges(ticket, await withResolvedDependencies(changes));
+      stampEdit(ticket, plan);
       await writeTicket(ticket);
       return ticket;
     });
@@ -640,8 +694,9 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
     return locked(async () => {
       const { ticket } = await readTicket(id);
       if (!when(ticket)) return null;
-      applyChanges(ticket, changes);
-      ticket.updated = timestampOf(now());
+      const plan = ticket.plan;
+      applyChanges(ticket, await withResolvedDependencies(changes));
+      stampEdit(ticket, plan);
       await writeTicket(ticket);
       return ticket;
     });

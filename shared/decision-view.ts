@@ -3,8 +3,9 @@
  * live card while Taro still holds it open, otherwise a short note of what
  * became of it. Pure, so the in-tab renderer stays a thin view.
  */
+import { SCOPE_APPROVAL } from "./approval-gate";
 import { asStored } from "./planning-questions";
-import { decisionMessageSegments, sameQuestion, type OptionImage, type ParsedDecision } from "./reports";
+import { decisionMessageSegments, sameQuestion, type OptionImage, type ParsedDecision, type ReadDecision } from "./reports";
 import type { StoredDecision } from "./state";
 
 export type DecisionBlockView =
@@ -47,10 +48,17 @@ export function decisionBlockView(block: ParsedDecision, lookup: DecisionLookup)
 export const DECISION_TEXT_KIND = "taro-decision-text";
 export const DECISION_BLOCK_KIND = "taro-decision-block";
 
-/** The plugin timeline items a message becomes (Paseo's `PluginTimelineItem`, kept structural here). */
+/**
+ * The plugin timeline items a message becomes (Paseo's `PluginTimelineItem`, kept structural here). A
+ * block's `surprise` stays out: the card does not draw it, and Paseo's JSON data has no optional fields.
+ */
 export type DecisionTimelineItem =
   | { type: "plugin"; id: string; kind: typeof DECISION_TEXT_KIND; version: 1; data: { text: string } }
-  | { type: "plugin"; id: string; kind: typeof DECISION_BLOCK_KIND; version: 1; data: { decision: ParsedDecision } };
+  | { type: "plugin"; id: string; kind: typeof DECISION_BLOCK_KIND; version: 1; data: { decision: Omit<ReadDecision, "surprise"> } };
+
+function withoutSurprise({ surprise: _surprise, ...decision }: ReadDecision): Omit<ReadDecision, "surprise"> {
+  return decision;
+}
 
 /**
  * The transformer's whole decision: a finished assistant message holding a
@@ -66,7 +74,7 @@ export function decisionTimelineItems(text: string, phase: "streaming" | "comple
     items: segments.map((segment, index): DecisionTimelineItem =>
       segment.kind === "text"
         ? { type: "plugin", id: `segment-${index}`, kind: DECISION_TEXT_KIND, version: 1, data: { text: segment.text } }
-        : { type: "plugin", id: `segment-${index}`, kind: DECISION_BLOCK_KIND, version: 1, data: { decision: segment.decision } },
+        : { type: "plugin", id: `segment-${index}`, kind: DECISION_BLOCK_KIND, version: 1, data: { decision: withoutSurprise(segment.decision) } },
     ),
   };
 }
@@ -113,10 +121,22 @@ export function decisionOptionRows(decision: Pick<StoredDecision, "options" | "r
   return { rows, looseReason: recommendedIndex === -1 ? decision.reason : "", hidden: decision.options.length - options.length };
 }
 
+/**
+ * The line under an answerable card that does not pause work: what the owner goes on with. A question
+ * the plugin made not blocking after the plan's approval (TR-263) says the owner already went on with
+ * it. Null when there is no default to name, or the question pauses work.
+ */
+export function defaultNote(decision: Pick<StoredDecision, "blocking" | "default" | "madeNonBlocking">): string | null {
+  const value = decision.default.trim();
+  if (decision.blocking || value === "") return null;
+  if (decision.madeNonBlocking === true) return `Asked after you approved the plan, so the owner went on with “${value}”. Answer to change it.`;
+  return `Going with “${value}” unless you say otherwise.`;
+}
+
 export const ANSWER_PLACEHOLDER = "Answer in your own words…";
 export const CHANGE_PLACEHOLDER = "Describe a change…";
-/** The preset id of an owner's scope approval (`skill/reference/formats.md`). */
-export const SCOPE_APPROVAL = "scope-approval";
+/** The preset id of an owner's scope approval, kept beside the approval gate (TR-263). */
+export { SCOPE_APPROVAL };
 
 function isApproveLabel(label: string): boolean {
   return /^approve/i.test(label.trim());
@@ -140,7 +160,7 @@ export function answerPlaceholder(decision: Pick<StoredDecision, "id" | "options
  */
 export function planCardOptions(
   decision: Pick<StoredDecision, "options" | "recommended">,
-): { approve: string; approveLabel: string; others: { label: string; asksForWords: boolean }[] } | null {
+): { approve: string; approveLabel: string; others: { label: string }[] } | null {
   const options = shownOptions(decision.options);
   const approves = options.filter((option) => isApproveLabel(option.label));
   const recommended = options.find((option) => option.label === decision.recommended);
@@ -149,22 +169,17 @@ export function planCardOptions(
   return {
     approve: approve.label,
     approveLabel: approve.label.trim().toLowerCase() === "approve" ? "Approve" : approve.label.trim(),
-    others: options.filter((option) => option !== approve).map((option) => ({ label: option.label, asksForWords: optionAsksForWords(option) })),
+    others: options.filter((option) => option !== approve).map((option) => ({ label: option.label })),
   };
 }
 
 /** Where a scope approval's buttons are drawn: the compact card, the card with the plan unfolded in place, or the Ticket tab's Plan. */
 export type PlanActionsPlace = "card" | "unfolded card" | "ticket plan";
 
-/**
- * The plan's change box (TR-112), opened as on the acceptance card: by Request changes… (`option`
- * null), sending the typed words alone, or by an option that asks for words, sending both. Send
- * waits for words.
- */
-export function planChangeBox(option: string | null, typed: string): { sendLabel: string; placeholder: string; enabled: boolean; label: string | null; text: string } {
+/** The plan's change box (TR-112), opened by Request changes… as on the acceptance card: it sends the typed words alone, and Send changes waits for words. */
+export function planChangeBox(typed: string): { sendLabel: string; placeholder: string; enabled: boolean; text: string } {
   const text = typed.trim();
-  if (option === null) return { sendLabel: "Send changes", placeholder: CHANGE_PLACEHOLDER, enabled: text !== "", label: null, text };
-  return { sendLabel: "Send", placeholder: `Say how for “${option.trim().replace(/…$/, "")}”…`, enabled: text !== "", label: option, text };
+  return { sendLabel: "Send changes", placeholder: CHANGE_PLACEHOLDER, enabled: text !== "", text };
 }
 
 /** What is picked on a decision card: one of its option rows, the Other row under them, or nothing. */
@@ -177,32 +192,23 @@ export type DecisionPick = number | "other" | null;
 export type DecisionSubmit = { enabled: boolean; label: string | null; text: string; placeholder: string; fieldEnabled: boolean };
 
 /**
- * The card's Submit (TR-030, TR-083): a regular option is sent alone, with no note; Other sends the
- * typed words; an option ending with "…" asks for words and sends both (the server joins them,
- * TR-028). Words typed under Other and then left greyed by another pick are not sent with it.
+ * The card's Submit (TR-030, TR-083): a regular option is sent alone, with no note; only Other needs
+ * and sends typed words (an "…" on a label asks for nothing). Words typed under Other and then left greyed by another pick are not sent with it.
  */
 export function decisionSubmit(rows: DecisionOptionRow[], picked: DecisionPick, typed: string, freePlaceholder: string = ANSWER_PLACEHOLDER): DecisionSubmit {
   const words = typed.trim();
   if (picked === "other") return { enabled: words !== "", label: null, text: words, placeholder: freePlaceholder, fieldEnabled: true };
   const row = picked === null ? null : rows[picked] ?? null;
   if (row === null) return { enabled: false, label: null, text: "", placeholder: freePlaceholder, fieldEnabled: false };
-  if (optionAsksForWords(row)) {
-    return { enabled: words !== "", label: row.label, text: words, placeholder: `Say how for “${row.label.trim().replace(/…$/, "")}”…`, fieldEnabled: true };
-  }
   return { enabled: true, label: row.label, text: "", placeholder: freePlaceholder, fieldEnabled: false };
 }
 
-/** An option ending with "…" (its label or prompt) asks the user for words. */
-export function optionAsksForWords(option: { label: string; prompt: string }): boolean {
-  return option.label.trim().endsWith("…") || option.prompt.trim().endsWith("…");
-}
-
-/** One option as a board card's chip (TR-045): pressing it answers at once, unless it asks for words. */
-export type OptionChip = { label: string; recommended: boolean; asksForWords: boolean };
+/** One option as a board card's chip (TR-045): pressing it answers at once. */
+export type OptionChip = { label: string; recommended: boolean };
 
 /** The card's chips in the agent's order without change options, the recommended one marked; labels keep the agent's words. */
 export function optionChips(decision: Pick<StoredDecision, "options" | "recommended" | "reason">): OptionChip[] {
-  return decisionOptionRows(decision).rows.map((row) => ({ label: row.label, recommended: row.recommended, asksForWords: optionAsksForWords(row) }));
+  return decisionOptionRows(decision).rows.map((row) => ({ label: row.label, recommended: row.recommended }));
 }
 
 /**

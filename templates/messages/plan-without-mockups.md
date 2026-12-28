@@ -1,2 +1,6 @@
-<!-- Sent when an owner asked `scope-approval` and its plan lacks its mockups (TR-235). Placeholders: {{ticket}}, {{missing}}, {{skill}}. -->
-Your `scope-approval` for {{ticket}} was not shown to the user: the plan still lacks {{missing}}. A plan that adds or changes UI shows the user what would change before they approve it ({{skill}}/roles/owner.md, step 3; {{skill}}/templates/plan.md, Mockups). Make the mockups (screenshots in `$TARO_EVIDENCE/{{ticket}}/`, named `mockup-<what>-<device>.png`), complete the plan's Mockups section (`taro ticket edit {{ticket}} --plan …`), then ask `scope-approval` again in a later turn. A plan with no UI change says so: `- none — <why>`.
+<!-- Sent when an owner asked `scope-approval` and its plan lists a mockup that is not ready. Placeholders: {{ticket}}, {{missing}}, {{skill}}. -->
+Your `scope-approval` for {{ticket}} was not shown to the user: the plan's mockups still lack {{missing}}.
+Do one of these, then ask `scope-approval` again in a later turn:
+- Make the image: one image per state, rendered from the project's real code, never drawn, in `$TARO_EVIDENCE/{{ticket}}/`, named `mockup-<what>-<state>-<device>.png`, listed under its screen in What you'll see.
+- Take its line out of the plan (`taro ticket edit {{ticket}} --plan …`). A plan needs mockups when it adds or changes visible UI.
+How to make one, and when to skip it: {{skill}}/reference/images.md, Plan mockups.

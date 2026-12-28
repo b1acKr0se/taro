@@ -15,6 +15,8 @@ let notes = "";
 let live: PaseoAgent[] = [];
 let decisions: StoredDecision[] = [];
 
+// These tickets' EXECUTION records name host box: this is box.
+vi.mock("./host-setting", () => ({ thisHostName: async () => "box" }));
 vi.mock("./agents", () => ({
   projectAgents: vi.fn(async (_paseo: unknown, _project: string, role?: string) => live.filter((agent) => role === undefined || agent.labels["taro.role"] === role)),
   listTaroAgents: vi.fn(async (_paseo: unknown, labels: Record<string, string>) => live.filter((agent) => Object.entries(labels).every(([key, value]) => agent.labels[key] === value))),
@@ -174,6 +176,6 @@ describe("an owner replaced hands its unanswered questions to the new owner (TR-
     decisions = [decision("owner-1", "merge", "Answered already?", "answered")];
     await actions.relaunchOwner(paseo, "notes", "NA-1");
     expect(lastPrompt()).not.toContain("unanswered");
-    expect(lastPrompt()).toMatch(/`paseo logs owner-1` if the ticket lacks a detail\.$/);
+    expect(lastPrompt()).toMatch(/If the ticket lacks a detail: the previous owner's transcript is readable with `paseo logs owner-1`\.$/);
   });
 });

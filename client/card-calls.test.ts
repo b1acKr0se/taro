@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Card } from "../shared/contracts";
 import type { StoredDecision } from "../shared/state";
-import { acceptanceReady, callAction, cardCalls, offersAcceptance } from "./card-calls";
+import { acceptanceReady, heldAcceptNote, callAction, cardCalls, offersAcceptance } from "./card-calls";
 
 const owner = {
   id: "agent-1",
@@ -65,6 +65,8 @@ function card(parts: Partial<Card>): Card {
     pullRequest: null,
     pullRequestMerged: false,
     pullRequestState: null,
+    pullRequestBodyWarning: null,
+    deliveryMissing: null,
     lastStatus: null,
     stalled: false,
     stalledReason: null,
@@ -73,6 +75,7 @@ function card(parts: Partial<Card>): Card {
     pastAgents: [],
     latestMilestone: null,
     activity: null,
+    backgroundWait: null,
     evidence: null,
     accepted: null,
     notMerged: null,
@@ -81,6 +84,7 @@ function card(parts: Partial<Card>): Card {
     pause: null,
     pausable: false,
     queuedWait: null,
+    childrenWorking: 0,
     ...parts,
   };
 }
@@ -105,10 +109,19 @@ describe("cardCalls", () => {
     expect(calls).toEqual([]);
   });
 
+  // TR-263 RULING: the owner went on with it by default; it is answered in the ticket chat, not called for on the card.
+  it("leaves out a question the owner went on with by default after approval, and does not hold Accept with it", () => {
+    const defaulted = decision({ default: "Yes", madeNonBlocking: true });
+    expect(cardCalls(card({ decisions: [defaulted] }))).toEqual([]);
+    expect(offersAcceptance(card({ status: "Awaiting acceptance", decisions: [defaulted] }))).toBe(true);
+  });
+
   it("offers acceptance only while an owner can hear it", () => {
     expect(cardCalls(card({ status: "Awaiting acceptance" }))).toEqual([{ kind: "acceptance", ready: true, delivered: null, evidence: null, notMerged: null }]);
     expect(cardCalls(card({ status: "Awaiting acceptance", delivered: "Drafts work offline." }))).toEqual([{ kind: "acceptance", ready: true, delivered: "Drafts work offline.", evidence: null, notMerged: null }]);
-    expect(cardCalls(card({ status: "Awaiting acceptance", owner: null }))).toEqual([]);
+    // An archived owner leaves the delivery on offer (TR-322): Accept merges, Request changes starts a fresh owner.
+    expect(cardCalls(card({ status: "Awaiting acceptance", owner: null })).map((call) => call.kind)).toEqual(["acceptance"]);
+    expect(cardCalls(card({ status: "Awaiting acceptance", owner: null, ownerElsewhere: "another-host" }))).toEqual([]);
     expect(cardCalls(card({ status: "Awaiting acceptance", accepted: { at: "2026-01-01T00:00:00Z", merging: "into main" } }))).toEqual([]);
   });
 
@@ -119,16 +132,24 @@ describe("cardCalls", () => {
       expect(offersAcceptance(delivering)).toBe(false);
     }
     for (const status of ["idle", "error"]) expect(offersAcceptance(card({ status: "Awaiting acceptance", column: "needs-you", owner: { ...owner, status } }))).toBe(true);
+    // An owner Paseo freed after an idle hour is still the card's owner: its message loads it again.
+    expect(offersAcceptance(card({ status: "Awaiting acceptance", column: "needs-you", owner: { ...owner, status: "closed" } }))).toBe(true);
     // A permission asked mid-turn is the card's call; the delivery still waits for the turn.
     const permission = { title: "Allow Bash?", detail: "npm install", id: "p1", agentId: null, role: null, workspaceId: null, count: 1 };
     const asking = card({ status: "Awaiting acceptance", column: "needs-you", owner: { ...owner, status: "running", pendingPermissions: 1 }, permission });
     expect(cardCalls(asking).map((call) => call.kind)).toEqual(["permission"]);
   });
 
+  it("offers no acceptance while the ticket is parked", () => {
+    const pause = { state: "paused" as const, since: null, withoutHandoff: false, notStarted: false, awaiting: true };
+    expect(offersAcceptance(card({ status: "Awaiting acceptance", pause }))).toBe(false);
+    expect(cardCalls(card({ status: "Awaiting acceptance", pause }))).toEqual([]);
+  });
+
   it("offers acceptance in the chat by the card's own test (TR-153)", () => {
     expect(offersAcceptance(card({ status: "Awaiting acceptance" }))).toBe(true);
     expect(offersAcceptance(card({ status: "Reviewing" }))).toBe(false);
-    expect(offersAcceptance(card({ status: "Awaiting acceptance", owner: null }))).toBe(false);
+    expect(offersAcceptance(card({ status: "Awaiting acceptance", owner: null }))).toBe(true);
     expect(offersAcceptance(card({ status: "Awaiting acceptance", accepted: { at: "2026-01-01T00:00:00Z", merging: "into main" } }))).toBe(false);
     expect(offersAcceptance(card({ status: "Awaiting acceptance", decisions: [decision({})] }))).toBe(false);
   });
@@ -200,7 +221,19 @@ describe("acceptanceReady", () => {
     expect(acceptanceReady({ evidence: null })).toBe(true);
     expect(acceptanceReady({ evidence: { ...evidence, missing: [], complete: true } })).toBe(true);
   });
+  it("withholds Accept while the delivery record is incomplete", () => {
+    expect(acceptanceReady({ evidence: null, deliveryMissing: "the ticket records no review-head" })).toBe(false);
+    expect(acceptanceReady({ evidence: null, deliveryMissing: null })).toBe(true);
+  });
   it("withholds Accept while the evidence is incomplete", () => {
     expect(acceptanceReady({ evidence })).toBe(false);
+  });
+});
+
+describe("heldAcceptNote", () => {
+  it("says why Accept waits, and nothing when it does not", () => {
+    expect(heldAcceptNote({ deliveryMissing: "the ticket records no review-head" })).toBe("Accept waits: the ticket records no review-head.");
+    expect(heldAcceptNote({ deliveryMissing: null })).toBeNull();
+    expect(heldAcceptNote({})).toBeNull();
   });
 });

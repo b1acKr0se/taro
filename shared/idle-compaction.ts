@@ -1,16 +1,17 @@
 /**
  * Idle compaction (TR-015): an owner or manager left idle with a large context
- * is compacted just before its provider's prompt cache (an hour) expires, so the
- * compaction reads the context cached and the user's return reads a small one.
+ * is compacted just before its prompt cache expires, so the compaction reads the
+ * context cached and the user's return reads a small one. The expiry is the agent's
+ * own (TR-145): the lifetime its newest request wrote, read from its transcript (TR-303).
  */
 import { z } from "zod";
 
+import { cacheState, type AgentCache } from "./prompt-cache";
 import type { Role } from "./project";
 import type { CompactionStage } from "./state";
 
-export const IDLE_COMPACT_AFTER_MS = 55 * 60_000;
-/** Past this the cache is cold: compacting would cost a full uncached read whether or not the user returns. */
-export const IDLE_COMPACT_WINDOW_MS = 5 * 60_000;
+/** Compaction starts this long before the cache expires; once it has, it would cost a full uncached read whether or not the user returns. */
+export const IDLE_COMPACT_LEAD_MS = 60_000;
 
 /**
  * Where the agent is in the idle pipeline: `running` from the handoff request until the reload's turn
@@ -34,24 +35,19 @@ export interface IdleCandidate {
   pendingPermissions: number;
   stage: CompactionStage;
   idle: IdleCompaction;
-  /** When its last turn ended, as the plugin saw it. */
-  lastTurnEndedAt: string | null;
+  /** What the agent's newest request said about its cache; null when unknown (another provider, no transcript): never compacted. */
+  cache: AgentCache | null | undefined;
+  /** The model Paseo runs it on: a changed one has a cold cache. */
+  model: string | null;
   usedTokens: number | null | undefined;
 }
 
-export function idleCompactionDue(candidate: IdleCandidate, thresholdTokens: number, now: number, afterMs: number = IDLE_COMPACT_AFTER_MS): boolean {
+export function idleCompactionDue(candidate: IdleCandidate, thresholdTokens: number, now: number): boolean {
   if (candidate.role !== "owner" && candidate.role !== "manager") return false;
   if (candidate.status !== "idle" || candidate.pendingPermissions > 0) return false;
   if (candidate.stage !== "none" || candidate.idle !== "none") return false;
   if (typeof candidate.usedTokens !== "number" || candidate.usedTokens <= thresholdTokens) return false;
-  const endedAt = candidate.lastTurnEndedAt === null ? Number.NaN : Date.parse(candidate.lastTurnEndedAt);
-  if (Number.isNaN(endedAt)) return false;
-  const idleFor = now - endedAt;
-  return idleFor >= afterMs && idleFor < afterMs + IDLE_COMPACT_WINDOW_MS;
-}
-
-/** A test daemon's shorter idle time (`TARO_IDLE_COMPACT_AFTER_SECONDS`), so an end-to-end check need not wait an hour. */
-export function idleCompactAfterMs(override: string | undefined): number {
-  const seconds = override === undefined ? Number.NaN : Number(override);
-  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : IDLE_COMPACT_AFTER_MS;
+  if (candidate.cache === null || candidate.cache === undefined) return false;
+  const state = cacheState(candidate.cache, { now, running: false, agentModel: candidate.model });
+  return state.kind === "warm" && state.remainingMs <= IDLE_COMPACT_LEAD_MS;
 }

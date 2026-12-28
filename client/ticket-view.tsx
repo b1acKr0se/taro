@@ -16,12 +16,14 @@ import { answerDecision, compactAgent, listOpenDecisions, loadTicket, pauseTicke
 import { ticketViewApproval } from "../shared/decision-view";
 import { descriptionParts } from "../shared/description";
 import { finalSummaryBody } from "../shared/execution";
-import { FINAL_SECTIONS, finalSections, type FinalSections } from "../shared/final-summary";
+import { FINAL_SECTIONS, finalSections, shownLimit, type FinalSections } from "../shared/final-summary";
 import { ticketMilestones, type Milestone } from "../shared/milestones";
 import type { PauseView } from "../shared/pause";
 import { parsePlan } from "../shared/plan";
 import { markedAgainst } from "../shared/plan-changes";
+import { planEyebrow } from "../shared/plan-layout";
 import type { StoredDecision } from "../shared/state";
+import { ticketLevel } from "../shared/ticket-level";
 import { goBack, openChild, startTrail, trailFor, trailView } from "../shared/ticket-trail";
 import { foldList, ticketSections, ticketSummary, type TicketSectionKey, type TicketSummary } from "../shared/ticket-summary";
 import { PhaseBadge } from "./badges";
@@ -31,7 +33,8 @@ import { Pressable } from "./focus";
 import { errorText } from "./format";
 import { KeyboardScrollView } from "./keyboard";
 import { Markdown, MarkdownInline } from "./markdown";
-import { PlanActions, PlanBody, usePlanMarks, type PlanCardOptions } from "./plan-card";
+import { PlanBody } from "./plan-body";
+import { PlanActions, usePlanMarks, type PlanCardOptions } from "./plan-card";
 import { SpecChangeBox } from "./spec-change-box";
 import { TIPS, TicketActions } from "./ticket-actions";
 import { TipAnchor, TipBounds } from "./tip-anchor";
@@ -218,7 +221,7 @@ function TicketDetail({
         return (
           <View style={{ gap: SPACE.sm }}>
             {plan !== null ? (
-              <PlanBody plan={plan} marks={planMarks} theme={theme} proof={criteria} mockups={detail.data?.mockups ?? null} />
+              <PlanBody plan={plan} marks={planMarks} theme={theme} proof={criteria} mockups={detail.data?.mockups ?? null} eyebrow={planEyebrow(data.id, ticketLevel(data.labels))} />
             ) : (
               <View style={{ gap: SPACE.md }}>
                 {/* A plan in no template shape stays Markdown, as written. */}
@@ -316,6 +319,7 @@ function TicketDetail({
         theme={theme}
         status={data.status}
         labels={data.labels}
+        dependencies={data.status === "Queued" ? data.dependencies : []}
         pause={data.pause}
         summary={summary}
         approve={approving === null ? null : { ...approving, presses: approvePresses }}
@@ -358,6 +362,15 @@ function TicketDetail({
         onReopened={told}
         closable={data.closable}
       />
+      {data.pullRequestBodyWarning === null ? null : (
+        // The PR's description does not follow the default template (TR-250): a warning, nothing is blocked.
+        <View style={styles.line}>
+          <View style={styles.lineIcon}>
+            <Icon name="TriangleAlert" size={15} color={colors.statusWarning} />
+          </View>
+          <Text style={styles.text}>{data.pullRequestBodyWarning}</Text>
+        </View>
+      )}
       {data.specChangeable ? <SpecChangeBox project={project} ticket={ticket} theme={theme} open={specOpen} onOpenChange={setSpecOpen} onSent={() => void detail.refetch()} /> : null}
       {sections.length === 0 ? null : (
         <View
@@ -405,6 +418,7 @@ function SummaryBlock({
   theme,
   status,
   labels,
+  dependencies,
   pause,
   summary,
   approve,
@@ -415,6 +429,8 @@ function SummaryBlock({
   theme: PluginTheme;
   status: string;
   labels: readonly string[];
+  /** What a Queued ticket depends on, in full: its card names at most a few. */
+  dependencies: readonly string[];
   pause: PauseView | null;
   summary: TicketSummary;
   approve: { decision: StoredDecision; options: PlanCardOptions; presses: Actions } | null;
@@ -457,6 +473,7 @@ function SummaryBlock({
             pauseRow(pause, now).label,
             <Text style={text}>{pauseRow(pause, now).value}</Text>,
           )}
+      {dependencies.length === 0 ? null : row("Clock", colors.foregroundMuted, "Depends on:", <Text style={text}>{dependencies.join(", ")}</Text>)}
       {row(
         wanted ? "Hand" : "CircleCheck",
         wanted ? colors.statusWarning : colors.foregroundMuted,
@@ -592,7 +609,7 @@ function SectionRow({
   );
 }
 
-/** FINAL in its fixed format (What changed, How it was verified, Limitations), or as Markdown when it has none. */
+/** FINAL in its fixed format (What changed, How it was verified, Limitations, Rulings), or as Markdown when it has none. */
 function ResultBody({ finalSummary, theme, onOpenLink }: { finalSummary: string; theme: PluginTheme; onOpenLink: (url: string) => void }) {
   const sections = useMemo(() => finalSections(finalSummary), [finalSummary]);
   if (sections === null) return <Markdown source={finalSummaryBody(finalSummary)} theme={theme} fontSize={FONT_SIZE.small} onOpenLink={onOpenLink} foldParagraphs />;
@@ -613,7 +630,8 @@ function FinalBody({ sections, theme, onOpenLink }: { sections: FinalSections; t
         if (items.length === 0) return null;
         const open = unfolded.has(template.key);
         // Past the template's limit the rest folds, as the plan's sections do.
-        const { shown, hidden } = foldList(items, template.limit, open);
+        const limit = shownLimit(template.limit, items);
+        const { shown, hidden } = foldList(items, limit, open);
         return (
           <View key={template.key} style={{ gap: SPACE.xs }}>
             <Text accessibilityRole="header" style={heading}>
@@ -627,7 +645,7 @@ function FinalBody({ sections, theme, onOpenLink }: { sections: FinalSections; t
                 </Text>
               </View>
             ))}
-            {items.length <= template.limit ? null : (
+            {items.length <= limit ? null : (
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ expanded: open }}

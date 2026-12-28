@@ -19,7 +19,7 @@ import { OLD_PLAN_MISSING, oldPlanCaption, type OldPlanView } from "./finished-c
 import { Pressable } from "./focus";
 import { errorText } from "./format";
 import { Markdown } from "./markdown";
-import { PlanBody } from "./plan-card";
+import { PlanBody } from "./plan-body";
 import { FullScreenModal, SafeArea } from "./safe-area";
 import { SPACE } from "./spacing";
 import { withAlpha } from "./tint";

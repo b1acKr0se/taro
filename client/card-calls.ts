@@ -3,6 +3,7 @@
  * itself with its options, what a permission asks to do, the delivery's summary. The card draws the
  * first; answering in full happens where its context is, in the owner's chat. Pure.
  */
+import { waitingOnUser } from "../shared/board";
 import type { Card } from "../shared/contracts";
 import { questionHoldingAccept, stillDelivering } from "../shared/delivery-end";
 import { evidenceSummary } from "../shared/evidence";
@@ -26,7 +27,8 @@ export type CardCall =
 
 export function cardCalls(card: Card): CardCall[] {
   const calls: CardCall[] = [];
-  const open = walkOrder(card.decisions.filter((decision) => decision.status === "open"));
+  // One the owner went on with by default after approval (TR-263) is answered in the ticket chat, not called for here.
+  const open = walkOrder(waitingOnUser(card.decisions).filter((decision) => decision.status === "open"));
   const first = open[0];
   if (first !== undefined) calls.push({ kind: "decision", decision: first, more: open.length - 1 });
   if (offersAcceptance(card)) {
@@ -39,12 +41,12 @@ export function cardCalls(card: Card): CardCall[] {
 
 /**
  * Whether the delivery is offered for Accept or Request changes: one test for the board card and the
- * owner's chat, so they cannot disagree. Accepting messages the owner, so without one there is nothing
- * to press; once accepted, nothing is left to press. An owner question still open is answered first
+ * owner's chat, so they cannot disagree. Once accepted, nothing is left to press. An owner question still open is answered first
  * (TR-146), and an owner still in its turn finishes it first (TR-153).
  */
-export function offersAcceptance(card: Pick<Card, "status" | "owner" | "accepted" | "decisions">): boolean {
-  return card.status === "Awaiting acceptance" && card.owner !== null && card.accepted === null && questionHoldingAccept(card.decisions) === null && !stillDelivering(card.status, card.owner.status);
+export function offersAcceptance(card: Pick<Card, "status" | "owner" | "accepted" | "decisions" | "pause"> & { ownerElsewhere?: string | null }): boolean {
+  // No live owner is no reason to hold Accept back (TR-322): the plugin merges it, and Request changes starts a fresh owner.
+  return card.status === "Awaiting acceptance" && card.pause?.state !== "paused" && (card.ownerElsewhere ?? null) === null && card.accepted === null && questionHoldingAccept(card.decisions) === null && !stillDelivering(card.status, card.owner?.status ?? null);
 }
 
 /** An acceptance's readiness in words. */
@@ -61,8 +63,13 @@ export function waitingOnPermissions(count: number): string {
  * Whether Accept may be offered: incomplete evidence withholds it (the server refuses it too). One
  * test for the card's wording and icon and the composer row's Accept, so they cannot disagree.
  */
-export function acceptanceReady(card: Pick<Card, "evidence">): boolean {
-  return card.evidence === null || card.evidence.complete;
+export function acceptanceReady(card: Pick<Card, "evidence"> & { deliveryMissing?: string | null }): boolean {
+  return (card.evidence === null || card.evidence.complete) && (card.deliveryMissing ?? null) === null;
+}
+
+/** The line under a held Accept card (TR-254): why Accept waits; null when nothing holds it. */
+export function heldAcceptNote(card: { deliveryMissing?: string | null }): string | null {
+  return card.deliveryMissing == null ? null : `Accept waits: ${card.deliveryMissing}.`;
 }
 
 /** The link that opens the call where it is answered in full. */

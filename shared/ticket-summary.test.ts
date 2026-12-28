@@ -57,6 +57,11 @@ describe("ticketSummary", () => {
     expect(ticketSummary(EMPTY, [{ id: "naming", question: "Rename it?", blocking: false, agentRole: "owner", status: "open" }]).need).toBe("nothing");
   });
 
+  it("needs nothing from the user while a delivery is parked", () => {
+    const pause = { state: "paused", awaiting: true };
+    expect(ticketSummary({ ...SHORT, status: "Awaiting acceptance", pause }, [])).toMatchObject({ need: "nothing", needText: "Resume when you want it continued" });
+  });
+
   it("asks the owner's open question instead of acceptance while it holds Accept back (TR-146)", () => {
     const tone = { id: "tone", question: "Warm or cool tone?", blocking: false, agentRole: "owner", status: "open" };
     expect(ticketSummary({ ...SHORT, status: "Awaiting acceptance" }, [tone])).toMatchObject({ need: "decision", needText: "Warm or cool tone?" });
@@ -238,7 +243,7 @@ describe("finalSections", () => {
 
   it("accepts bold and colon headings, wrapped bullets and plain lines", () => {
     const sections = finalSections("**What changed**\n- one\n  wrapped\nplain line\n\nHow it was verified:\n- tests\n\n**Limitations:**\n- none known\n\n## Other\nkept");
-    expect(sections).toEqual({ changed: ["one wrapped", "plain line"], verified: ["tests"], limitations: ["none known"], rest: "## Other\nkept" });
+    expect(sections).toEqual({ changed: ["one wrapped", "plain line"], verified: ["tests"], limitations: ["none known"], rulings: [], rest: "## Other\nkept" });
   });
 
   it("keeps a revision line inside a section with the rest", () => {
@@ -246,12 +251,13 @@ describe("finalSections", () => {
       changed: ["a"],
       verified: [],
       limitations: [],
+      rulings: [],
       rest: "Revision: abc1234 · PR: none\nPR: https://example.com/pull/1",
     });
   });
 
   it("leaves a code block with the rest", () => {
-    expect(finalSections("## What changed\n- a\n```\n- not a bullet\n```")).toEqual({ changed: ["a"], verified: [], limitations: [], rest: "```\n- not a bullet\n```" });
+    expect(finalSections("## What changed\n- a\n```\n- not a bullet\n```")).toEqual({ changed: ["a"], verified: [], limitations: [], rulings: [], rest: "```\n- not a bullet\n```" });
   });
 });
 

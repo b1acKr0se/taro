@@ -9,18 +9,22 @@ import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
-import { acceptTicket, loadTicket, requestChanges, type Card } from "../shared/contracts";
+import { acceptTicket, loadTicket, relaunchOwner, requestChanges, type Card } from "../shared/contracts";
 import { evidenceSummary } from "../shared/evidence";
 import { finalSummaryBody } from "../shared/execution";
+import { mayBuildBeforePlan } from "../shared/no-plan";
+import { parsePlan } from "../shared/plan";
 import { pullRequestMark } from "../shared/pull-request-state";
 import { roundFinalSummary } from "../shared/reopen";
-import { acceptanceReady } from "./card-calls";
+import { acceptanceReady, heldAcceptNote } from "./card-calls";
 import { notMergedText } from "./card-now";
 import { ChangeBox } from "./change-box";
 import { EvidenceBlock } from "./evidence-view";
 import { Pressable } from "./focus";
+import { PlanBody } from "./plan-body";
+import { BottomSafeArea } from "./safe-area";
 import { errorText, pullRequestLabel, pullRequestNumberLabel } from "./format";
 import { pullRequestColor } from "./github-colors";
 import { useRevealFocused } from "./keyboard";
@@ -40,6 +44,7 @@ export function AcceptanceCard({
   compact,
   onChanged,
   onChangesSent,
+  pinned = false,
 }: {
   card: Card;
   project: string;
@@ -48,6 +53,8 @@ export function AcceptanceCard({
   onChanged: () => void;
   /** The changes went to the owner: the delivery is over (TR-131), so the card and its Accept row leave the chat at once. */
   onChangesSent?: () => void;
+  /** In the Delivery sheet (TR-321): the delivery scrolls and Accept and Request changes… stay at the sheet's foot, so a long delivery never hides them. */
+  pinned?: boolean;
 }) {
   const toast = useToast();
   // The buttons are revealed with the box, so they stay above the keyboard while the reader types.
@@ -68,7 +75,11 @@ export function AcceptanceCard({
   const delivered = detail.data === undefined ? null : roundFinalSummary(detail.data.notes, detail.data.finalSummary);
   const summary = delivered === null ? null : finalSummaryBody(delivered);
   const evidence = detail.data?.evidence ?? null;
+  // A trivial or low ticket may be built before it is planned (TR-241): its plan is shown here, at delivery, instead of on an approval card.
+  const planSource = detail.data === undefined || !mayBuildBeforePlan(detail.data.labels) ? null : (detail.data.plan ?? "").trim();
+  const plan = useMemo(() => parsePlan(planSource), [planSource]);
   const ready = acceptanceReady(card);
+  const heldNote = heldAcceptNote(card);
   const pullRequestLook = pullRequestMark(card.pullRequestState, card.pullRequestMerged);
   const openLink = (url: string) => void openExternalUrl(url).catch((caught: unknown) => toast.error(errorText(caught)));
   const styles = useMemo(
@@ -85,8 +96,8 @@ export function AcceptanceCard({
     [colors, compact, ready],
   );
 
-  return (
-    <View style={styles.card}>
+  const body = (
+    <>
       <View style={styles.head}>
         <Icon name={ready ? "PackageCheck" : "PackageX"} size={14} color={ready ? colors.accent : colors.statusWarning} />
         <Text style={styles.state}>{ready ? `${card.id} IS READY TO ACCEPT` : `${card.id} IS NOT READY TO ACCEPT`}</Text>
@@ -110,10 +121,25 @@ export function AcceptanceCard({
           <Text style={[styles.muted, { flex: 1, color: colors.foreground }]}>{notMergedText(card.notMerged)}</Text>
         </View>
       )}
+      {card.pullRequestBodyWarning === null ? null : (
+        // The PR's description does not follow the default template (TR-250): a warning, Accept stays.
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: SPACE.sm }}>
+          <Icon name="TriangleAlert" size={14} color={colors.statusWarning} />
+          <Text style={[styles.muted, { flex: 1, color: colors.foreground }]}>{card.pullRequestBodyWarning}</Text>
+        </View>
+      )}
       {summary === null || summary === "" ? (
         <Text style={styles.muted}>{detail.isLoading ? "Loading the delivery…" : "No delivery summary recorded."}</Text>
       ) : (
         <Markdown source={summary} theme={theme} onOpenLink={openLink} />
+      )}
+      {planSource === null || planSource === "" ? null : (
+        <>
+          <View style={styles.rule} />
+          <Text style={styles.section}>PLAN</Text>
+          {/* A plan that does not follow the template shows as written, like the Ticket tab's older plans. */}
+          {plan === null ? <Markdown source={planSource} theme={theme} onOpenLink={openLink} /> : <PlanBody plan={plan} theme={theme} mockups={detail.data?.mockups ?? null} />}
+        </>
       )}
       {evidence === null ? null : (
         <>
@@ -123,8 +149,12 @@ export function AcceptanceCard({
         </>
       )}
       {/* The evidence names what is missing itself; until it loads, the card's summary does. */}
+      {heldNote === null ? null : <Text style={[styles.muted, { color: colors.statusWarning }]}>{heldNote}</Text>}
       {ready || evidence !== null || card.evidence === null ? null : <Text style={[styles.muted, { color: colors.statusWarning }]}>{evidenceSummary(card.evidence)}</Text>}
-      <View style={styles.rule} />
+    </>
+  );
+  const footer = (
+    <>
       <View ref={foot} collapsable={false} style={writing ? styles.writing : styles.foot}>
         {writing ? (
           <ChangeBox
@@ -164,6 +194,25 @@ export function AcceptanceCard({
           />
         )}
       </View>
+    </>
+  );
+  if (!pinned) {
+    return (
+      <View style={styles.card}>
+        {body}
+        <View style={styles.rule} />
+        {footer}
+      </View>
+    );
+  }
+  return (
+    <View style={compact ? { flex: 1 } : { flexShrink: 1 }}>
+      <ScrollView style={compact ? { flex: 1 } : { flexShrink: 1 }} contentContainerStyle={{ padding: SPACE.lg, gap: SPACE.sm + 2 }}>
+        {body}
+      </ScrollView>
+      <BottomSafeArea style={{ borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface1 }}>
+        <View style={{ padding: SPACE.lg }}>{footer}</View>
+      </BottomSafeArea>
     </View>
   );
 }
@@ -189,6 +238,28 @@ export function AcceptNow({ card, project, theme, onChanged }: { card: Card; pro
     >
       {state === "busy" ? <Spinner size={11} color={colors.accent} /> : <Icon name="Check" size={11} color={colors.accent} />}
       <Text style={{ color: colors.accent, fontSize: FONT_SIZE.caption, lineHeight: labelLineHeightFor(FONT_SIZE.caption), fontWeight: "600" }}>Accept</Text>
+    </Pressable>
+  );
+}
+
+/** Relaunch owner, beside a delivery with no owner alive (TR-322): the action Relaunch on the board does, from the chat. */
+export function RelaunchOwnerButton({ card, project, theme, onChanged }: { card: Card; project: string; theme: PluginTheme; onChanged: () => void }) {
+  const relaunch = useRpc(relaunchOwner);
+  const actions = useActions(`relaunch:${project}:${card.id}`);
+  const { colors } = theme;
+  const state = actions.stateOf("relaunch");
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Relaunch the owner of ${card.id}`}
+      accessibilityState={{ disabled: actions.busy, busy: state === "busy" }}
+      disabled={actions.busy}
+      onPress={() => actions.press("relaunch", () => relaunch({ project, ticket: card.id }), { success: "A fresh owner is starting.", onSuccess: onChanged })}
+      // The size of Accept and Details beside it.
+      style={[rowButtonStyle(colors), { flexDirection: "row", alignItems: "center", gap: SPACE.xs }]}
+    >
+      {state === "busy" ? <Spinner size={11} color={colors.accent} /> : <Icon name="RotateCcw" size={11} color={colors.accent} />}
+      <Text style={{ color: colors.accent, fontSize: FONT_SIZE.caption, lineHeight: labelLineHeightFor(FONT_SIZE.caption), fontWeight: "600" }}>Relaunch owner</Text>
     </Pressable>
   );
 }

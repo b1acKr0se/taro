@@ -1,5 +1,5 @@
 /**
- * Paseo's projects, for adding one to Taro (TR-056): each git project with its remote, default
+ * Paseo's projects, for adding one to Taro (TR-056): each git project (or folder not yet a repository) with its remote, default
  * branch, last use, and the Taro project it already is. Paseo knows the path and name; git knows
  * the rest, read once per repository for a short while since the picker asks every few seconds.
  */
@@ -73,7 +73,7 @@ async function lastActivity(paseo: PaseoApi): Promise<Map<string, string>> {
   return latest;
 }
 
-/** The Paseo git projects whose repository is still there, each with what the picker shows. */
+/** The Paseo git projects whose repository is still there, and folders Paseo knows that are not a repository yet, each with what the picker shows. */
 export async function listPaseoProjects(paseo: PaseoApi, configs: readonly ProjectConfig[], now = Date.now()): Promise<PaseoProjectCandidate[]> {
   const [listing, activity] = await Promise.all([paseo.projects.list(), lastActivity(paseo)]);
   const taroByCommonDirectory = new Map<string, string>();
@@ -85,15 +85,29 @@ export async function listPaseoProjects(paseo: PaseoApi, configs: readonly Proje
   );
   const candidates = await Promise.all(
     listing.projects
-      .filter((project) => project.projectKind === "git")
+      .filter((project) => project.projectKind === "git" || project.projectKind === "non_git")
       .map(async (project): Promise<PaseoProjectCandidate | null> => {
         const facts = await gitFacts(project.projectRootPath, now);
-        if (facts === null) return null;
         const byPaseoId = configs.find((config) => config.paseoProjectId === project.projectId)?.project ?? null;
+        if (facts === null) {
+          // Paseo's kind can be stale, so only a folder git still does not know is a non-git candidate.
+          if (project.projectKind !== "non_git" || !(await stat(project.projectRootPath).then((entry) => entry.isDirectory(), () => false))) return null;
+          return {
+            paseoProjectId: project.projectId,
+            name: project.projectCustomName ?? project.projectDisplayName,
+            repoPath: project.projectRootPath,
+            isGitRepository: false,
+            remoteUrl: null,
+            defaultBranch: "main",
+            lastActiveAt: activity.get(project.projectId) ?? null,
+            taroProject: configs.find((config) => config.repoPath === project.projectRootPath)?.project ?? byPaseoId,
+          };
+        }
         return {
           paseoProjectId: project.projectId,
           name: project.projectCustomName ?? project.projectDisplayName,
           repoPath: project.projectRootPath,
+          isGitRepository: true,
           remoteUrl: facts.remoteUrl,
           defaultBranch: facts.defaultBranch,
           lastActiveAt: activity.get(project.projectId) ?? null,

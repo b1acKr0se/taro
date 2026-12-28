@@ -7,6 +7,11 @@
  * lifted by a later RELEASE record; a held ticket is never woken for. Pure.
  */
 import { roundRecords } from "./execution";
+import { holdReason } from "./park-state";
+
+export { holdReason };
+import { isExternalHostTicket } from "./external-host";
+import { needsOtherHost, sameHost } from "./host-name";
 import { dependsOn, ticketsCountingTowardsCap, type CapOwner, type CapTicket } from "./owner-cap";
 import { TARO_LABELS } from "./project";
 import { hasHeadroom, type BoardAlert } from "./recovery";
@@ -26,6 +31,9 @@ export interface QueuedTicket {
   id: string;
   dependencies: readonly string[];
   notes: string | null;
+  labels: readonly string[];
+  /** The other host's claim on it (`claimedBy`), else null. */
+  claimedBy?: string | null;
 }
 
 export interface Recount {
@@ -43,19 +51,10 @@ export interface Recount {
   held: { id: string; reason: string }[];
   /** Queued tickets that already have a live owner (paused back to Queued, or an owner not yet past it): they count, and are not startable. */
   owned: string[];
-}
-
-/**
- * The newest HOLD record's reason when no RELEASE record follows it, else null. A record reads
- * `HOLD <time> — <reason>`; the reason is what follows the first dash, or the whole record.
- */
-export function holdReason(notes: string | null): string | null {
-  const records = roundRecords(notes).filter((record) => /^(?:HOLD|RELEASE)\b/.test(record));
-  const last = records[records.length - 1];
-  if (last === undefined || !last.startsWith("HOLD")) return null;
-  const body = last.replace(/^HOLD\b\s*/, "");
-  const reason = /\s(?:—|--|-)\s+([\s\S]+)$/.exec(body)?.[1] ?? body;
-  return reason.replace(/\s+/g, " ").trim() || "no reason given";
+  /** Queued tickets labelled for another host, with its name: this host never starts them. */
+  needsHost: { id: string; host: string }[];
+  /** Queued tickets another host claimed: this host never starts them. */
+  claimed: { id: string; host: string }[];
 }
 
 /** The ids this ticket depends on whose tickets are not Done; a dependency the tracker does not list cannot hold it up. */
@@ -64,8 +63,9 @@ export function unmetDependencies(dependencies: readonly string[], tickets: read
 }
 
 /** The top-level Queued tickets, oldest first as the tracker lists them. */
-export function queuedTickets<T extends CapTicket>(tickets: readonly T[]): T[] {
-  return tickets.filter((ticket) => ticket.status === "Queued" && ticket.parentTaskId === null);
+/** Top-level Queued tickets Paseo's manager may start: one worked outside Paseo (`external-host`) is never in its queue. */
+export function queuedTickets<T extends CapTicket & { labels?: readonly string[] }>(tickets: readonly T[]): T[] {
+  return tickets.filter((ticket) => ticket.status === "Queued" && ticket.parentTaskId === null && !isExternalHostTicket(ticket));
 }
 
 export function recount(input: {
@@ -74,10 +74,11 @@ export function recount(input: {
   queued: readonly QueuedTicket[];
   cap: number;
   threads: { current: number; max: number } | null;
+  thisHost: string;
 }): Recount {
   const owned = new Set(
     input.queued
-      .filter((ticket) => input.owners.some((owner) => owner.status !== "closed" && owner.labels[TARO_LABELS.role] === "owner" && dependsOn([owner.labels[TARO_LABELS.ticket] ?? ""], ticket.id)))
+      .filter((ticket) => input.owners.some((owner) => (owner.status !== "closed" || owner.rested === true) && owner.labels[TARO_LABELS.role] === "owner" && dependsOn([owner.labels[TARO_LABELS.ticket] ?? ""], ticket.id)))
       .map((ticket) => ticket.id),
   );
   // An owner whose label differs from the ticket's id in case counts once, under the ticket's id.
@@ -92,9 +93,21 @@ export function recount(input: {
     waiting: [],
     held: [],
     owned: [...owned],
+    needsHost: [],
+    claimed: [],
   };
   for (const ticket of input.queued) {
     if (owned.has(ticket.id)) continue;
+    const otherHost = needsOtherHost(ticket.labels, input.thisHost);
+    if (otherHost !== null) {
+      result.needsHost.push({ id: ticket.id, host: otherHost });
+      continue;
+    }
+    const claimant = ticket.claimedBy ?? null;
+    if (claimant !== null && !sameHost(claimant, input.thisHost, input.thisHost)) {
+      result.claimed.push({ id: ticket.id, host: claimant });
+      continue;
+    }
     const reason = holdReason(ticket.notes);
     const unmet = unmetDependencies(ticket.dependencies, input.tickets);
     if (reason !== null) result.held.push({ id: ticket.id, reason });

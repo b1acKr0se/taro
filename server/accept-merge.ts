@@ -25,6 +25,8 @@ export interface PullRequestAccept extends Common {
   url: string;
   head: string;
   method: MergeMethod;
+  /** Commits the owner named in FOLLOW-UP records after delivering (full or abbreviated): only a head they name, built on the reviewed one, keeps the user's Accept. */
+  followUpHeads?: readonly string[];
 }
 
 export interface LocalAccept extends Common {
@@ -75,6 +77,12 @@ async function viewPullRequest(input: PullRequestAccept) {
   return view === null ? { error: `gh pr view ${input.url} answered something unexpected` } : { view };
 }
 
+/** Whether the pull request's head descends from the reviewed head: fetched first, as the PR's commits may not be local. */
+async function builtOnReviewed(input: PullRequestAccept, reviewed: string, current: string): Promise<boolean> {
+  await git(input, ["fetch", "origin"], NETWORK_TIMEOUT_MS);
+  return isAncestor(input, reviewed, current);
+}
+
 /** Whether GitHub allows the method; null when gh cannot say, and then the merge itself decides. */
 async function methodAllowed(input: PullRequestAccept): Promise<boolean | null> {
   const fields = MERGE_METHODS.map((method) => GH_ALLOWED_FIELDS[method]).join(",");
@@ -95,12 +103,20 @@ export async function acceptPullRequest(input: PullRequestAccept): Promise<Accep
   if (before.view === undefined) return { kind: "surprise", found: before.error };
   let view = before.view;
   let mergedNow = false;
+  let mergeHead = head;
+  let followUpNote = "";
   if (view.state !== "MERGED") {
     if (view.state !== "OPEN") return { kind: "surprise", found: `the pull request ${url} is ${view.state.toLowerCase()}, not open` };
-    if (view.headRefOid !== head) return { kind: "surprise", found: `the pull request's head moved to ${view.headRefOid} since the review head ${head}; present it again` };
+    if (view.headRefOid !== head) {
+      // The user's Accept covers a follow-up they asked for: the head builds on the reviewed one and the owner recorded it.
+      const builtOn = (input.followUpHeads ?? []).some((named) => view.headRefOid.startsWith(named)) && (await builtOnReviewed(input, head, view.headRefOid));
+      if (!builtOn) return { kind: "surprise", found: `the pull request's head moved to ${view.headRefOid} since the review head ${head}; present it again` };
+      mergeHead = view.headRefOid;
+      followUpNote = ` (follow-up commits after review head ${shortSha(head)})`;
+    }
     if ((await methodAllowed(input)) === false)
       return { kind: "not-merged", reason: `GitHub does not allow the ${title} method in this repository; pick another Merge method in the project's settings, or allow it on GitHub, then Accept again` };
-    const merge = await attempt(input.run, "gh", ["pr", "merge", url, mergeFlag(method), "--match-head-commit", head], { cwd: repoPath, timeoutMs: NETWORK_TIMEOUT_MS });
+    const merge = await attempt(input.run, "gh", ["pr", "merge", url, mergeFlag(method), "--match-head-commit", mergeHead], { cwd: repoPath, timeoutMs: NETWORK_TIMEOUT_MS });
     if (merge.code !== 0) return { kind: "surprise", found: `gh pr merge ${url} ${mergeFlag(method)} failed: ${commandError(merge)}` };
     const after = await viewPullRequest(input);
     if (after.view === undefined) return { kind: "surprise", found: `the merge was sent, then ${after.error}` };
@@ -108,12 +124,12 @@ export async function acceptPullRequest(input: PullRequestAccept): Promise<Accep
     if (view.state !== "MERGED") return { kind: "surprise", found: `gh pr merge succeeded but the pull request is ${view.state.toLowerCase()}, not merged` };
     mergedNow = true;
   }
-  const mergeCommit = view.mergeCommit ?? head;
+  const mergeCommit = view.mergeCommit ?? mergeHead;
   const merged = mergedNow ? `merged ${url} with ${title}` : `${url} was already merged`;
 
   // The pull request is merged: whatever stops the local base branch following it (TR-215) is a note on the closed ticket, not a reason to keep it open.
   const local = await syncLocalBase(input);
-  return { kind: "done", acceptance: acceptanceText(input.at(), input.ticket, `Accepted ${head}, PR ${url}; ${merged}; ${local}`, `merged ${mergeCommit}`) };
+  return { kind: "done", acceptance: acceptanceText(input.at(), input.ticket, `Accepted ${mergeHead}${followUpNote}, PR ${url}; ${merged}; ${local}`, `merged ${mergeCommit}`) };
 }
 
 /** Fast-forwards the main checkout's base branch to origin's; the ACCEPTANCE phrase for what happened, a failure included. */

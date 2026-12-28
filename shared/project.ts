@@ -20,6 +20,14 @@ export type SubagentRole = (typeof SUBAGENT_ROLES)[number];
 /** Reads a stored or labelled role; agents started before TR-017 say `helper`, which was an implementer. */
 export const RoleSchema = z.preprocess((value) => (value === "helper" ? "implementer" : value), z.enum(ROLES));
 
+/**
+ * Who asked a card kept in the ticket file (asked outside Paseo, `shared/tracker-cards.ts`): a decision's asker
+ * only, never an agent's role, so it is not one of `ROLES` and `roleFromLabel` refuses it.
+ */
+export const EXTERNAL_ROLE = "external";
+export const DecisionRoleSchema = z.union([RoleSchema, z.literal(EXTERNAL_ROLE)]);
+export type DecisionRole = z.infer<typeof DecisionRoleSchema>;
+
 /** The role a `taro.role` label value names, or null for an agent that is not Taro's. */
 export function roleFromLabel(value: string | undefined): Role | null {
   const role = RoleSchema.safeParse(value);
@@ -81,7 +89,7 @@ export const ProjectSettingsSchema = z.object({
   mergeMethod: MergeMethodSchema.default("merge"),
   trackerSync: TrackerSyncSchema.default("local"),
   compactThresholdTokens: z.number().int().positive().default(250_000),
-  /** An owner or manager idle for about an hour above this is compacted before its prompt cache expires (TR-015). */
+  /** An owner or manager idle above this is compacted in the last minute of its prompt cache (TR-015). */
   idleCompactThresholdTokens: z.number().int().positive().default(200_000),
   /** Task owners running at once; the manager queues the rest (every agent costs host threads and money). */
   maxParallelOwners: z.number().int().min(1).max(20).default(3),
@@ -89,6 +97,12 @@ export const ProjectSettingsSchema = z.object({
   notify: z.boolean().default(true),
 });
 export type ProjectSettings = z.infer<typeof ProjectSettingsSchema>;
+
+/** The start question's two answers: a brand new project, or one with work to carry on. */
+export const ProjectStartSchema = z.enum(["new", "existing"]);
+export type ProjectStart = z.infer<typeof ProjectStartSchema>;
+/** The start answer's reason when Brand new found no manager: the one that starts next gets the message. */
+export const NO_MANAGER_RUNNING = "no manager running";
 
 /** `taro.json`: the settings plus what the daemon records about the project. */
 export const ProjectConfigSchema = ProjectSettingsSchema.extend({
@@ -98,6 +112,8 @@ export const ProjectConfigSchema = ProjectSettingsSchema.extend({
   paseoProjectId: z.string().min(1),
   managerAgentId: z.string().default(""),
   managerWorkspaceId: z.string().default(""),
+  /** What the user answered to "Is this a brand new project?"; null until they choose. */
+  start: ProjectStartSchema.nullable().default(null),
 });
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
 

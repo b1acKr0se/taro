@@ -7,56 +7,22 @@
  */
 import { z } from "zod";
 
-import type { ParsedPlan, PlanSection } from "./plan";
-import { roundNotes } from "./reopen";
+import type { PlanAnswerKind } from "./approval-gate";
+import type { ParsedPlan, PlanSection, PlanSubsection } from "./plan";
 
 /** How the user last answered a plan: Approve (or an APPROVAL record), Request changes, or another option. */
 export const PlanAnswerKindSchema = z.enum(["approved", "changes requested", "answered"]);
-export type PlanAnswerKind = z.infer<typeof PlanAnswerKindSchema>;
-
-/** The newest record of the user answering a plan. */
-export interface PlanAnswerRecord {
-  /** The record's line as written, to find the tracker commit that added it. */
-  line: string;
-  at: string;
-  kind: PlanAnswerKind;
-}
-
-const ANSWER = /^ANSWER (\S+) — scope-approval: ".*" → (.*)$/;
-const APPROVAL = /^APPROVAL (\S+) — /;
-
-/** `Approve ("Approve")` is approval; typed words, bare or with Request changes, never are (TR-140). */
-function answerKind(answer: string): PlanAnswerKind {
-  if (answer.startsWith('"')) return "changes requested";
-  const label = answer.split(' ("')[0]?.trim() ?? "";
-  if (label === "Approve") return "approved";
-  if (label === "" || label === "Request changes") return "changes requested";
-  return "answered";
-}
-
-/** The notes' plan answers and APPROVAL records, in the notes' order. */
-export function planAnswerRecords(notes: string | null): PlanAnswerRecord[] {
-  if (notes === null) return [];
-  return notes.split("\n").flatMap((raw): PlanAnswerRecord[] => {
-    const line = raw.trim();
-    const answer = ANSWER.exec(line);
-    if (answer !== null && answer[1] !== undefined && answer[2] !== undefined) return [{ line, at: answer[1], kind: answerKind(answer[2]) }];
-    const approval = APPROVAL.exec(line);
-    return approval !== null && approval[1] !== undefined ? [{ line, at: approval[1], kind: "approved" }] : [];
-  });
-}
-
-/** The newest plan answer or APPROVAL record of the round in progress (TR-229); null when the user has not answered its plan yet. */
-export function lastPlanAnswer(notes: string | null): PlanAnswerRecord | null {
-  const records = planAnswerRecords(roundNotes(notes));
-  return records[records.length - 1] ?? null;
-}
+export type { PlanAnswerKind, PlanAnswerRecord } from "./approval-gate";
+// The parser moved to approval-gate.ts (TR-263), which the conformance check runs under plain node.
+export { lastPlanAnswer, planAnswerRecords } from "./approval-gate";
 
 export interface SectionChanges {
   /** The section's lines that are not bullets changed. */
   prose: boolean;
   /** Per bullet, in order: new or changed. */
   items: boolean[];
+  /** Per `###` part (a screen), in order: its title, text, bullets or images new or changed. */
+  subsections: boolean[];
 }
 
 export interface PlanChanges {
@@ -74,6 +40,11 @@ function words(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
+/** A screen's whole text, for "is it the same as before". */
+function partWords(part: PlanSubsection): string {
+  return words([part.title, part.prose, ...part.items, ...part.images.map((image) => `${image.file} ${image.description}`)].join(" "));
+}
+
 function sameSection(left: PlanSection, right: PlanSection): boolean {
   if (left.key !== null || right.key !== null) return left.key === right.key;
   return words(left.heading).toLowerCase() === words(right.heading).toLowerCase();
@@ -82,7 +53,7 @@ function sameSection(left: PlanSection, right: PlanSection): boolean {
 /** Nothing marked: a first plan, or one the user has not answered since it changed. */
 export function noPlanChanges(plan: ParsedPlan): PlanChanges {
   return {
-    sections: plan.sections.map((section) => ({ prose: false, items: section.items.map(() => false) })),
+    sections: plan.sections.map((section) => ({ prose: false, items: section.items.map(() => false), subsections: section.subsections.map(() => false) })),
     goal: false,
     size: false,
     choices: plan.choices.map(() => false),
@@ -96,9 +67,11 @@ export function planChanges(previous: ParsedPlan | null, current: ParsedPlan): P
   const sections = current.sections.map((section) => {
     const before = previous.sections.find((each) => sameSection(each, section));
     const earlierItems = new Set((before?.items ?? []).map(words));
+    const earlierParts = new Set((before?.subsections ?? []).map(partWords));
     return {
       prose: words(section.prose) !== "" && words(section.prose) !== words(before?.prose ?? ""),
       items: section.items.map((item) => !earlierItems.has(words(item))),
+      subsections: section.subsections.map((part) => !earlierParts.has(partWords(part))),
     };
   });
   // Goal and Size are one line each, whether written as prose or as a bullet.
@@ -108,12 +81,12 @@ export function planChanges(previous: ParsedPlan | null, current: ParsedPlan): P
     const index = current.sections.findIndex((section) => section.key === key);
     const section = current.sections[index];
     if (section === undefined) return;
-    sections[index] = { prose: changed && words(section.prose) !== "", items: section.items.map(() => changed) };
+    sections[index] = { prose: changed && words(section.prose) !== "", items: section.items.map(() => changed), subsections: section.subsections.map(() => false) };
   };
   lineSection("goal", goal);
   lineSection("size", size);
   const choices = sections[current.sections.findIndex((section) => section.key === "choices")]?.items ?? current.choices.map(() => false);
-  return { sections, goal, size, choices, any: goal || size || sections.some((section) => section.prose || section.items.some(Boolean)) };
+  return { sections, goal, size, choices, any: goal || size || sections.some((section) => section.prose || section.items.some(Boolean) || section.subsections.some(Boolean)) };
 }
 
 /**

@@ -11,10 +11,11 @@ import { stillDelivering } from "../shared/delivery-end";
 import { PAUSE_HANDOFF_TIMEOUT_MS, type PauseView } from "../shared/pause";
 import type { QueuedSlot, QueuedWait } from "../shared/queued-wait";
 import { isHigh } from "../shared/recovery";
-import type { StatusState } from "../shared/reports";
+import { questionsOf, type StatusState } from "../shared/reports";
 import type { StoredDecision } from "../shared/state";
 import { callAction, cardCalls, readinessText, waitingOnPermissions, type CardCall } from "./card-calls";
-import { formatTokenCount, pullRequestNumberLabel, relativeTime } from "./format";
+import type { BackgroundWait } from "../shared/background-work";
+import { formatDuration, formatTokenCount, pullRequestNumberLabel, relativeTime } from "./format";
 import { waitingOn } from "./pane-agents";
 
 interface Lines {
@@ -31,6 +32,7 @@ export type NowLine =
   | ({ kind: "accepted" } & Lines)
   | ({ kind: "elsewhere" } & Lines)
   | ({ kind: "subagent" } & Lines)
+  | ({ kind: "background" } & Lines)
   | ({ kind: "parent-owner" } & Lines)
   | ({ kind: "working" } & Lines)
   | ({ kind: "milestone" } & Lines)
@@ -62,8 +64,28 @@ export function cardNowLine(card: Card, now: number): NowLine | null {
   }
   // A child has no owner of its own (decision 32): the owner's turn and status line are its parent card's (TR-178).
   if (card.parent !== null) return childLine(card, now);
-  if (owner !== null && (owner.status === "running" || owner.status === "initializing")) return { kind: "working", ...workingLines(card, owner.turnStartedAt, now) };
+  const running = owner !== null && (owner.status === "running" || owner.status === "initializing");
+  // A mid-turn owner is doing something newer than the wait, which then only joins its detail; an idle one is waiting on it (TR-306).
+  if (card.backgroundWait !== null && !running) return { kind: "background", ...backgroundLines(card.backgroundWait, now) };
+  if (running) {
+    const lines = workingLines(card, owner.turnStartedAt, now);
+    return { kind: "working", headline: lines.headline, detail: joined([lines.detail, card.backgroundWait === null ? null : `${backgroundTitle(card.backgroundWait).toLowerCase()} ${backgroundRunning(card.backgroundWait, now)}`]) };
+  }
   return restingLine(card, now);
+}
+
+function backgroundTitle(wait: BackgroundWait): string {
+  return wait.kind === "command" ? "Waiting on a background command" : wait.kind === "monitor" ? "Waiting on a monitor" : "Waiting on a background task";
+}
+
+function backgroundRunning(wait: BackgroundWait, now: number): string {
+  const started = Date.parse(wait.since);
+  return Number.isFinite(started) ? `running ${formatDuration(Math.max(0, now - started))}` : "running";
+}
+
+/** The owner waits on its own background command or Monitor (TR-306): what it is, how long it has run, how many more. */
+function backgroundLines(wait: BackgroundWait, now: number): Lines {
+  return { headline: backgroundTitle(wait), detail: joined([wait.what, backgroundRunning(wait, now), wait.more > 0 ? `${wait.more} more running` : null]) };
 }
 
 /**
@@ -139,7 +161,9 @@ function callLines(call: CardCall, others: readonly CardCall[], now: number): Li
   );
   if (call.kind === "decision") {
     const more = call.more > 0 ? `${call.more} more question${call.more === 1 ? "" : "s"}` : null;
-    return { headline: call.decision.question, detail: joined([questionContext(call.decision, now), more, ...also]) };
+    // A card asking several questions (TR-207) says how many; its pills under the line name them.
+    const several = questionsOf(call.decision).length;
+    return { headline: several > 1 ? `${several} questions for you` : call.decision.question, detail: joined([questionContext(call.decision, now), more, ...also]) };
   }
   if (call.kind === "acceptance") {
     const readiness = readinessText(call.ready);
@@ -159,12 +183,17 @@ function callLines(call: CardCall, others: readonly CardCall[], now: number): Li
  * the owner slot or threads it waits for (TR-142).
  */
 export function queuedWaitLines(wait: QueuedWait): Lines {
+  if (wait.claimedBy !== null) return { headline: `Claimed by ${wait.claimedBy}`, detail: null };
+  if (wait.needsHost !== null) return { headline: `Needs host-${wait.needsHost}`, detail: null };
   if (wait.slot !== null && wait.dependencies.length === 0 && wait.hold === null) return queuedSlotLines(wait.slot);
-  const on = wait.on.map((ticket) => (ticket.status === null ? ticket.id : `${ticket.id} (${ticket.status})`));
-  const why = joined([wait.dependencies.length === 0 ? null : `Depends on ${wait.dependencies.join(", ")}`, wait.hold === null ? null : `Held: ${wait.hold}`]);
-  if (on.length === 0) return { headline: "Held by the manager", detail: wait.hold === null ? null : capitalised(wait.hold) };
-  return { headline: `Waits on ${on.join(", ")}`, detail: why };
+  if (wait.on.length === 0) return { headline: "Held by the manager", detail: wait.hold === null ? null : capitalised(wait.hold) };
+  // Ids only, once: the status of each is in the ticket view, and a long list is a count (TR-247).
+  const named = wait.on.length <= WAIT_NAMED_LIMIT ? wait.on.map((ticket) => ticket.id).join(", ") : `${wait.on.length} tickets`;
+  return { headline: `Waits on ${named}`, detail: wait.hold === null ? null : `Held: ${wait.hold}` };
 }
+
+/** Most tickets a Queued card names; more are counted. */
+const WAIT_NAMED_LIMIT = 3;
 
 /**
  * A startable ticket's wait (TR-142): every slot taken, else threads too high to start an owner, else a
@@ -215,6 +244,7 @@ function pauseLines(pause: PauseView, now: number): Lines {
 
 /** What Resume does for a parked ticket: back to the queue when it never started (TR-166), else a fresh owner from what the owner left. */
 function resumesFrom(pause: PauseView): string {
+  if (pause.awaiting === true) return "Resume brings the Accept card back";
   if (pause.notStarted) return "not started: Resume puts it back in Queued";
   return pause.withoutHandoff ? "no handoff: resumes from the latest milestone" : "resumes from its handoff";
 }

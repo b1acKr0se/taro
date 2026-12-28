@@ -13,52 +13,37 @@ import { z } from "zod";
 
 import { roundRecords } from "./execution";
 import { TICKET_STATUSES } from "./project";
-import { holdReason } from "./queue-check";
+import {
+  AWAITING_STATUS,
+  BEFORE_IT_STARTED,
+  holdReason,
+  isParkReason,
+  isParked,
+  lastHoldOrRelease,
+  pauseRequestedAt,
+  PARKED_REASON,
+  parkedWhileAwaiting,
+  pausedHold,
+  recordTime,
+  WHILE_AWAITING,
+} from "./park-state";
+
+export { isParkReason, PARKED_REASON, PAUSED_REASON, pausedHold, parkedWhileAwaiting, pauseRequestedAt, type PausedHold } from "./park-state";
 
 /** How long Pause waits for the owner's HANDOFF before pausing without one. */
 export const PAUSE_HANDOFF_TIMEOUT_MS = 10 * 60_000;
 
-/** A HOLD whose reason starts with this is a park; the manager's own holds never do. */
-export const PARKED_REASON = "parked by the user";
-/** What a park's HOLD said before TR-166: still read as one, so no ticket needs rewriting. */
-export const PAUSED_REASON = "paused by the user";
-/** The HOLD of a Queued ticket parked before anyone started it: its Resume returns it to the queue. */
-const BEFORE_IT_STARTED = "before it started";
 const QUEUED_TO_RESUME = "queued to resume";
-
 const QUEUED_STATUS = TICKET_STATUSES[0];
 
-export interface PausedHold {
-  /** The HOLD record's time as written, or null when it has none. */
-  at: string | null;
-  /** The pause went ahead without a HANDOFF (the owner did not answer, or had already gone). */
-  withoutHandoff: boolean;
-  /** Parked while Queued with no owner: nothing to hand off, and Resume returns it to the queue. */
-  notStarted: boolean;
+/** The HOLD that parks a ticket awaiting acceptance at once: its owner and PR stay as they are. */
+export function parkedAwaitingHoldText(at: string): string {
+  return `HOLD ${at} — ${PARKED_REASON} ${WHILE_AWAITING}: Resume brings the Accept card back`;
 }
 
-/** Whether a HOLD's reason is the user's park, in its current or its pre-TR-166 words. */
-export function isParkReason(reason: string): boolean {
-  const lower = reason.toLowerCase();
-  return lower.startsWith(PARKED_REASON) || lower.startsWith(PAUSED_REASON);
-}
-
-function recordTime(record: string): string | null {
-  return /^[A-Z][A-Z-]+\s+(\d{4}-\d{2}-\d{2}T[\d:.]+Z)/.exec(record)?.[1] ?? null;
-}
-
-function lastHoldOrRelease(notes: string | null): string | null {
-  const records = roundRecords(notes).filter((record) => /^(?:HOLD|RELEASE)\b/.test(record));
-  return records[records.length - 1] ?? null;
-}
-
-/** The pause in force: the newest HOLD or RELEASE record is a HOLD paused by the user. */
-export function pausedHold(notes: string | null): PausedHold | null {
-  const reason = holdReason(notes);
-  if (reason === null || !isParkReason(reason)) return null;
-  const record = lastHoldOrRelease(notes) ?? "";
-  const notStarted = reason.toLowerCase().includes(BEFORE_IT_STARTED);
-  return { at: recordTime(record), withoutHandoff: !notStarted && /\bno handoff\b/i.test(reason), notStarted };
+/** The RELEASE that Resume appends to a ticket parked while awaiting acceptance. */
+export function unparkedAwaitingReleaseText(at: string): string {
+  return `RELEASE ${at} — resumed by the user: the Accept card is back`;
 }
 
 /**
@@ -94,17 +79,6 @@ export function queuedToResume(notes: string | null): boolean {
     if (/^RELEASE\b/.test(record)) return record.includes(QUEUED_TO_RESUME);
   }
   return false;
-}
-
-/** The newest PAUSE-REQUESTED record's time, unless a HOLD or RELEASE since ended that pause. */
-export function pauseRequestedAt(notes: string | null): string | null {
-  const records = roundRecords(notes);
-  for (let index = records.length - 1; index >= 0; index--) {
-    const record = records[index] ?? "";
-    if (/^(?:HOLD|RELEASE)\b/.test(record)) return null;
-    if (/^PAUSE-REQUESTED\b/.test(record)) return recordTime(record);
-  }
-  return null;
 }
 
 /** Whether a HANDOFF record follows the newest PAUSE-REQUESTED record. */
@@ -187,11 +161,9 @@ export interface PauseTicket {
 /** Why Park is refused for this ticket, in words for the user, or null when it may be parked; a Queued one may (TR-166). */
 export function pauseRefusal(ticket: PauseTicket, merging: boolean): string | null {
   if (ticket.parentTaskId !== null) return `${ticket.id} is a child: park its parent ${ticket.parentTaskId} instead.`;
-  if (ticket.status === "Awaiting acceptance") {
-    return merging ? `${ticket.id} is merging: wait for it to finish.` : `${ticket.id} is awaiting your acceptance: accept it or request changes instead.`;
-  }
+  if (ticket.status === AWAITING_STATUS && merging) return `${ticket.id} is merging: wait for it to finish.`;
   if (ticket.status === "Done" || ticket.status === "Cancelled") return `${ticket.id} is ${ticket.status}: there is nothing to park.`;
-  if (pausedHold(ticket.notes) !== null) return `${ticket.id} is already parked.`;
+  if (ticket.status === AWAITING_STATUS ? parkedWhileAwaiting(ticket.notes) : pausedHold(ticket.notes) !== null) return `${ticket.id} is already parked.`;
   if (pauseRequestedAt(ticket.notes) !== null) return `${ticket.id} is already being parked: its owner is writing a handoff.`;
   return null;
 }
@@ -224,8 +196,10 @@ export function parksBeforeStart(status: string, ownerAlive: boolean): boolean {
 
 /** Why Resume is refused, in words for the user, or null when it may resume. */
 export function resumeRefusal(ticket: PauseTicket, merging: boolean, ownerAlive: boolean): string | null {
-  if (ticket.status === "Awaiting acceptance") {
-    return merging ? `${ticket.id} is merging: wait for it to finish.` : `${ticket.id} is awaiting your acceptance: accept it or request changes instead.`;
+  if (ticket.status === AWAITING_STATUS) {
+    if (merging) return `${ticket.id} is merging: wait for it to finish.`;
+    // Its owner stays alive and idle while parked, so a live owner is no sign of a park that was not Taro's.
+    return parkedWhileAwaiting(ticket.notes) ? null : `${ticket.id} is not parked.`;
   }
   if (pausedHold(ticket.notes) === null) return queuedToResume(ticket.notes) ? `${ticket.id} is already queued to resume.` : `${ticket.id} is not parked.`;
   if (ownerAlive) return `${ticket.id} still has a live owner: it was not parked by Taro.`;
@@ -255,16 +229,24 @@ export const PauseViewSchema = z.object({
   withoutHandoff: z.boolean(),
   /** Parked while Queued, before any owner (TR-166): Resume returns it to the queue. */
   notStarted: z.boolean().default(false),
+  /** Parked while Awaiting acceptance: Resume brings the Accept card back. */
+  awaiting: z.boolean().optional(),
 });
 export type PauseView = z.infer<typeof PauseViewSchema>;
 
 /** What the card and the ticket view say about a pause; a live owner means it was started again (or never paused by Taro). */
-export function pauseView(notes: string | null, ownerAlive: boolean): PauseView | null {
+export function pauseView(notes: string | null, ownerAlive: boolean, status: string | null = null): PauseView | null {
+  // Whether a ticket is parked is `isParked`'s call, the one `taro board` makes too.
+  if (isParked(notes, ownerAlive, status)) {
+    const paused = pausedHold(notes);
+    if (status === AWAITING_STATUS) return { state: "paused", since: paused?.at ?? null, withoutHandoff: false, notStarted: false, awaiting: true };
+    return { state: "paused", since: paused?.at ?? null, withoutHandoff: paused?.withoutHandoff ?? false, notStarted: paused?.notStarted ?? false };
+  }
+  // Awaiting acceptance is parked with its owner left idle and alive: only the records say, so nothing else applies.
+  if (status === AWAITING_STATUS) return null;
   const requested = pauseRequestedAt(notes);
   if (requested !== null) return { state: "pausing", since: requested, withoutHandoff: false, notStarted: false };
   if (ownerAlive) return null;
-  const paused = pausedHold(notes);
-  if (paused !== null) return { state: "paused", since: paused.at, withoutHandoff: paused.withoutHandoff, notStarted: paused.notStarted };
   if (queuedToResume(notes)) return { state: "queued-to-resume", since: recordTime(lastHoldOrRelease(notes) ?? ""), withoutHandoff: false, notStarted: false };
   return null;
 }

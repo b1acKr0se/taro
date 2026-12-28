@@ -11,8 +11,8 @@ import {
   decisionOptionRows,
   decisionSubmit,
   decisionTimelineItems,
+  defaultNote,
   isChangeOption,
-  optionAsksForWords,
   optionChips,
   planCardOptions,
   planChangeBox,
@@ -207,20 +207,18 @@ describe("decisionSubmit", () => {
     expect(decisionSubmit(rows, 0, " typed under Other ")).toMatchObject({ enabled: true, label: "Keep", text: "", fieldEnabled: false });
   });
 
-  it("opens the box on an option whose label or prompt ends with …, and waits for words", () => {
-    expect(decisionSubmit(rows, 1, "")).toMatchObject({ enabled: false, label: "Rename…", placeholder: "Say how for “Rename”…", fieldEnabled: true });
-    expect(decisionSubmit(rows, 1, "call it fees")).toMatchObject({ enabled: true, label: "Rename…", text: "call it fees" });
-    expect(decisionSubmit(rows, 2, " ")).toMatchObject({ enabled: false, fieldEnabled: true });
+  it("sends an option ending with … alone, as any other", () => {
+    expect(decisionSubmit(rows, 1, "")).toMatchObject({ enabled: true, label: "Rename…", text: "", fieldEnabled: false });
+    expect(decisionSubmit(rows, 2, " ")).toMatchObject({ enabled: true, fieldEnabled: false });
   });
 
   it("treats a pick past the end as no pick", () => {
     expect(decisionSubmit(rows, 7, "words")).toMatchObject({ enabled: false, label: null, fieldEnabled: false });
   });
 
-  it("says the box asks for a change when told to, except under an option asking for words", () => {
+  it("says the box asks for a change when told to", () => {
     expect(decisionSubmit(rows, null, "", CHANGE_PLACEHOLDER).placeholder).toBe("Describe a change…");
     expect(decisionSubmit(rows, "other", "", CHANGE_PLACEHOLDER).placeholder).toBe("Describe a change…");
-    expect(decisionSubmit(rows, 1, "", CHANGE_PLACEHOLDER).placeholder).toBe("Say how for “Rename”…");
   });
 });
 
@@ -259,7 +257,7 @@ describe("planCardOptions", () => {
     expect(planCardOptions({ options: [option("Split into children"), option("Approve the plan"), option("Change…")], recommended: "Split into children" })).toEqual({
       approve: "Approve the plan",
       approveLabel: "Approve the plan",
-      others: [{ label: "Split into children", asksForWords: false }],
+      others: [{ label: "Split into children" }],
     });
   });
 
@@ -280,7 +278,7 @@ describe("planCardOptions", () => {
     expect(planCardOptions({ options: [option("Go ahead"), option("Rename", "Rename it…")], recommended: "Go ahead" })).toEqual({
       approve: "Go ahead",
       approveLabel: "Go ahead",
-      others: [{ label: "Rename", asksForWords: true }],
+      others: [{ label: "Rename" }],
     });
   });
 
@@ -306,9 +304,9 @@ describe("optionChips", () => {
   it("keeps the agent's order and labels, marking only the recommended one", () => {
     const chips = optionChips({ options: [option("Approve"), option("Rename…"), option("Split into children")], recommended: "Approve", reason: "clear" });
     expect(chips).toEqual([
-      { label: "Approve", recommended: true, asksForWords: false },
-      { label: "Rename…", recommended: false, asksForWords: true },
-      { label: "Split into children", recommended: false, asksForWords: false },
+      { label: "Approve", recommended: true },
+      { label: "Rename…", recommended: false },
+      { label: "Split into children", recommended: false },
     ]);
   });
 
@@ -324,16 +322,6 @@ describe("optionChips", () => {
   it("keeps every option of a long list", () => {
     const options = Array.from({ length: 9 }, (_, index) => option(`Option ${index + 1}`));
     expect(optionChips({ options, recommended: "Option 9", reason: "" }).map((chip) => chip.recommended)).toEqual([false, false, false, false, false, false, false, false, true]);
-  });
-});
-
-describe("optionAsksForWords", () => {
-  it("reads the ellipsis on the label or the prompt, ignoring trailing space", () => {
-    expect(optionAsksForWords({ label: "Change…", prompt: "Change" })).toBe(true);
-    expect(optionAsksForWords({ label: "Other", prompt: "Say how… " })).toBe(true);
-    expect(optionAsksForWords({ label: "Keep", prompt: "Keep it" })).toBe(false);
-    // Three dots are not the ellipsis the format names.
-    expect(optionAsksForWords({ label: "Wait...", prompt: "Wait" })).toBe(false);
   });
 });
 
@@ -386,13 +374,33 @@ describe("answeredInPlan", () => {
 
 describe("planChangeBox", () => {
   it("sends the typed change alone from Request changes…, once there are words", () => {
-    expect(planChangeBox(null, "")).toEqual({ sendLabel: "Send changes", placeholder: "Describe a change…", enabled: false, label: null, text: "" });
-    expect(planChangeBox(null, "  \n ").enabled).toBe(false);
-    expect(planChangeBox(null, "  drop the second chart\n")).toEqual({ sendLabel: "Send changes", placeholder: CHANGE_PLACEHOLDER, enabled: true, label: null, text: "drop the second chart" });
+    expect(planChangeBox("")).toEqual({ sendLabel: "Send changes", placeholder: "Describe a change…", enabled: false, text: "" });
+    expect(planChangeBox("  \n ").enabled).toBe(false);
+    expect(planChangeBox("  drop the second chart\n")).toEqual({ sendLabel: "Send changes", placeholder: CHANGE_PLACEHOLDER, enabled: true, text: "drop the second chart" });
+  });
+});
+
+describe("defaultNote", () => {
+  const asked = parseDecisionBody("id: naming\nquestion: Call it Export?\nblocking: false\noptions:\n  - label: Export\n    prompt: Export\nrecommended: Export\nreason: shorter\ndefault: Export");
+
+  it("says what the owner goes on with on a question that does not pause work", () => {
+    expect(defaultNote(stored(asked))).toBe("Going with “Export” unless you say otherwise.");
   });
 
-  it("sends an option that asks for words with them", () => {
-    expect(planChangeBox("Rename…", "")).toEqual({ sendLabel: "Send", placeholder: "Say how for “Rename”…", enabled: false, label: "Rename…", text: "" });
-    expect(planChangeBox("Rename…", "call it notes")).toMatchObject({ enabled: true, label: "Rename…", text: "call it notes" });
+  it("says the owner already went on with the default on a question made not blocking after the plan's approval (TR-263)", () => {
+    expect(defaultNote(stored({ ...asked, blocking: true }, { blocking: false, madeNonBlocking: true }))).toBe("Asked after you approved the plan, so the owner went on with “Export”. Answer to change it.");
+  });
+
+  it("says nothing on a blocking question or one with no default", () => {
+    expect(defaultNote(stored({ ...asked, blocking: true }))).toBeNull();
+    expect(defaultNote(stored({ ...asked, default: "  " }))).toBeNull();
+  });
+});
+
+describe("a block's surprise in the timeline (TR-263)", () => {
+  it("stays out of the timeline item, whose data is JSON", () => {
+    const text = ["```decision", "id: naming", "question: Rename?", "surprise: criterion 2 names the old command", "options:", "  - label: Yes", "    prompt: Yes", "recommended: Yes", "```"].join("\n");
+    const item = decisionTimelineItems(text, "complete")?.items.find((each) => each.kind === "taro-decision-block");
+    expect(item?.data).not.toHaveProperty("decision.surprise");
   });
 });

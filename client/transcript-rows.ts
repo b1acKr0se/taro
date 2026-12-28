@@ -6,7 +6,7 @@
  * The full transcript is one click away — the pane's Open button shows the
  * agent in Paseo itself, with every tool call and its output. This pane
  * is for the conversation with the user, so it keeps the words and folds
- * the machinery: a tool call is one line, reasoning is left out, and the
+ * the machinery: a tool call is one line, reasoning is one closed line, and the
  * notes Paseo and the board inject into the agent's inbox are shown as
  * the one line that says what happened rather than as the raw envelope.
  */
@@ -48,16 +48,22 @@ export type TranscriptRow =
   | { key: string; kind: "agent"; text: string; at?: string; asking?: boolean; turn?: TurnFooter }
   | { key: string; kind: "event"; text: string }
   /**
+   * The agent's reasoning, drawn as one closed line the reader opens: the pieces of one thought are one row.
+   * `durationMs` is how long it took: from the entry before it to its last piece (an entry's time is when it last changed,
+   * so the thought's own start is the time of what came before), null when the timeline has no times.
+   */
+  | { key: string; kind: "thinking"; text: string; durationMs: number | null }
+  /**
    * A message another agent sent this one (a manager's starting prompt), which Paseo 0.12 logs as an
    * `agent_message` tool call rather than a user message (TR-218). Drawn folded: it is long.
    */
   | { key: string; kind: "received"; sender: string; text: string; at?: string }
   /**
    * A tool call as Paseo shows it (TR-150): its label, detail and icon (`text` is both, for what reads
-   * every row's words), what it adds to its run's counts, and `alone` for a call Paseo never puts in a run.
-   * `at`: when the call started, to place a permission ask it raised after it (TR-149).
+   * every row's words), `stopped` for a call drawn finished that never reported an end (TR-190), `callId`, `detail` and `error` for the call's modal (TR-282), what it adds to its run's counts, and `alone` for a call Paseo never puts in a run.
+   * `at`: when the call last changed (its start while it runs), to place a permission ask it raised after it (TR-149).
    */
-  | { key: string; kind: "tool"; text: string; label: string; summary?: string; icon: string; tally: ToolTally; alone: boolean; status: ToolCallItem["status"]; at?: string }
+  | { key: string; kind: "tool"; text: string; label: string; summary?: string; icon: string; tally: ToolTally; alone: boolean; status: ToolCallItem["status"]; at?: string; callId?: string; detail?: unknown; error?: unknown; stopped?: boolean }
   | { key: string; kind: "error"; text: string };
 
 /** A user row's text when the message had attachments and no words. */
@@ -179,9 +185,15 @@ export function transcriptRows(entries: readonly TimelineEntry[], cwd?: string |
     if (last !== undefined) last.turn = { copyText: spoken.map((reply) => reply.text.trim()).join("\n\n"), ...(turnEndedAt === undefined ? {} : { completedAt: turnEndedAt }), durationMs: turnDurationMs(turnStartedAt, turnEndedAt), newest };
     turnReplies = [];
   };
-  entries.forEach((entry) => {
+  // The thought still open, to join its next piece to, and the time of the entry before it, which is when it began.
+  let thought: { row: Extract<TranscriptRow, { kind: "thinking" }>; startedAt: string | undefined; lastEntry: TimelineEntry } | undefined;
+  let previousTime: string | undefined;
+  entries.forEach((entry, index) => {
     const key = rowKey(entry);
     const item = entry.item;
+    const before = index === 0 ? undefined : entries[index - 1]?.timestamp;
+    if (item.type !== "reasoning") thought = undefined;
+    previousTime = before;
     // A watch note the plugin sent still folds into an event line, so only a plain plugin message becomes a received row.
     const received = receivedMessage(item) ?? (item.type === "user_message" && injectedSummary(item.text, item.clientMessageId) !== null ? null : pluginMessage(item));
     if (item.type === "user_message" || received !== null) {
@@ -215,10 +227,23 @@ export function transcriptRows(entries: readonly TimelineEntry[], cwd?: string |
         previousReply = entry;
         break;
       }
+      case "reasoning": {
+        const last = rows[rows.length - 1];
+        if (thought !== undefined && last !== undefined && last.kind === "thinking" && thought.lastEntry.seqEnd + 1 === entry.seqStart && thought.lastEntry.turnId === entry.turnId) {
+          last.text += item.text;
+          thought.lastEntry = entry;
+          thought.row.durationMs = turnDurationMs(thought.startedAt, entry.timestamp);
+        } else {
+          const row: Extract<TranscriptRow, { kind: "thinking" }> = { key, kind: "thinking", text: item.text, durationMs: turnDurationMs(previousTime, entry.timestamp) };
+          rows.push(row);
+          thought = { row, startedAt: previousTime, lastEntry: entry };
+        }
+        break;
+      }
       case "tool_call": {
         const detail = item.detail as ToolDetail;
         const display = toolDisplay(detail, item.name, cwd, "metadata" in item ? item.metadata : undefined);
-        const row: TranscriptRow = { key, kind: "tool", text: display.summary === undefined ? display.label : `${display.label} ${display.summary}`, ...display, tally: toolTally(detail, item.name), alone: !joinsRuns(detail, item.name), status: item.status };
+        const row: TranscriptRow = { key, kind: "tool", text: display.summary === undefined ? display.label : `${display.label} ${display.summary}`, ...display, tally: toolTally(detail, item.name), alone: !joinsRuns(detail, item.name), status: item.status, callId: item.callId, detail: item.detail, error: item.error };
         rows.push(entry.timestamp === undefined ? row : { ...row, at: entry.timestamp });
         break;
       }
@@ -236,7 +261,7 @@ export function transcriptRows(entries: readonly TimelineEntry[], cwd?: string |
     }
   });
   endTurn(true);
-  return endStoppedCompactions(rows.filter((row) => row.kind !== "agent" || row.text.trim() !== ""));
+  return endStoppedCompactions(rows.filter((row) => (row.kind !== "agent" && row.kind !== "thinking") || row.text.trim() !== ""));
 }
 
 /**
@@ -257,7 +282,7 @@ export function endStoppedCompactions<Row extends { kind: string; text?: string 
  */
 export function endStoppedTools(rows: TranscriptRow[], working: boolean): TranscriptRow[] {
   const lastUser = rows.map((row) => row.kind).lastIndexOf("user");
-  return rows.map((row, index) => (row.kind === "tool" && row.status === "running" && (!working || index < lastUser) ? { ...row, status: "completed" } : row));
+  return rows.map((row, index) => (row.kind === "tool" && row.status === "running" && (!working || index < lastUser) ? { ...row, status: "completed", stopped: true } : row));
 }
 
 /**
