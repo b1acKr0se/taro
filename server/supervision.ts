@@ -527,9 +527,9 @@ export class Supervisor {
     try {
       const detail = await viewTicket((await projectPaths(identity.project)).tracker, identity.ticket);
       if (detail.status === "Awaiting acceptance") {
-        missing = (await ticketEvidence(identity.project, identity.ticket, detail.implementationNotes, detail.labels)).missing;
+        missing = (await ticketEvidence(identity.project, detail)).missing;
         // A trivial or low owner may build first (TR-241), but the Accept card shows its plan: it is due at delivery.
-        if (mayBuildBeforePlan(detail.labels) && planDue({ status: detail.status, plan: detail.implementationPlan, criteria: detail.acceptanceCriteria.length, labels: detail.labels })) {
+        if (mayBuildBeforePlan(detail.labels) && planDue({ status: detail.status, plan: detail.implementationPlan, criteria: detail.acceptanceCriteria.length, labels: detail.labels, stage: detail.stage })) {
           missing = [...missing, "the plan: write it with `taro ticket edit --plan` (what you did and why, following the plan template); the Accept card shows it"];
         }
       }
@@ -597,10 +597,10 @@ export class Supervisor {
         ticketStatus = detail.status;
         premature = waitsPrematurely(status, detail.status);
         if (premature) {
-          if (planDue({ status: detail.status, plan: detail.implementationPlan, criteria: detail.acceptanceCriteria.length, labels: detail.labels })) {
+          if (planDue({ status: detail.status, plan: detail.implementationPlan, criteria: detail.acceptanceCriteria.length, labels: detail.labels, stage: detail.stage })) {
             missing.push("the plan: write it with `taro ticket edit --plan` and get the user's approval where the ticket needs it");
           }
-          missing = [...missing, ...(await ticketEvidence(identity.project, identity.ticket, detail.implementationNotes, detail.labels)).missing];
+          missing = [...missing, ...(await ticketEvidence(identity.project, detail)).missing];
           if ((detail.finalSummary ?? "").trim() === "") missing.push("the FINAL summary: write it with `taro ticket edit --final-summary` (templates/final.md)");
           missing.push("the status step: move the ticket to Awaiting acceptance with `taro ticket edit -s \"Awaiting acceptance\"` together with it");
         }
@@ -681,7 +681,7 @@ export class Supervisor {
     try {
       const tracker = (await projectPaths(identity.project)).tracker;
       const detail = await viewTicket(tracker, identity.ticket);
-      const facts = { status: detail.status, plan: detail.implementationPlan, criteria: detail.acceptanceCriteria.length, labels: detail.labels, notes: detail.implementationNotes };
+      const facts = { status: detail.status, plan: detail.implementationPlan, criteria: detail.acceptanceCriteria.length, labels: detail.labels, stage: detail.stage, notes: detail.implementationNotes };
       gap = buildGap(facts);
       // A child's work is approved with its parent's plan: read the parent only when the child's own round is not.
       const parent = gap === "no-approval" ? parentTicketId(identity.ticket) : null;

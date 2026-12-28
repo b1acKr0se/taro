@@ -29,6 +29,7 @@ for a record you do not know.
    A change is the default, delivered as a pull request or a branch.
    An investigation delivers findings and no pull request: file one only when the user asks, or when
    real uncertainty would change what to build.
+   Check `taro project stage` before filing. In Prototype add `-l risk` for real money, authentication or existing user data, including uncertain cases. Mock data and ordinary local storage stay fast. Recheck scope changes and tell the owner to escalate before sensitive work.
    If the request holds several independent deliverables: still file one ticket; its owner proposes children.
 3. Read three to five files in the repository, only enough to name the likely area for the owner.
 4. Choose the owner's model: the project's owner model from AGENTS.md by default.
@@ -74,7 +75,7 @@ for a record you do not know.
 | Queued, with none of the above | No | Yes, oldest first |
 
 The owner's prompt, then the project facts it needs (repository, base branch, tracker, skill path,
-delivery, accept-also-merges, subagent models), the standing orders that apply and the brief:
+the ticket's Stage from `taro ticket view`, delivery, accept-also-merges, subagent models), the standing orders that apply and the brief:
 
 ```
 You are the Taro task owner for <ID>. Read <skill>/SKILL.md, <skill>/roles/owner.md and <skill>/reference/shell.md now.

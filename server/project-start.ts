@@ -1,5 +1,5 @@
 /**
- * "Is this a brand new project?": asked in the manager's place while a project's repository is
+ * The start question appears in the manager's place while a project's repository is
  * empty, its tracker has no tickets and the user has not chosen. Brand new sends the manager the
  * new-project message (a manager not running gets it when it starts, `managerPrompt`); either
  * choice is stored in `taro.json` so the question never comes back.

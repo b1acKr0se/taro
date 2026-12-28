@@ -2,6 +2,7 @@
  * Tickets, read and written in process through one ticket store per tracker (TR-081): no process
  * is started for a ticket.
  */
+import { ticketStage, type ProjectStage } from "../shared/workflow-stage";
 import { deliveryOnOffer } from "../shared/delivery-end";
 import { executionBranch, executionOwners, noteRecords } from "../shared/execution";
 import { startsPlanning } from "../shared/owner-start";
@@ -27,6 +28,7 @@ export interface TicketSummary {
 }
 
 export interface TicketDetail extends TicketSummary {
+  stage?: ProjectStage;
   description: string | null;
   acceptanceCriteria: { index: number; text: string; checked: boolean }[];
   implementationPlan: string | null;
@@ -94,6 +96,7 @@ export async function viewTicket(trackerPath: string, ticketId: string): Promise
     acceptanceCriteriaCount: ticket.criteria.length,
     createdAt: ticket.created,
     updatedAt: ticket.updated,
+    stage: ticketStage(ticket),
     description: textOrNull(ticket.description),
     acceptanceCriteria: ticket.criteria.map((criterion) => ({ index: criterion.index, text: criterion.text, checked: criterion.checked })),
     implementationPlan: textOrNull(ticket.plan),
@@ -120,9 +123,9 @@ export async function withdrawTrackerCard(trackerPath: string, ticketId: string,
 }
 
 /** What a parent's detail shows of a child (TR-187), read from the child's file alone: a tracker of 200 tickets is not listed once per child. */
-export async function childRecords(trackerPath: string, ticketId: string): Promise<{ id: string; status: string; labels: string[]; notes: string | null }> {
+export async function childRecords(trackerPath: string, ticketId: string): Promise<{ id: string; status: string; labels: string[]; implementationNotes: string | null; stage: ProjectStage }> {
   const ticket = await storeFor(trackerPath).read(ticketId);
-  return { id: ticket.id, status: ticket.status, labels: ticket.labels, notes: textOrNull(ticket.notes) };
+  return { id: ticket.id, status: ticket.status, labels: ticket.labels, stage: ticketStage(ticket), implementationNotes: textOrNull(ticket.notes) };
 }
 
 /** Appends a timestamped record to the ticket's notes. */

@@ -6,6 +6,7 @@
  * would give (the evidence check and `deliveryGaps`), and writes nothing then.
  * Pure: the `taro` command runs it under Node type stripping, so imports carry `.ts`.
  */
+import type { ProjectStage } from "./workflow-stage.ts";
 import { deliveryGaps, pullRequestUrl, reviewHead } from "./execution.ts";
 import { judgeEvidence, parseEvidence, splitAtSeparator, type ParsedEvidence } from "./evidence.ts";
 import { withNote } from "./ticket-format.ts";
@@ -19,6 +20,7 @@ export interface DeliveryFacts {
 }
 
 export interface DeliveryTicket {
+  stage?: ProjectStage;
   id: string;
   status: string;
   labels: readonly string[];
@@ -96,8 +98,8 @@ function commandOf(line: string): string {
  * A new EVIDENCE record: the logged checks, the owner's own `check:` lines for commands the log does
  * not have, and every other line of the newest record. Null when it would say what that record says.
  */
-export function evidenceFromChecks(notes: string, at: string, checkLines: readonly string[]): string | null {
-  const current = parseEvidence(notes);
+export function evidenceFromChecks(notes: string, at: string, checkLines: readonly string[], stage?: ProjectStage): string | null {
+  const current = parseEvidence(notes, stage);
   const logged = new Set(checkLines.map(commandOf));
   const ownChecks = (current?.checks ?? []).filter((check) => !logged.has(check.command)).map((check) => `check: ${check.command} — ${check.result}`);
   const checks = [...checkLines, ...ownChecks];
@@ -114,13 +116,13 @@ export function planDelivery(input: DeliveryInput): DeliveryPlan {
   const appendNotes: string[] = [];
   if (facts !== null && !deliveryRecorded(ticket.notes, ticket.finalSummary, facts)) appendNotes.push(deliveryExecutionRecord(input.at, facts));
   if (input.checkLines !== null && input.checkLines.length > 0) {
-    const evidence = evidenceFromChecks(ticket.notes, input.at, input.checkLines);
+    const evidence = evidenceFromChecks(ticket.notes, input.at, input.checkLines, ticket.stage);
     if (evidence !== null) appendNotes.push(evidence);
   }
   // Judged as Accept will judge it: on the notes these records make.
   const notes = appendNotes.reduce(withNote, ticket.notes);
   const missing = [...input.problems];
-  missing.push(...judgeEvidence(parseEvidence(notes), { investigation, existingFiles: input.evidenceFiles }).missing);
+  missing.push(...judgeEvidence(parseEvidence(notes, ticket.stage), { investigation, stage: ticket.stage, existingFiles: input.evidenceFiles }).missing);
   missing.push(...deliveryGaps(input.config, investigation, notes, ticket.finalSummary));
   if (ticket.finalSummary.trim() === "") missing.push(`the FINAL summary: write it with taro ticket edit ${ticket.id} --final-summary (templates/final.md), then deliver again`);
   const finalSummary = facts === null || ticket.finalSummary.trim() === "" ? null : withRevisionLine(ticket.finalSummary, revisionLine(facts));

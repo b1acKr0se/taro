@@ -21,6 +21,7 @@ import {
   type TicketStatus,
   type TicketSummary,
 } from "../shared/ticket-format.ts";
+import { ticketStage } from "../shared/workflow-stage.ts";
 import { acceptRefusal } from "../shared/accept-guard.ts";
 import { HIDDEN_LABEL, hideRefusal, isHidden } from "../shared/ticket-hide.ts";
 import {
@@ -262,6 +263,7 @@ function plainTicket(ticket: Ticket, revision: string, subtasks: readonly Ticket
   const lines = [
     `${ticket.id} - ${ticket.title}`,
     `Status: ${ticket.status}`,
+    `Stage: ${ticketStage(ticket)}`,
     `Priority: ${ticket.priority ?? "none"}`,
     `Labels: ${ticket.labels.length === 0 ? "none" : ticket.labels.join(", ")}`,
     `Parent: ${ticket.parent ?? "none"}`,
@@ -376,7 +378,7 @@ async function viewVerb({ store, io, parsed }: VerbContext): Promise<number> {
   const view = await store.view(parsed.positionals[0] as string);
   io.stdout(
     has(parsed, "json")
-      ? json({ ticket: { ...view.ticket, revision: view.revision, file: view.file, subtasks: view.subtasks } })
+      ? json({ ticket: { ...view.ticket, stage: ticketStage(view.ticket), revision: view.revision, file: view.file, subtasks: view.subtasks } })
       : plainTicket(view.ticket, view.revision, view.subtasks),
   );
   return EXIT_OK;

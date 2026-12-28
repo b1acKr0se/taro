@@ -10,6 +10,7 @@ import type { EvidenceView, MockupsView } from "../shared/contracts";
 import { judgeMockups, parseMockups } from "../shared/mockups";
 import { parsePlan } from "../shared/plan";
 import { judgeEvidence, parseEvidence, type ParsedEvidence } from "../shared/evidence";
+import type { TicketDetail } from "./tickets";
 import { evidenceDirectory } from "./data-dir";
 
 export function projectEvidenceDirectory(project: string): string {
@@ -25,21 +26,27 @@ async function filesIn(directory: string): Promise<Set<string>> {
   return new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
 }
 
-export async function judgeTicketEvidence(project: string, ticket: string, parsed: ParsedEvidence | null, investigation: boolean, accepted = false): Promise<EvidenceView> {
-  const folder = ticketEvidenceDirectory(project, ticket);
-  const judged = judgeEvidence(parsed, { investigation, existingFiles: await filesIn(folder), accepted });
-  return { ...judged, screenshots: judged.screenshots.map((shot) => ({ ...shot, path: join(folder, shot.file) })) };
+type EvidenceTicket = Pick<TicketDetail, "id" | "labels" | "stage" | "status" | "implementationNotes">;
+
+export async function judgeTicketEvidence(project: string, ticket: Omit<EvidenceTicket, "implementationNotes">, parsed: ParsedEvidence | null): Promise<EvidenceView> {
+  const folder = parsed?.screenshots.length ? ticketEvidenceDirectory(project, ticket.id) : null;
+  const judged = judgeEvidence(parsed, {
+    stage: ticket.stage,
+    investigation: ticket.labels.includes("investigation"),
+    existingFiles: folder === null ? new Set() : await filesIn(folder),
+    accepted: ticket.status === "Done",
+  });
+  return { ...judged, screenshots: judged.screenshots.map((shot) => ({ ...shot, path: join(ticketEvidenceDirectory(project, ticket.id), shot.file) })) };
 }
 
-/** `status` "Done" judges an accepted ticket's record by the rules it was accepted under (no coverage map before TR-079). */
-export function ticketEvidence(project: string, ticket: string, notes: string | null, labels: readonly string[], status: string | null = null): Promise<EvidenceView> {
-  return judgeTicketEvidence(project, ticket, parseEvidence(notes), labels.includes("investigation"), status === "Done");
+export function ticketEvidence(project: string, ticket: EvidenceTicket): Promise<EvidenceView> {
+  return judgeTicketEvidence(project, ticket, parseEvidence(ticket.implementationNotes, ticket.stage));
 }
 
-/** Accept's guard: the error says what the owner still has to record. */
-export async function requireCompleteEvidence(project: string, ticket: string, notes: string | null, labels: readonly string[]): Promise<void> {
-  const evidence = await ticketEvidence(project, ticket, notes, labels);
-  if (!evidence.complete) throw new Error(`${ticket} cannot be accepted yet: the evidence is missing ${evidence.missing.join("; ")}.`);
+/** Accept uses the same evidence policy as the board and owner reminders. */
+export async function requireCompleteEvidence(project: string, ticket: EvidenceTicket): Promise<void> {
+  const evidence = await ticketEvidence(project, ticket);
+  if (!evidence.complete) throw new Error(`${ticket.id} cannot be accepted yet: the evidence is missing ${evidence.missing.join("; ")}.`);
 }
 
 /** The ticket's plan mockups against its evidence folder (TR-235); null when the plan has no Mockups section. */

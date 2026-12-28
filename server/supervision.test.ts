@@ -1577,6 +1577,17 @@ describe("Supervisor.onTurnEnded reminds about missing evidence", () => {
     expect(reminders()).toHaveLength(1);
   });
 
+  it("asks a prototype for a check but no plan, review or screenshots", async () => {
+    const delivered = (notes: string | null) =>
+      vi.mocked(viewTicket).mockResolvedValue({ id: "TR-9", stage: "prototype", status: "Awaiting acceptance", labels: ["complexity-low"], implementationPlan: null, acceptanceCriteria: [], implementationNotes: notes } as unknown as Awaited<ReturnType<typeof viewTicket>>);
+    delivered(recordWith("check: tap add — see the new note"));
+    await turn();
+    expect(reminders()).toEqual([]);
+    delivered(null);
+    await turn();
+    expect(reminders()).toEqual(["evidence-missing:TR-9:- an EVIDENCE record"]);
+  });
+
   it("shape delivery has no plan gap", async () => {
     vi.mocked(viewTicket).mockResolvedValue({ status: "Awaiting acceptance", labels: ["shape", "complexity-low"], implementationPlan: null, acceptanceCriteria: [], implementationNotes: recordWith("check: grep foo — 2 hits") } as unknown as Awaited<ReturnType<typeof viewTicket>>);
     await turn();

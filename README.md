@@ -22,8 +22,8 @@ in one place:
 - **Questions that find you.** An agent that needs an answer asks with a **decision card**: options
   and a recommendation, answered with a button. You can see which task needs you right now, and
   Inbox gathers the cards across projects.
-- **Tickets you can skim.** Each has the same layout: a plan with its goal, choices and how it will
-  be proved, then milestones, delivery, evidence and a short summary.
+- **Tickets you can skim.** Follow milestones, read the plan when one is needed, and see a short
+  summary of what changed and how it was checked.
 - **Work goes on while you are away.** Stalled and crashed agents are handled for you (see
   Unattended work and cost).
 - **Desktop and phone.** The same plugin works in Paseo's desktop and mobile apps, so you always
@@ -72,7 +72,33 @@ Taro then appears in Paseo's sidebar.
    - **Stalled**: an agent stopped without saying why.
    - **Done**: accepted.
 
-## The life of a ticket
+## Choosing a project stage
+
+Choose a stage when adding a project or change it later in Settings. For an empty repository
+with no tickets, choose **New prototype**, **New stable project** or **Existing project**.
+Existing project opens the manager and keeps the saved stage.
+
+**Stable** is the default. It uses the planning, testing and review process below.
+
+**Prototype** starts with a short brainstorm and a mockup preview for the first UI. Once the goal
+is clear, the owner builds directly, tries the main flow and shows the running UI in chat.
+You can iterate without a spec, plan approval, independent review, new tests or a screenshot
+report. Each delivery includes a practical check and its result. Accept and merge settings still apply.
+
+The manager or owner flags real money, authentication and existing user data with the `risk`
+label. That ticket stays Stable, even on resume. Mock data and ordinary local storage can
+stay in Prototype. Repository rules and standing orders still apply.
+
+Switching stages affects new tickets. Queued and active tickets keep their stage. With the daemon
+running, read or change the default from your terminal.
+
+```sh
+taro project stage --project notes-app --json
+taro project stage prototype --project notes-app --json
+taro project stage stable --project notes-app --json
+```
+
+## The life of a Stable ticket
 
 1. **The manager files it.** It asks you only when it cannot tell what you mean, and keeps your
    words as the ticket's intent. Tickets are Taro's own files, kept on the project's `taro/tickets`

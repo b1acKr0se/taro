@@ -5,7 +5,9 @@
  * imports; it runs under `node` type stripping (the benchmark), so `.ts` import extensions and
  * erasable syntax only.
  */
+import { ticketStage } from "./workflow-stage.ts";
 import { planAnswerRecords } from "./approval-gate.ts";
+import { parseEvidence } from "./evidence.ts";
 import { reopenRound } from "./reopen.ts";
 import { parseTicket } from "./ticket-format.ts";
 import { isInvestigation, isLightLevel, isShape, ticketLevel } from "./ticket-level.ts";
@@ -182,40 +184,44 @@ export function conformanceViolations(ticketText: string, options: ConformanceOp
   const found: ConformanceViolation[] = [];
   // The highest label counts: a ticket raised from trivial is checked at its new level.
   const level = ticketLevel(ticket.labels);
-  const trivial = level === "trivial";
+  const prototype = ticketStage(ticket) === "prototype";
+  const skipsPlan = level === "trivial" || prototype;
   const notes = records(ticket.notes);
   const startedBuilding = PAST_PLANNING.has(ticket.status);
   const delivered = ticket.status === "Awaiting acceptance" || ticket.status === "Done";
 
-  found.push(...statusViolations(options, trivial));
+  found.push(...statusViolations(options, skipsPlan));
 
   // A reopened round or an investigation is worked as low whatever the ticket was rated: no plan up
   // front and no approval is asked (buildGap, the light page).
   const asLow = reopenRound(ticket.notes) > 1 || isInvestigation(ticket.labels) || isShape(ticket.labels);
-  if (startedBuilding && !trivial && !asLow && ticket.plan.trim() === "") {
+  if (startedBuilding && !skipsPlan && !asLow && ticket.plan.trim() === "") {
     found.push({ kind: "no-plan", detail: `${ticket.status} with no plan` });
-  } else if (ticket.plan.trim() !== "" && !trivial) {
+  } else if (ticket.plan.trim() !== "" && !skipsPlan) {
     found.push(...planViolations(ticket.plan));
   }
 
   // An APPROVAL record or the user's Approve on the scope-approval card (TR-263).
   const approvals = planAnswerRecords(ticket.notes).filter((record) => record.kind === "approved");
   const inProgressAt = options.transitions?.find((transition) => transition.to === "In Progress")?.at;
-  if (startedBuilding && approvals.length === 0 && !trivial && !asLow) {
+  if (startedBuilding && approvals.length === 0 && !skipsPlan && !asLow) {
     found.push({ kind: "no-approval", detail: `In Progress${inProgressAt === undefined ? "" : ` at ${inProgressAt}`} with no APPROVAL` });
   }
-  found.push(...approvalGateViolations(notes, approvals[0]?.at ?? null, inProgressAt ?? null, isLightLevel(level) || asLow));
+  found.push(...approvalGateViolations(notes, approvals[0]?.at ?? null, inProgressAt ?? null, prototype || isLightLevel(level) || asLow));
 
   if (delivered) {
     const evidence = notes.filter((record) => /^EVIDENCE\b/.test(record)).pop();
-    if (evidence === undefined) {
+    if (prototype) {
+      const current = parseEvidence(ticket.notes, "prototype");
+      if (!current?.checks.some(({ command, result }) => command && result)) found.push({ kind: "evidence-check", detail: "no current check with its result" });
+    } else if (evidence === undefined) {
       found.push({ kind: "evidence-check", detail: "no EVIDENCE record" });
     } else {
       if (!/^\s*(?:[-*]\s*)?checks?\s*:/im.test(evidence)) found.push({ kind: "evidence-check", detail: "EVIDENCE has no check: line" });
       if (!/^\s*(?:[-*]\s*)?review\s*:/im.test(evidence)) found.push({ kind: "evidence-review", detail: "EVIDENCE has no review: line" });
     }
     if (ticket.finalSummary.trim() === "") found.push({ kind: "no-final", detail: `${ticket.status} with no FINAL` });
-    else found.push(...finalViolations(ticket.finalSummary));
+    else if (!prototype) found.push(...finalViolations(ticket.finalSummary));
   }
 
   CORRECTION_RECORDS.forEach((name) => {

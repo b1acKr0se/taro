@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { ticketStage } from "../shared/workflow-stage";
 import { parseTicket, serializeTicket, type Ticket } from "../shared/ticket-format";
 import { createTicketStore, RevisionConflict, TicketNotFound, type StoreOptions } from "./ticket-store";
 
@@ -74,6 +75,41 @@ describe("ticket store", () => {
       console.log(JSON.stringify({ id: viewed.ticket.id, description: viewed.ticket.description }));
     `);
     expect(JSON.parse(stdout)).toEqual({ id: "TR-001", description: "body $&" });
+  });
+
+  it("pins the project stage at creation, inheriting the parent even across stage switches", async () => {
+    const tickets = createTicketStore(join(tracker, "tracker"));
+    const set = (stage: string) => writeFile(join(tracker, "taro.json"), JSON.stringify({ stage }));
+    const legacy = await tickets.create({ title: "Legacy" });
+    await set("prototype");
+    const prototype = await tickets.create({ title: "Mock checkout" });
+    await set("stable");
+    const child = await tickets.create({ title: "Mock basket", parent: prototype.id });
+    const stable = await tickets.create({ title: "Shipping" });
+    await set("prototype");
+    expect(ticketStage(await tickets.read(legacy.id))).toBe("stable");
+    expect(ticketStage(await tickets.read(stable.id))).toBe("stable");
+    expect(ticketStage(await tickets.read(prototype.id))).toBe("prototype");
+    expect(ticketStage(child)).toBe("prototype");
+    expect(ticketStage(await tickets.create({ title: "Calculate shipping", parent: stable.id }))).toBe("stable");
+    expect(ticketStage(await tickets.edit(stable.id, { addLabels: ["prototype"] }))).toBe("stable");
+  });
+
+  it("raises a prototype to Stable under the lock and prevents downgrades on resume", async () => {
+    const path = join(tracker, "tracker");
+    const tickets = createTicketStore(path);
+    await writeFile(join(tracker, "taro.json"), JSON.stringify({ stage: "prototype" }));
+    const first = await tickets.create({ title: "Sign in", labels: ["risk"] });
+    expect(ticketStage(first)).toBe("stable");
+    expect(first.labels).toContain("complexity-medium");
+    const { id } = await tickets.create({ title: "Checkout", labels: ["complexity-low"] });
+    await tickets.edit(id, { addLabels: ["risk"] });
+    const resumed = createTicketStore(path);
+    expect(ticketStage(await resumed.read(id))).toBe("stable");
+    expect((await resumed.edit(id, { removeLabels: ["complexity-medium"] })).labels).toContain("complexity-medium");
+    await expect(resumed.edit(id, { removeLabels: ["risk"] })).rejects.toThrow(/cannot be removed/);
+    expect(ticketStage(await resumed.read(id))).toBe("stable");
+    expect(ticketStage(await resumed.create({ title: "Local preferences" }))).toBe("prototype");
   });
 
   it("creates a ticket, stamps created and updated, and views it", async () => {

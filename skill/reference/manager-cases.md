@@ -21,7 +21,7 @@ dispatch it or merge its branch; a later Reopen starts the next round.
 ## A brand new project
 
 When the plugin sends the new-project message, or the user asks to shape a project, follow
-`reference/new-project.md`. The Shape ticket's owner writes `SPEC.md`; the user's Accept is the one
+`reference/new-project.md`. Prototype starts with a change. In Stable the Shape ticket's owner writes `SPEC.md`; the user's Accept is the one
 approval of the whole spec. When a `shape` ticket is Done (the plugin's Done message says so):
 
 1. Read `SPEC.md` on the base branch.

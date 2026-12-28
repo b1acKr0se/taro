@@ -1,6 +1,7 @@
 # Follow-up change
 
 The owner, when the user asks for a change after delivery, through Request changes or in chat.
+Prototype follows `levels/prototype.md` instead. Recheck scope before building.
 
 ## Gates
 

@@ -1,6 +1,6 @@
 <!-- The body of a pull request, passed with `gh pr create --body-file` and refreshed with `gh pr edit --body-file` before Awaiting acceptance.
-Write for a reader who never saw the commits: the user's terms, never a copied commit message.
-Keep the sections in this order, within each limit.
+Use the user's terms. Never copy a commit message.
+Keep this order and the limits.
 A repository's own PR template replaces this one (`phases/delivery.md`).
 Leave out this comment. -->
 <one line: the outcome for the user, what they can now do or see>
@@ -13,9 +13,9 @@ Leave out this comment. -->
 <ID> — <ticket title> (Taro tracker)
 
 ## Checks
-- `<command>` — <result>
-<at most 4 bullets; the review's outcome is one of them>
+- <command or practical check> — <result>
+<up to 4 bullets including the review outcome in Stable>
 
 ## Evidence
-- <screenshot file name — caption>, or, only when nothing is drawn, "Screenshots: none — nothing drawn: <why>"
+- <Prototype: observed behavior. Stable: screenshot file name — caption, or, only when nothing is drawn, "Screenshots: none — nothing drawn: <why>">
 <at most 4 bullets>

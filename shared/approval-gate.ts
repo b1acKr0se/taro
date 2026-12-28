@@ -10,7 +10,7 @@
  * Pure and free of packages, with `.ts` import extensions, so the workflow conformance check
  * (`shared/conformance.ts`) can run it under plain `node` as the benchmark does.
  */
-import { lacksPlan, mayBuildBeforePlan } from "./no-plan.ts";
+import { lacksPlan, mayBuildBeforePlan, type PlanTicket } from "./no-plan.ts";
 import { reopenRound, roundNotes } from "./reopen.ts";
 import { isInvestigation, isShape } from "./ticket-level.ts";
 
@@ -89,8 +89,8 @@ export type BuildGap = "no-plan" | "no-approval";
  * with a plan, the round's approval of it (NO-APPROVAL). A trivial or low ticket may build first (TR-241),
  * and so may a reopened round or an investigation, worked as low whatever the ticket was rated (`shared/next-step.ts`).
  */
-export function buildGap(ticket: { status: string; plan: string | null; criteria: number; labels: readonly string[]; notes: string | null; parentNotes?: string | null }): BuildGap | null {
-  if (CLOSED.has(ticket.status) || mayBuildBeforePlan(ticket.labels) || reopenRound(ticket.notes) > 1 || isInvestigation(ticket.labels) || isShape(ticket.labels)) return null;
+export function buildGap(ticket: PlanTicket & { notes: string | null; parentNotes?: string | null }): BuildGap | null {
+  if (ticket.stage === "prototype" || CLOSED.has(ticket.status) || mayBuildBeforePlan(ticket.labels) || reopenRound(ticket.notes) > 1 || isInvestigation(ticket.labels) || isShape(ticket.labels)) return null;
   if (lacksPlan(ticket)) return "no-plan";
   return workApproved(ticket.notes, ticket.parentNotes ?? null) ? null : "no-approval";
 }

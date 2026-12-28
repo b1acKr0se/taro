@@ -43,10 +43,14 @@ async function addShot(name: string): Promise<void> {
   await writeFile(join(folder, name), "png");
 }
 
+function ticket(implementationNotes: string | null, status = "Awaiting acceptance", labels: string[] = []) {
+  return { id: "NA-1", implementationNotes, status, labels };
+}
+
 describe("ticketEvidence", () => {
   it("finds the screenshot file in <evidence>/<project>/<ticket> and gives its absolute path", async () => {
     await addShot("list-phone.png");
-    const evidence = await ticketEvidence("notes", "NA-1", complete, []);
+    const evidence = await ticketEvidence("notes", ticket(complete));
     expect(evidence.complete).toBe(true);
     expect(evidence.screenshots[0]?.path).toBe(join(home, "plugin-data", "taro", "evidence", "notes", "NA-1", "list-phone.png"));
   });
@@ -54,27 +58,27 @@ describe("ticketEvidence", () => {
   it("skips the coverage map only for a ticket already Done (TR-079)", async () => {
     await addShot("list-phone.png");
     const unmapped = complete.replace("coverage: the list — list-phone.png\n", "");
-    expect((await ticketEvidence("notes", "NA-1", unmapped, [], "Awaiting acceptance")).missing).toEqual(["the coverage map (coverage: <section or state> — <screenshot>)"]);
-    expect((await ticketEvidence("notes", "NA-1", unmapped, [], "Done")).complete).toBe(true);
-    await expect(requireCompleteEvidence("notes", "NA-1", unmapped, [])).rejects.toThrow(/coverage map/);
+    expect((await ticketEvidence("notes", ticket(unmapped))).missing).toEqual(["the coverage map (coverage: <section or state> — <screenshot>)"]);
+    expect((await ticketEvidence("notes", ticket(unmapped, "Done"))).complete).toBe(true);
+    await expect(requireCompleteEvidence("notes", ticket(unmapped))).rejects.toThrow(/coverage map/);
   });
 
   it("names the screenshot file that is not there", async () => {
-    const evidence = await ticketEvidence("notes", "NA-1", complete, []);
+    const evidence = await ticketEvidence("notes", ticket(complete));
     expect(evidence.missing).toEqual(["screenshot file list-phone.png"]);
   });
 });
 
 describe("requireCompleteEvidence", () => {
   it("refuses with what is missing, and lets complete evidence through", async () => {
-    await expect(requireCompleteEvidence("notes", "NA-1", null, [])).rejects.toThrow(/an EVIDENCE record/);
-    await expect(requireCompleteEvidence("notes", "NA-1", complete, [])).rejects.toThrow(/screenshot file list-phone\.png/);
+    await expect(requireCompleteEvidence("notes", ticket(null))).rejects.toThrow(/an EVIDENCE record/);
+    await expect(requireCompleteEvidence("notes", ticket(complete))).rejects.toThrow(/screenshot file list-phone\.png/);
     await addShot("list-phone.png");
-    await expect(requireCompleteEvidence("notes", "NA-1", complete, [])).resolves.toBeUndefined();
+    await expect(requireCompleteEvidence("notes", ticket(complete))).resolves.toBeUndefined();
   });
 
   it("asks an investigation only for a check", async () => {
-    await expect(requireCompleteEvidence("notes", "NA-1", "EVIDENCE 2026-10-13T11:00Z — x\ncheck: grep foo — 2 hits", ["investigation"])).resolves.toBeUndefined();
+    await expect(requireCompleteEvidence("notes", ticket("EVIDENCE 2026-10-13T11:00Z — x\ncheck: grep foo — 2 hits", "Awaiting acceptance", ["investigation"]))).resolves.toBeUndefined();
   });
 });
 

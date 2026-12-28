@@ -9,6 +9,7 @@ import { appendFile, mkdir, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { ticketStage } from "../shared/workflow-stage.ts";
 import { checkEvidenceLine, checkLogLine, checksAtHead, parseCheckLog, reusableCheck, strayChanges, strayWarning, summaryLine, ticketFromBranch, type CheckEntry } from "../shared/check-log.ts";
 import { evidenceRecordFromList, parseEvidenceList } from "../shared/evidence-list.ts";
 import { evidenceRecords, parseEvidence } from "../shared/evidence.ts";
@@ -445,11 +446,12 @@ export async function evidenceCommand(options: { ticket: string; listText: strin
   const absent = list.shots.filter((shot) => !files.has(shot.file)).map((shot) => shot.file);
   if (absent.length > 0) throw new CommandRefused(`Not in the evidence folder for ${ticket.id}, nothing written: ${absent.join(", ")}`);
   // What the record before carries stays: its review outcome unless the list gives a new one, and check lines written by hand.
-  const before = parseEvidence(ticket.notes);
+  const stage = ticketStage(ticket);
+  const before = parseEvidence(ticket.notes, stage);
   const record = evidenceRecordFromList({ ...list, review: list.review ?? before?.review ?? null }, recordTime(), before?.checks.filter((check) => check.command !== "" && check.result !== "") ?? []);
   // A retry after a refused delivery must not stack a copy: the same lines as the newest record are not written again.
   const body = (text: string): string => text.split("\n").slice(1).join("\n");
-  const latest = evidenceRecords(ticket.notes).at(-1);
+  const latest = evidenceRecords(ticket.notes, stage).at(-1);
   const repeated = latest !== undefined && body(latest).trim() === body(record).trim();
   if (!repeated) await options.store.edit(ticket.id, { appendNotes: [record] }, { revision: view.revision });
   io.stdout(`${repeated ? "EVIDENCE for" : "Recorded EVIDENCE for"} ${ticket.id}${repeated ? " already holds this list" : ""}: ${list.shots.length} screenshot${list.shots.length === 1 ? "" : "s"}, ${new Set(list.shots.map((shot) => shot.covers)).size} coverage line${new Set(list.shots.map((shot) => shot.covers)).size === 1 ? "" : "s"}, ux.\n`);
@@ -483,13 +485,14 @@ export async function deliverCommand(options: { ticket: string; evidenceFromChec
   if (options.evidenceFromChecks && offered.length === 0) {
     allProblems.push(`a logged check${head === null ? "" : ` at ${head.slice(0, 10)}`}: run each with taro check -- <command>, then deliver again`);
   }
+  const stage = ticketStage(ticket);
   const plan = planDelivery({
-    ticket: { id: ticket.id, status: ticket.status, labels: ticket.labels, notes: ticket.notes, finalSummary: ticket.finalSummary },
+    ticket: { ...ticket, stage },
     config: settings,
     facts,
     problems: allProblems,
     checkLines: options.evidenceFromChecks ? offeredLines : null,
-    evidenceFiles: await evidenceFiles(io.env, project, ticket.id),
+    evidenceFiles: stage === "prototype" ? new Set() : await evidenceFiles(io.env, project, ticket.id),
     at: recordTime(),
   });
   const offer =

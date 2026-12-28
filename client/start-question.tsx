@@ -1,5 +1,5 @@
 /**
- * "Is this a brand new project?", drawn in the manager's place (the left pane, or the Manager tab
+ * "How would you like to start?", drawn in the manager's place (the left pane, or the Manager tab
  * on a phone) while an empty project has no choice stored; its words and moves are in
  * `project-start.ts`. A press stores the answer; the refreshed project list then shows the
  * manager's chat.

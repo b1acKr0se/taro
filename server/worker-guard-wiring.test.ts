@@ -6,6 +6,15 @@ import { describe, expect, it } from "vitest";
 const source = readFileSync(resolve(import.meta.dirname, "..", "index.server.ts"), "utf8");
 
 describe("worker guard wiring", () => {
+  it.each([["projectStage", "readOrSetStage"], ["chooseProjectStart", "chooseStart"]])("%s guards project writes", (rpc, action) => {
+    const start = source.indexOf(`server.handle(${rpc},`);
+    const body = source.slice(start, source.indexOf("\n  });", start));
+    const guard = body.indexOf("refuseProjectAgent(paseo, caller, project");
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(body.indexOf(action));
+    if (rpc === "projectStage") expect(body).toContain("if (stage !== undefined) await refuseProjectAgent");
+  });
+
   it.each([
     ["acceptTicket", "refuseTicketWorker"],
     ["reopenTicket", "refuseTicketWorker"],

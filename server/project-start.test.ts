@@ -7,7 +7,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProjectConfigSchema, type ProjectConfig } from "../shared/project";
+import { buildGap } from "../shared/approval-gate";
+import { EXTERNAL_HOST_LABEL } from "../shared/external-host";
+import type { StoredDecision } from "../shared/state";
+import { Actions } from "./actions";
 import type { PaseoApi } from "./host-types";
+import { nextStepAnswer } from "./next-step";
+import { deliverCommand } from "./owner-commands";
+import { createTicketStore } from "./ticket-store";
+import { viewTicket } from "./tickets";
 import { managerPrompt, newProjectPending, resolveManager, tellManager } from "./manager";
 import { onboardProject } from "./onboard";
 import { asksStart, chooseStart, forgetStartAnswers, readOrSetStage, repositoryIsEmpty } from "./project-start";
@@ -180,6 +188,84 @@ describe("choosing", () => {
     expect(await managerPrompt("notes-app", false, null)).not.toContain("new prototype");
   });
 
+  it("keeps the prototype through edits, checks the offered head and merges only on Accept", async () => {
+    const { project: name } = await project();
+    await chooseStart(paseo, name, "new", "prototype");
+    const { tracker } = await projectPaths(name);
+    const store = createTicketStore(tracker, { prefix: "NA" });
+    // No live agents needed. The project, tickets, delivery and local merge are real.
+    const { id } = await store.create({ title: "Notes", labels: [EXTERNAL_HOST_LABEL] });
+    const branch = `taro/${id.toLowerCase()}`;
+    const step = async () => (await nextStepAnswer(name, id)).page;
+    expect(await step()).toBe("levels/prototype.md");
+    await readOrSetStage(name, "stable");
+    await store.edit(id, { status: "In Progress", finalSummary: "Open the notes page." });
+    const decision = { project: name, ticket: id, id: "look", agentRole: "owner", status: "open" } as StoredDecision;
+    const questions = [decision];
+    const actions = new Actions({ allDecisions: async () => questions } as never, {} as never, {} as never, {} as never, {} as never);
+    const accept = async () => {
+      await actions.accept(paseo, name, id);
+      await actions.acceptRunning(name, id);
+    };
+    const deliver = () => deliverCommand(
+      { store, trackerPath: tracker, ticket: id, evidenceFromChecks: false },
+      { cwd: repo, env: { PASEO_HOME: process.env.PASEO_HOME, TARO_PROJECT: name }, stdout: vi.fn(), stderr: vi.fn() },
+    );
+    const base = git("rev-parse", "main");
+    git("switch", "-q", "-c", branch);
+    const change = (title: string) => {
+      writeFileSync(join(repo, "index.html"), `<h1>${title}</h1>`);
+      git("add", "index.html");
+      git("commit", "-qm", title);
+    };
+    change("Notes");
+    expect(await deliver()).toBe(1);
+    const check = (result: string) => store.appendNote(id, `EVIDENCE 2026-01-01T00:00Z — prototype\ncheck: open notes — ${result}`);
+    await check("Notes heading");
+    expect(await deliver()).toBe(0);
+    expect(await step()).toBeNull();
+    await expect(accept()).rejects.toThrow(/waits on its question/);
+    questions.pop();
+    await actions.requestChanges(paseo, name, id, "Show local notes");
+    expect(await step()).toBe("levels/prototype.md");
+    change("Local notes");
+    await expect(accept()).rejects.toThrow(/EVIDENCE/);
+    expect(await deliver()).toBe(1);
+    await check("Local notes heading");
+    expect(await deliver()).toBe(0);
+    change("My local notes");
+    await accept();
+    expect((await store.read(id)).notes).toContain("moved to");
+    expect(git("rev-parse", "main")).toBe(base);
+    await check("My local notes heading");
+    expect(await deliver()).toBe(0);
+    git("switch", "-q", "main");
+    await accept();
+    expect(git("rev-parse", "main")).toBe(git("rev-parse", branch));
+    expect(await viewTicket(tracker, id)).toMatchObject({ stage: "prototype", status: "Done", implementationPlan: null });
+  });
+
+  it("restores Stable approval and review for sensitive scope discovered during a prototype", async () => {
+    const { project: name } = await project({ stage: "prototype" });
+    const { tracker } = await projectPaths(name);
+    const store = createTicketStore(tracker);
+    const { id } = await store.create({ title: "Mock checkout", status: "In Progress" });
+    async function gap() {
+      const detail = await viewTicket(tracker, id);
+      return buildGap({ ...detail, plan: detail.implementationPlan, criteria: 0, notes: detail.implementationNotes });
+    }
+    expect(await gap()).toBeNull();
+    await store.edit(id, { addLabels: ["risk"], appendNotes: ["MILESTONE 2026-01-01T00:00Z — Real payments requested"] });
+    expect(await gap()).toBe("no-plan");
+    await store.edit(id, { plan: "Charge a real card" });
+    expect(await gap()).toBe("no-approval");
+    await store.appendNote(id, "APPROVAL 2026-01-01T00:01Z — user approved");
+    expect(await gap()).toBeNull();
+    await store.edit(id, { status: "Reviewing" });
+    expect((await nextStepAnswer(name, id)).page).toBe("phases/review.md");
+    expect((await readOrSetStage(name)).stage).toBe("prototype");
+  });
+
   it("keeps the chosen stage for existing work, and lets New stable override setup", async () => {
     await project({ stage: "prototype" });
     await chooseStart(paseo, "notes-app", "existing");
@@ -302,10 +388,10 @@ describe("onboarding", () => {
         notify: true,
       },
     };
-    // A fresh project starts with no choice.
-    expect((await onboardProject(host, input)).config.start).toBeNull();
+    // A new project can pick its stage at setup. An older client omits it on a later save.
+    expect((await onboardProject(host, { ...input, settings: { ...input.settings, stage: "prototype" } })).config).toMatchObject({ stage: "prototype", start: null });
     await writeProjectConfig({ ...((await readProjectConfig("notes-app")) as ProjectConfig), start: "new" });
-    expect((await onboardProject(host, input)).config.start).toBe("new");
+    expect((await onboardProject(host, input)).config).toMatchObject({ stage: "prototype", start: "new" });
     expect((await readProjectConfig("notes-app"))?.start).toBe("new");
   }, 30_000);
 });

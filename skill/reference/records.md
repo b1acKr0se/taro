@@ -21,8 +21,7 @@ verdict: clean
 
 ## EVIDENCE
 
-One fact per line, the label in any case, the separator ` — ` (` -- ` and ` - ` also work). Accept is
-refused until the record is complete.
+One fact per line, the label in any case, the separator ` — ` (` -- ` and ` - ` also work). Accept is refused until the record is complete. Prototype needs only a fresh `check:` and result per delivery. Show screenshots during development (`levels/prototype.md`). The table describes Stable.
 
 | Line | Holds | Required |
 | --- | --- | --- |
