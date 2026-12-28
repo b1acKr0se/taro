@@ -14,7 +14,7 @@ their idea into one Shape ticket.
    as many as you need to cover these areas:
    - what it is and who it is for;
    - the main flows: what a user does, start to finish;
-   - look and feel;
+   - look and feel, such as an app or site whose look they like: the Shape owner turns it into mockups;
    - platform and technical constraints (where it runs, language, hosting, accounts);
    - what is out of scope.
    Shape each card's options by what the user said, and recommend one.
@@ -24,4 +24,4 @@ their idea into one Shape ticket.
    and never list them as questions for it.
 5. File one ticket "Shape <project>" labelled `shape`, with no `complexity-` label.
    Its description is `templates/shape-ticket.md`, filled with the answers in the user's words.
-6. Dispatch it as any ticket (`roles/manager.md`).
+6. Dispatch it as any ticket (`roles/manager.md`), on a top-tier model: its owner makes the mockups (`reference/model-tiers.md`).

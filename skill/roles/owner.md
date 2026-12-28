@@ -27,6 +27,7 @@ When the plugin stops you, holds a card or refuses an edit, follow its message; 
 1. **Read in.** View the ticket and check its EXECUTION record names you (`$PASEO_AGENT_ID`).
    If another live owner is recorded: stop and ask.
    If it reads Queued: set Planning. A later status stays: pick up from it.
+   If it is labelled `shape` or `spec-task`: follow `levels/shape.md` or `levels/spec-task.md` in place of steps 3 to 5.
 2. **Read the repository's own instructions** (AGENTS.md, CLAUDE.md, scoped ones): they outrank these pages.
 3. **Orient** in the relevant code only, about ten files at most: past that, asking is cheaper.
 4. **Ask** what the request leaves open that would change the implementation or what the user sees
@@ -44,7 +45,6 @@ When the plugin stops you, holds a card or refuses an edit, follow its message; 
 
    Anything touching contracts, money or fee math, auth, or stored data is at least medium.
    A bug with a clear cause and one correct fix that changes nothing else is trivial; any other is low or more.
-   If the ticket is labelled `shape` or `spec-task`: rate nothing; read `levels/shape.md` or `levels/spec-task.md`.
 
 ## Each step's page
 
