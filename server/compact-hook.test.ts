@@ -25,7 +25,7 @@ vi.mock("./supervision", () => ({
 }));
 
 // Git here must not see this machine's own ignore files (one may already ignore settings.local.json).
-process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+process.env.GIT_CONFIG_GLOBAL = join(scratch, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 process.env.XDG_CONFIG_HOME = join(scratch, "xdg");
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
