@@ -21,7 +21,7 @@ import { sourceOf, type ImageSource } from "./image-source";
 import { FullScreenModal, SafeArea } from "./safe-area";
 import { SPACE } from "./spacing";
 import { canCopyThumbnails, copyKey, copySizeFor, drawnUri, settledCopy, thumbnailCopy } from "./thumbnail-copy";
-import { naturalFrame, thumbnailFrame } from "./thumbnail-size";
+import { frameInRoom, naturalFrame, thumbnailFrame } from "./thumbnail-size";
 import { withAlpha } from "./tint";
 import { FONT_SIZE, lineHeightFor } from "./type-scale";
 import { captionOf, isFallbackCaption, viewerBarText } from "./viewer-bar";
@@ -170,7 +170,10 @@ export function ImageThumbnail({
   const { colors } = theme;
   const label = labelOf(alt);
   const fitted = natural ? naturalFrame(size) : thumbnailFrame(size, height, room);
-  const drawn = useThumbnailUri(source, uri, mimeType, size, fitted);
+  // The copy is made for the width the image draws at: the pane is never wider than the window.
+  const windowWidth = useWindowDimensions().width;
+  const copyFrame = useMemo(() => (natural ? frameInRoom(fitted, windowWidth) : fitted), [natural, fitted.width, fitted.height, windowWidth]);
+  const drawn = useThumbnailUri(source, uri, mimeType, size, copyFrame);
   const frame = {
     // Natural size keeps its shape when the pane is narrower than the image.
     ...(natural ? { aspectRatio: fitted.width / fitted.height } : { height: fitted.height }),

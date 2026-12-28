@@ -162,7 +162,7 @@ describe("copySizeFor", () => {
   const LARGE = { width: 1440, height: 900 };
 
   it("asks for a copy of a large image the daemon sent, where copies can be made", () => {
-    expect(copySizeFor("data:image/png;base64,AAA", LARGE, FRAME, true, 3)).toEqual({ width: 768, height: 480 });
+    expect(copySizeFor("data:image/png;base64,AAA", LARGE, FRAME, true, 3)).toEqual({ width: 512, height: 320 });
   });
 
   it("asks for none on the web, before the image or its size is known, for a web image, or for a small one", () => {

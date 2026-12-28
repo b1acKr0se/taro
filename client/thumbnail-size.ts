@@ -42,6 +42,18 @@ export function naturalFrame(size: FrameSize | null, maxWidth: number = MAX_IMAG
   return { width: natural.width * scale, height: natural.height * scale };
 }
 
+/**
+ * The frame an image really draws in: `frame` shrunk, in its own shape, to `room` wide (never enlarged). A copy sized for the 480 cap
+ * would hold more pixels than a narrower pane can show (TR-332).
+ */
+export function frameInRoom(frame: FrameSize, room: number): FrameSize {
+  if (room <= 0 || frame.width <= room) return frame;
+  return { width: room, height: (frame.height * room) / frame.width };
+}
+
+/** The densest copy made: at 480 layout units a third pixel per unit is not visible, and each ratio step costs a lot of memory (TR-332). */
+export const MAX_COPY_PIXEL_RATIO = 2;
+
 /** The width an image in the user's bubble may take: the bubble's share of the chat, less its padding and border on both sides. */
 export function bubbleImageRoom(chatWidth: number, paddingHorizontal: number, borderWidth: number): number {
   return Math.max(0, chatWidth * USER_BUBBLE_SHARE - 2 * (paddingHorizontal + borderWidth));
@@ -54,7 +66,8 @@ export function bubbleImageRoom(chatWidth: number, paddingHorizontal: number, bo
  */
 export function thumbnailCopySize(natural: FrameSize, frame: FrameSize, pixelRatio: number): FrameSize | null {
   if (natural.width <= 0 || natural.height <= 0 || frame.width <= 0 || frame.height <= 0) return null;
-  const scale = Math.max((frame.width * pixelRatio) / natural.width, (frame.height * pixelRatio) / natural.height);
+  const ratio = Math.min(pixelRatio, MAX_COPY_PIXEL_RATIO);
+  const scale = Math.max((frame.width * ratio) / natural.width, (frame.height * ratio) / natural.height);
   if (scale >= 1) return null;
   return { width: Math.max(1, Math.ceil(natural.width * scale)), height: Math.max(1, Math.ceil(natural.height * scale)) };
 }

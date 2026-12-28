@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bubbleImageRoom, MAX_IMAGE_HEIGHT, MAX_IMAGE_WIDTH, naturalFrame, MIN_FRAME_WIDTH, thumbnailCopySize, thumbnailFrame, UNKNOWN_ASPECT } from "./thumbnail-size";
+import { bubbleImageRoom, frameInRoom, MAX_IMAGE_HEIGHT, MAX_IMAGE_WIDTH, naturalFrame, MIN_FRAME_WIDTH, thumbnailCopySize, thumbnailFrame, UNKNOWN_ASPECT } from "./thumbnail-size";
 
 describe("thumbnailFrame", () => {
   it("shrinks a wide image to the bubble's room, keeping its shape", () => {
@@ -61,7 +61,7 @@ describe("thumbnailCopySize", () => {
   it("shrinks a large screenshot to the thumbnail's device pixels, in its own shape", () => {
     // A 1440 × 900 desktop shot in a 160-tall thumbnail, three device pixels a point.
     const frame = thumbnailFrame({ width: 1440, height: 900 }, 160);
-    expect(thumbnailCopySize({ width: 1440, height: 900 }, frame, 3)).toEqual({ width: 768, height: 480 });
+    expect(thumbnailCopySize({ width: 1440, height: 900 }, frame, 3)).toEqual({ width: 512, height: 320 });
   });
 
   it("covers a letterboxing frame on both sides: a very tall image fills its minimum width", () => {
@@ -80,8 +80,29 @@ describe("thumbnailCopySize", () => {
 
   it("makes no copy of an image already no larger than the thumbnail", () => {
     expect(thumbnailCopySize({ width: 480, height: 300 }, { width: 256, height: 160 }, 3)).toBeNull();
-    expect(thumbnailCopySize({ width: 768, height: 480 }, { width: 256, height: 160 }, 3)).toBeNull();
-    expect(thumbnailCopySize({ width: 769, height: 481 }, { width: 256, height: 160 }, 3)).not.toBeNull();
+    expect(thumbnailCopySize({ width: 512, height: 320 }, { width: 256, height: 160 }, 3)).toBeNull();
+    expect(thumbnailCopySize({ width: 513, height: 321 }, { width: 256, height: 160 }, 3)).not.toBeNull();
+  });
+
+  it("never makes a copy denser than two pixels a layout unit, however dense the screen (TR-332)", () => {
+    expect(thumbnailCopySize({ width: 3000, height: 3000 }, { width: 480, height: 480 }, 3)).toEqual({ width: 960, height: 960 });
+  });
+
+  it("holds less than half the pixels of the copy made at three pixels a unit for typical screenshots (TR-332)", () => {
+    for (const natural of [{ width: 1170, height: 2532 }, { width: 1600, height: 900 }, { width: 2880, height: 1800 }, { width: 1080, height: 1920 }]) {
+      const frame = naturalFrame(natural);
+      const copy = thumbnailCopySize(natural, frame, 3)!;
+      // The copy before the cap: the frame's own pixels at three a unit.
+      const scale = Math.max((frame.width * 3) / natural.width, (frame.height * 3) / natural.height);
+      expect(copy.width * copy.height).toBeLessThan((natural.width * scale * natural.height * scale) / 2);
+    }
+  });
+
+  it("sizes a copy for a pane narrower than the cap (TR-332)", () => {
+    const natural = { width: 1600, height: 900 };
+    expect(frameInRoom(naturalFrame(natural), 360)).toEqual({ width: 360, height: 202.5 });
+    expect(frameInRoom({ width: 200, height: 100 }, 360)).toEqual({ width: 200, height: 100 });
+    expect(thumbnailCopySize(natural, frameInRoom(naturalFrame(natural), 360), 3)).toEqual({ width: 720, height: 405 });
   });
 
   it("makes no copy for an empty image or frame", () => {
