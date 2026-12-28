@@ -7,8 +7,11 @@ import type { PhoneTab } from "./back-steps";
 
 export const START_TITLE = "How would you like to start?";
 export const START_SUBTITLE = "This repository is empty. You can change the stage later in Settings.";
-/** Shown over the no-manager line once Brand new was chosen while no manager ran. */
-export const TOLD_AT_START = "Brand new project: the manager starts asking about it as soon as it runs.";
+/** The manager reads the saved stage when it starts, even if it changed since the first choice. */
+export const TOLD_AT_START: Record<ProjectStage, string> = {
+  prototype: "New prototype selected. When the manager starts, you’ll brainstorm the first version together.",
+  stable: "New stable project selected. When the manager starts, you’ll discuss what to include in the spec.",
+};
 
 export type StartOption = ProjectStage | "existing";
 
@@ -36,7 +39,7 @@ export function phoneTabFor(askStart: boolean, tab: PhoneTab): PhoneTab {
 
 /**
  * Whether the no-manager pane says the manager will get the new-project message when it starts: only
- * while that is true, Brand new chosen with no ticket yet (`newProjectPending` on the summary).
+ * while that is true, a new project chosen with no ticket yet (`newProjectPending` on the summary).
  */
 export function waitsForManager(newProjectPending: boolean, managerRunning: boolean): boolean {
   return newProjectPending && !managerRunning;
@@ -51,7 +54,7 @@ export interface StartAnswer {
 
 /**
  * The line kept above the manager's chat after a press: the answer's own words when a running
- * manager could not be told (they say why), so that Brand new is not silent. None when it was told,
+ * manager could not be told (they say why). None when it was told,
  * for an existing project, or when no manager ran: the no-manager pane says so from the summary,
  * and the manager that starts next gets the message, so a kept line would go stale.
  */
