@@ -110,7 +110,10 @@ function keepPlan(plan: OpenPlan | null): void {
 export function TaroScreen({ theme, layout, params, navigation }: PluginScreenProps) {
   const projects = useProjects();
   const refresh = useRefreshProjects();
-  const list = projects.data?.projects ?? [];
+  const everyProject = projects.data?.projects ?? [];
+  // A hidden project has no tab and counts nowhere; Add a project lists it with Show.
+  const list = everyProject.filter((summary) => !summary.hidden);
+  const hiddenList = everyProject.filter((summary) => summary.hidden);
   const [selected, setSelected] = useState<string | null>(() => params.project ?? remembered.project);
   const [view, setView] = useState<View_>(() =>
     params.view === "setup" || params.view === "settings" || params.view === "inbox" ? params.view : remembered.view,
@@ -268,6 +271,11 @@ export function TaroScreen({ theme, layout, params, navigation }: PluginScreenPr
       <NewProject
         theme={theme}
         compact={layout.compact}
+        hidden={hiddenList.map((summary) => summary.config.project)}
+        onShown={(project) => {
+          refresh();
+          choose(project, "project");
+        }}
         onOpenProject={(project) => {
           resetNewProject();
           choose(project, "project");
@@ -293,6 +301,11 @@ export function TaroScreen({ theme, layout, params, navigation }: PluginScreenPr
         onDone={(project) => {
           refresh();
           choose(project, "project");
+        }}
+        onHidden={(project) => {
+          refresh();
+          const other = list.find((summary) => summary.config.project !== project);
+          choose(other?.config.project ?? null, other === undefined ? "setup" : "project");
         }}
         onCancel={() => choose(current.config.project, "project")}
       />

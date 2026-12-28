@@ -11,7 +11,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 
-import { checkOnboarding, launchManager, listPaseoProjects, onboardProject } from "../shared/contracts";
+import { checkOnboarding, hideProject, launchManager, listPaseoProjects, onboardProject } from "../shared/contracts";
 import {
   candidateDraft,
   filterCandidates,
@@ -30,6 +30,8 @@ import { creation, retryManager, startCreation, type CreationState } from "./pro
 import { PrerequisiteList, usePrerequisites } from "./prerequisite-list";
 import { ProjectSetup } from "./project-setup";
 import { useModels } from "./queries";
+import { ProjectAvatar } from "./project-tabs";
+import { useActions } from "./use-actions";
 import { ChoiceCards, Field, FormSection, TextField, TWO_COLUMN_MIN_WIDTH } from "./settings-form";
 import { SPACE } from "./spacing";
 import { FONT_SIZE, lineHeightFor } from "./type-scale";
@@ -66,11 +68,17 @@ export function returnToNewProject(error: string): void {
 export function NewProject({
   theme,
   compact,
+  hidden,
+  onShown,
   onOpenProject,
   onCreating,
 }: {
   theme: PluginTheme;
   compact: boolean;
+  /** The projects hidden from the tabs, listed with Show. */
+  hidden: readonly string[];
+  /** A hidden project was shown again. */
+  onShown: (project: string) => void;
   /** Opens a project already in Taro. */
   onOpenProject: (project: string) => void;
   /** Creating has started; the screen shows its progress. */
@@ -148,6 +156,8 @@ export function NewProject({
     <ProjectPicker
       theme={theme}
       compact={compact}
+      hidden={hidden}
+      onShown={onShown}
       listing={listing}
       search={search}
       onSearch={setSearch}
@@ -176,6 +186,8 @@ type Listing = UseQueryResult<{ projects: PaseoProjectCandidate[]; template: Set
 function ProjectPicker({
   theme,
   compact,
+  hidden,
+  onShown,
   listing,
   search,
   onSearch,
@@ -185,6 +197,8 @@ function ProjectPicker({
 }: {
   theme: PluginTheme;
   compact: boolean;
+  hidden: readonly string[];
+  onShown: (project: string) => void;
   listing: Listing;
   search: string;
   onSearch: (text: string) => void;
@@ -193,6 +207,9 @@ function ProjectPicker({
   onManual: () => void;
 }) {
   const prerequisites = usePrerequisites();
+  const unhide = useRpc(hideProject);
+  const presses = useActions();
+  const show = (project: string) => presses.press(`show-${project}`, () => unhide({ project, hidden: false }), { after: "hold", onSuccess: () => onShown(project) });
   // A check that failed stays listed once fixed, so it visibly turns green when the checks run again.
   const [flagged, setFlagged] = useState<ReadonlySet<string>>(() => new Set());
   const [width, setWidth] = useState(0);
@@ -220,7 +237,7 @@ function ProjectPicker({
         key={candidate.paseoProjectId}
         accessibilityRole="button"
         accessibilityLabel={inTaro === null ? `Add ${candidate.name}` : `Open ${inTaro}`}
-        onPress={() => (inTaro === null ? onPick(candidate) : onOpenProject(inTaro))}
+        onPress={() => (inTaro === null ? onPick(candidate) : hidden.includes(inTaro) ? show(inTaro) : onOpenProject(inTaro))}
         style={({ pressed }) => ({
           flexDirection: "row",
           alignItems: "center",
@@ -293,6 +310,25 @@ function ProjectPicker({
             : "Pick one of Paseo's projects. Taro gives it its own ticket tracker and a manager you talk to."}
         </Text>
       </View>
+
+      {hidden.length === 0 ? null : (
+        <FormSection theme={theme} icon="EyeOff" title="Hidden projects" description="These have no tab. Their tickets and agents carry on, and what waits on you stays out of the Inbox until you show them.">
+          <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface1, overflow: "hidden" }}>
+            {hidden.map((project, index) => (
+              <View
+                key={project}
+                style={{ flexDirection: "row", alignItems: "center", gap: SPACE.md, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.border }}
+              >
+                <ProjectAvatar name={project} size={28} />
+                <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: colors.foreground, fontSize: FONT_SIZE.body, fontWeight: "600" }}>
+                  {project}
+                </Text>
+                <IconButton theme={theme} icon="Eye" label="Show" accessibilityLabel={`Show ${project}`} showLabel disabled={presses.busy} state={presses.stateOf(`show-${project}`)} onPress={() => show(project)} />
+              </View>
+            ))}
+          </View>
+        </FormSection>
+      )}
 
       {failing.length === 0 ? null : (
         <FormSection theme={theme} icon="ListChecks" title="Before you start" description="Taro needs these on this machine.">

@@ -52,6 +52,7 @@ import {
   readMergeMethods,
   readProjectConfig as readProjectConfigRpc,
   readStandingOrders,
+  hideProject,
   reorderProjects,
   restartManager as restartManagerRpc,
   resumeManager as resumeManagerRpc,
@@ -66,6 +67,7 @@ import { inboxCount } from "./shared/board";
 import { askFromRequest } from "./shared/permission-asks";
 import { ProjectSettingsSchema } from "./shared/project";
 import { Actions } from "./server/actions";
+import { hiddenProjects, setProjectHidden } from "./server/hidden-projects";
 import { inTabOrder, saveTabOrder } from "./server/project-order";
 import { ChatQueue } from "./server/chat-queue";
 import { createCrashTrail } from "./server/crash-trail";
@@ -250,6 +252,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(listProjects, async (_input, { paseo }) => {
     keep(paseo);
     const configs = await inTabOrder(await listProjectConfigs());
+    const hidden = await hiddenProjects();
     const projects = await Promise.all(
       configs.map(async (config) => {
         const manager = await fetchLiveAgent(paseo, config.managerAgentId);
@@ -258,7 +261,7 @@ export default function contribute(server: PluginServerContext) {
         const trackerSyncProblem = config.trackerSync === "remote" ? trackers.syncProblem(config.project) : null;
         const needsYou = inboxCount(board, trackerSyncProblem !== null);
         const managerLastTurnEndedAt = manager === null ? null : ((await state.agent(manager.id))?.lastTurnEndedAt ?? null);
-        return { config, manager: manager === null ? null : agentBrief(manager), managerLastTurnEndedAt, trackerSyncProblem, needsYou };
+        return { config, manager: manager === null ? null : agentBrief(manager), managerLastTurnEndedAt, trackerSyncProblem, needsYou, hidden: hidden.has(config.project) };
       }),
     );
     return { taroHome: await taroHome(), projects };
@@ -266,6 +269,11 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(reorderProjects, async (input) => {
     await saveTabOrder(input.order);
+    return {};
+  });
+
+  server.handle(hideProject, async (input) => {
+    await setProjectHidden(input.project, input.hidden);
     return {};
   });
 

@@ -76,6 +76,8 @@ export const ProjectSummarySchema = z.object({
   trackerSyncProblem: TrackerSyncProblemSchema.nullable(),
   /** Cards in Needs you or Stalled, plus a paused ticket sync, for the sidebar badge and tabs. */
   needsYou: z.number().int(),
+  /** The user hid this project from the tabs: it has no tab, and its waiting items count nowhere. */
+  hidden: z.boolean().default(false),
 });
 export type ProjectSummary = z.infer<typeof ProjectSummarySchema>;
 
@@ -100,6 +102,13 @@ export type Prerequisite = z.infer<typeof PrerequisiteSchema>;
 export const reorderProjects = defineRpc({
   name: "taro.projects.reorder",
   input: z.object({ order: z.array(ProjectNameSchema).max(500) }),
+  output: Empty,
+});
+
+/** Hide a project from the tabs, or show it again; its tracker, tickets and agents are not touched. */
+export const hideProject = defineRpc({
+  name: "taro.projects.hide",
+  input: z.object({ project: ProjectNameSchema, hidden: z.boolean() }),
   output: Empty,
 });
 

@@ -12,7 +12,7 @@ export function TaroSidebarItem({ currentScreen, openScreen, theme }: PluginSide
   const projects = useProjects();
   // The sidebar row is drawn on every screen of the desktop app, so it is where a window listens.
   useNeedsYouNotifications();
-  const waiting = needsYouTotal(projects.data?.projects ?? []);
+  const waiting = needsYouTotal((projects.data?.projects ?? []).filter((summary) => !summary.hidden));
   return (
     <SidebarRow
       icon="ClipboardList"
