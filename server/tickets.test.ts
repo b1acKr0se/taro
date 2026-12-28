@@ -104,6 +104,7 @@ describe("viewTicket", () => {
     expect(await viewTicket(tracker, "NA-001")).toEqual({
       id: "NA-001",
       title: "Export notes",
+      stage: "stable",
       status: "In Progress",
       priority: "high",
       labels: ["complexity-low"],
