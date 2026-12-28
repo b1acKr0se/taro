@@ -112,6 +112,7 @@ export function onboardProject(paseo: PaseoApi, input: OnboardInput): Promise<{ 
 
     const config = await writeProjectConfig({
       ...settings,
+      stage: settings.stage ?? existing?.stage ?? "stable",
       trackerSync: await trackerSyncFor(repoRoot, settings.trackerSync),
       repoPath: repoRoot,
       schemaVersion: 1,

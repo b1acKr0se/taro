@@ -19,7 +19,7 @@ import { PlanAnswerKindSchema } from "./plan-changes";
 import { PULL_REQUEST_STATES } from "./pull-request-state";
 import { QueuedWaitSchema } from "./queued-wait";
 import { PaseoProjectCandidateSchema, SettingsTemplateSchema } from "./project-candidates";
-import { ProjectConfigSchema, ProjectNameSchema, ProjectSettingsSchema, ProjectStartSchema, ROLES, SUBAGENT_ROLES } from "./project";
+import { ProjectConfigSchema, ProjectNameSchema, ProjectSettingsSchema, ProjectStageSchema, ProjectStartSchema, ROLES, SUBAGENT_ROLES } from "./project";
 import { CrashReportSchema, DeviceSchema, LaunchIdSchema, TrailReportSchema } from "./crash-trail";
 import { AGENT_JOBS, AGENT_STATES, CARD_STATUSES, type TrackerAgent, type TrackerCard } from "./tracker-cards";
 import { BoardAlertSchema, HeadroomSchema } from "./recovery";
@@ -158,6 +158,13 @@ export const writeProjectSettings = defineRpc({
   output: z.object({ config: ProjectConfigSchema }),
 });
 
+/** A missing stage reads the setting. Only a user can change it. */
+export const projectStage = defineRpc({
+  name: "taro.project.stage",
+  input: z.object({ project: ProjectNameSchema, stage: ProjectStageSchema.optional(), caller: z.string().optional() }),
+  output: z.object({ project: ProjectNameSchema, stage: ProjectStageSchema }),
+});
+
 /**
  * The start question answered (Brand new project or Existing project): stored once, refused when
  * already chosen or the project has work. `told`: a brand new project's manager got the
@@ -166,7 +173,8 @@ export const writeProjectSettings = defineRpc({
  */
 export const chooseProjectStart = defineRpc({
   name: "taro.project.start",
-  input: z.object({ project: ProjectNameSchema, choice: ProjectStartSchema, caller: z.string().optional() }),
+  input: z.object({ project: ProjectNameSchema, choice: ProjectStartSchema, stage: ProjectStageSchema.optional(), caller: z.string().optional() })
+    .refine(({ choice, stage }) => choice === "new" || stage === undefined, "Existing project keeps the saved stage."),
   output: z.object({ told: z.boolean(), reason: z.string().optional(), message: z.string().optional() }),
 });
 

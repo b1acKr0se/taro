@@ -6,11 +6,11 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ProjectConfig } from "../shared/project";
+import { ProjectConfigSchema, type ProjectConfig } from "../shared/project";
 import type { PaseoApi } from "./host-types";
 import { managerPrompt, newProjectPending, resolveManager, tellManager } from "./manager";
 import { onboardProject } from "./onboard";
-import { asksStart, chooseStart, forgetStartAnswers, repositoryIsEmpty } from "./project-start";
+import { asksStart, chooseStart, forgetStartAnswers, readOrSetStage, repositoryIsEmpty } from "./project-start";
 import { projectPaths, readProjectConfig, writeProjectConfig } from "./projects";
 
 vi.mock("./manager", async (importOriginal) => ({
@@ -53,6 +53,7 @@ async function project(overrides: Partial<ProjectConfig> = {}): Promise<ProjectC
     managerAgentId: "",
     managerWorkspaceId: "",
     start: null,
+    stage: "stable",
     ...overrides,
   });
   mkdirSync(join((await projectPaths("notes-app")).tracker, "tickets"), { recursive: true });
@@ -154,6 +155,49 @@ describe("whether a project asks", () => {
 describe("choosing", () => {
   beforeEach(() => {
     git("commit", "-q", "--allow-empty", "-m", "start");
+  });
+
+  it("defaults legacy projects to stable and changes only the stage in either direction", async () => {
+    const original = await project();
+    const { stage, ...legacy } = original;
+    writeFileSync((await projectPaths(original.project)).config, JSON.stringify(legacy));
+    expect(await readOrSetStage(original.project)).toEqual({ project: original.project, stage: "stable" });
+    expect(ProjectConfigSchema.safeParse({ ...original, stage: "invalid" }).success).toBe(false);
+    await readOrSetStage(original.project, "prototype");
+    expect(await readProjectConfig(original.project)).toEqual({ ...original, stage: "prototype" });
+    await readOrSetStage(original.project, "stable");
+    expect(await readProjectConfig(original.project)).toEqual(original);
+  });
+
+  it("saves the prototype choice before notifying a manager, including a later launch", async () => {
+    await project();
+    const result = await chooseStart(paseo, "notes-app", "new", "prototype");
+    expect(result.told).toBe(true);
+    expect(await readProjectConfig("notes-app")).toMatchObject({ stage: "prototype", start: "new" });
+    expect(tellManagerMock.mock.calls[0]?.[2]).toContain("new prototype");
+    expect(await managerPrompt("notes-app", false, null)).toContain("new prototype");
+    await addTicket();
+    expect(await managerPrompt("notes-app", false, null)).not.toContain("new prototype");
+  });
+
+  it("keeps the chosen stage for existing work, and lets New stable override setup", async () => {
+    await project({ stage: "prototype" });
+    await chooseStart(paseo, "notes-app", "existing");
+    expect(await readProjectConfig("notes-app")).toMatchObject({ stage: "prototype", start: "existing" });
+    await project({ stage: "prototype" });
+    await chooseStart(paseo, "notes-app", "new", "stable");
+    expect(await readProjectConfig("notes-app")).toMatchObject({ stage: "stable", start: "new" });
+    expect(tellManagerMock.mock.calls[0]?.[2]).toContain("brand new project");
+  });
+
+  it("commits start and stage together on competing choices", async () => {
+    await project();
+    const results = await Promise.allSettled((["prototype", "stable"] as const).map((stage) => chooseStart(paseo, "notes-app", "new", stage)));
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const winner = results[0]?.status === "fulfilled" ? "prototype" : "stable";
+    expect(await readProjectConfig("notes-app")).toMatchObject({ stage: winner, start: "new" });
+    expect(tellManagerMock).toHaveBeenCalledTimes(1);
+    expect(tellManagerMock.mock.calls[0]?.[2]).toContain(winner === "prototype" ? "new prototype" : "brand new project");
   });
 
   it("start-new stores the choice and tells the manager", async () => {

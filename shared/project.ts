@@ -75,8 +75,13 @@ export const TrackerSyncSchema = z.enum(["local", "remote"]);
 export const MergeMethodSchema = z.enum(["merge", "rebase", "squash"]);
 export type MergeMethod = z.infer<typeof MergeMethodSchema>;
 
+export const ProjectStageSchema = z.enum(["stable", "prototype"]);
+export type ProjectStage = z.infer<typeof ProjectStageSchema>;
+
 /** What the user chooses when adding a project (and edits later in its settings). */
 export const ProjectSettingsSchema = z.object({
+  // An older client omits the field on save. Keep the project's choice in that case.
+  stage: ProjectStageSchema.optional(),
   repoPath: z.string().min(1),
   baseBranch: z.string().min(1),
   ticketPrefix: TicketPrefixSchema,
@@ -106,6 +111,7 @@ export const NO_MANAGER_RUNNING = "no manager running";
 
 /** `taro.json`: the settings plus what the daemon records about the project. */
 export const ProjectConfigSchema = ProjectSettingsSchema.extend({
+  stage: ProjectStageSchema.default("stable"),
   schemaVersion: z.literal(1),
   project: ProjectNameSchema,
   /** The real repository's Paseo project, where task owners' worktrees go. */

@@ -10,6 +10,7 @@ import {
   answerDecision,
   changeQueuedSpec,
   chooseProjectStart,
+  projectStage,
   closeRound,
   dismissManagerQuestion,
   pauseTicket,
@@ -108,6 +109,8 @@ describe("every button has a command that calls the same RPC with an input its c
       { key: "q1", label: null, text: "", answers: [{ header: "Layout", label: "Tabs", text: "" }, { header: "Sort", label: "Newest", text: "" }, { header: "Names", label: null, text: "per trade" }] },
     ],
     [["decision", "dismiss", "q1"], dismissManagerQuestion, { project: "notes-app", key: "q1" }],
+    [["project", "start-prototype"], chooseProjectStart, { project: "notes-app", choice: "new", stage: "prototype" }],
+    [["project", "start-stable"], chooseProjectStart, { project: "notes-app", choice: "new", stage: "stable" }],
     [["project", "start-new"], chooseProjectStart, { project: "notes-app", choice: "new" }],
     [["project", "start-existing", "--project", "other"], chooseProjectStart, { project: "other", choice: "existing" }],
   ];
@@ -123,6 +126,23 @@ describe("every button has a command that calls the same RPC with an input its c
       expect(requests[0]?.hello).toMatchObject({ clientType: "cli", auth: { kind: "localCredential", token: TOKEN } });
     });
   }
+});
+
+describe("taro project stage", () => {
+  it("reads, updates either way and identifies agent callers to the daemon", async () => {
+    const requests = stubDaemon(() => ({ output: { project: "notes-app", stage: "prototype" } }));
+    expect((await run(["project", "stage"])).stdout).toBe("prototype\n");
+    expect(JSON.parse((await run(["project", "stage", "prototype", "--json"])).stdout)).toEqual({ project: "notes-app", stage: "prototype" });
+    await run(["project", "stage", "stable"], { PASEO_AGENT_ID: "owner" });
+    expect(requests.map(({ method, input }) => [method, projectStage.input.parse(input)])).toEqual([
+      [projectStage.name, { project: "notes-app" }],
+      [projectStage.name, { project: "notes-app", stage: "prototype" }],
+      [projectStage.name, { project: "notes-app", stage: "stable", caller: "owner" }],
+    ]);
+    expect((await run(["project", "stage", "beta"])).code).toBe(2);
+    expect((await run(["project", "stage", "prototype", "stable"])).code).toBe(2);
+    expect(requests).toHaveLength(3);
+  });
 });
 
 describe("taro ticket accept", () => {

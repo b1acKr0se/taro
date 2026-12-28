@@ -6,11 +6,12 @@ import { phoneTabFor, START_CHOICES, startInput, startNotice, TOLD_AT_START, wai
 describe("the start question", () => {
   it("each choice sends its input", () => {
     expect(START_CHOICES.map((choice) => startInput("notes-app", choice.choice))).toEqual([
-      { project: "notes-app", choice: "new" },
+      { project: "notes-app", choice: "new", stage: "prototype" },
+      { project: "notes-app", choice: "new", stage: "stable" },
       { project: "notes-app", choice: "existing" },
     ]);
     for (const choice of START_CHOICES) expect(() => chooseProjectStart.input.parse(startInput("notes-app", choice.choice))).not.toThrow();
-    expect(START_CHOICES.map((choice) => choice.title)).toEqual(["Brand new project", "Existing project"]);
+    expect(START_CHOICES.map((choice) => choice.title)).toEqual(["New prototype", "New stable project", "Existing project"]);
   });
 
   it("phone opens on Manager while asking", () => {

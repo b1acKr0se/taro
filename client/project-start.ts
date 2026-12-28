@@ -2,28 +2,31 @@
  * The start question's words and moves, kept apart from React Native so vitest can read them:
  * what each choice says, the input each press sends, and the phone tab a project that asks opens on.
  */
-import { NO_MANAGER_RUNNING, type ProjectStart } from "../shared/project";
+import { NO_MANAGER_RUNNING, type ProjectStage, type ProjectStart } from "../shared/project";
 import type { PhoneTab } from "./back-steps";
 
-export const START_TITLE = "Is this a brand new project?";
-export const START_SUBTITLE = "This repository has no files yet.";
+export const START_TITLE = "How would you like to start?";
+export const START_SUBTITLE = "This repository is empty. You can change the stage later in Settings.";
 /** Shown over the no-manager line once Brand new was chosen while no manager ran. */
 export const TOLD_AT_START = "Brand new project: the manager starts asking about it as soon as it runs.";
 
+export type StartOption = ProjectStage | "existing";
+
 export interface StartChoice {
-  choice: ProjectStart;
+  choice: StartOption;
   title: string;
   description: string;
 }
 
 export const START_CHOICES: readonly StartChoice[] = [
-  { choice: "new", title: "Brand new project", description: "Work out what to build with you first, then build it task by task." },
-  { choice: "existing", title: "Existing project", description: "Go straight to the manager and tell it what you need." },
+  { choice: "prototype", title: "New prototype", description: "Brainstorm the idea, preview a mockup and build a version you can try. Sensitive work still uses Stable." },
+  { choice: "stable", title: "New stable project", description: "Approve a spec and mockups first. Build, test and review each task." },
+  { choice: "existing", title: "Existing project", description: "Go straight to the manager and keep the current stage." },
 ];
 
 /** The `taro.project.start` input a press sends. */
-export function startInput(project: string, choice: ProjectStart): { project: string; choice: ProjectStart } {
-  return { project, choice };
+export function startInput(project: string, choice: StartOption): { project: string; choice: ProjectStart; stage?: ProjectStage } {
+  return choice === "existing" ? { project, choice } : { project, choice: "new", stage: choice };
 }
 
 /** A project that asks opens on its Manager tab, where the question is, whichever tab was last shown. */

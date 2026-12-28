@@ -78,6 +78,7 @@ export const TEMPLATES = {
   stepShape: "messages/step-shape.md",
   stepSpecTask: "messages/step-spec-task.md",
   newProject: "messages/new-project.md",
+  newPrototype: "messages/new-prototype.md",
   permissionRules: "permission-rules.md",
 } as const;
 

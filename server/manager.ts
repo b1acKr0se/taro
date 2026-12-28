@@ -33,6 +33,7 @@ export async function projectValues(config: ProjectConfig): Promise<Record<strin
   const skill = await skillDirectory();
   return {
     project: config.project,
+    stage: config.stage,
     home: paths.home,
     repoPath: config.repoPath,
     baseBranch: config.baseBranch,
@@ -92,7 +93,7 @@ export async function newProjectPending(config: ProjectConfig): Promise<boolean>
 
 /** What a brand new project's manager is told: on the user's choice, and after its opening while the project has no tickets. */
 export async function newProjectMessage(config: ProjectConfig): Promise<string> {
-  return message(TEMPLATES.newProject, await projectValues(config));
+  return message(config.stage === "prototype" ? TEMPLATES.newPrototype : TEMPLATES.newProject, await projectValues(config));
 }
 
 /**

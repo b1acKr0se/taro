@@ -23,6 +23,7 @@ const config: ProjectConfig = {
   managerAgentId: "",
   managerWorkspaceId: "",
   start: null,
+  stage: "prototype",
   repoPath: "/home/you/code/sample-app",
   baseBranch: "develop",
   ticketPrefix: "SA",
@@ -52,6 +53,7 @@ describe("draftFrom and settingsFrom", () => {
   it("gives a new project the defaults and the default model", () => {
     const settings = settingsFrom(validNew({ ticketPrefix: " sa " }), "claude/opus");
     expect(settings).toMatchObject({
+      stage: "stable",
       baseBranch: "main",
       ticketPrefix: "SA",
       manager: { model: "claude/opus", thinking: "" },

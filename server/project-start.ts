@@ -4,11 +4,11 @@
  * new-project message (a manager not running gets it when it starts, `managerPrompt`); either
  * choice is stored in `taro.json` so the question never comes back.
  */
-import { NO_MANAGER_RUNNING, type ProjectConfig, type ProjectStart } from "../shared/project";
+import { NO_MANAGER_RUNNING, type ProjectConfig, type ProjectStage, type ProjectStart } from "../shared/project";
 import type { PaseoApi } from "./host-types";
-import { newProjectMessage, resolveManager, tellManager } from "./manager";
+import { newProjectMessage, resolveManager, tellManager, writeManagerInstructions } from "./manager";
 import { runCommand } from "./process";
-import { projectPaths, trackerHasTickets, updateProjectConfigIf } from "./projects";
+import { projectPaths, requireProjectConfig, trackerHasTickets, updateProjectConfig, updateProjectConfigIf } from "./projects";
 
 /** What git answers about a repository: empty (at most one commit, no files) or not; null when git failed. */
 export async function repositoryIsEmpty(repoPath: string): Promise<boolean | null> {
@@ -54,13 +54,19 @@ export async function asksStart(config: ProjectConfig): Promise<boolean> {
   }
 }
 
+export async function readOrSetStage(project: string, stage?: ProjectStage) {
+  const config = stage === undefined ? await requireProjectConfig(project) : await updateProjectConfig(project, { stage });
+  if (stage !== undefined) await writeManagerInstructions(config);
+  return { project, stage: config.stage };
+}
+
 const CHOICE_WORDS: Record<ProjectStart, string> = { new: "brand new project", existing: "existing project" };
 
 /**
  * The user's answer: stored under the config's lock only while the question still stands, so two
  * presses at once store one and send one message; then, for a brand new project, the manager is told.
  */
-export async function chooseStart(paseo: PaseoApi, project: string, choice: ProjectStart): Promise<{ told: boolean; reason?: string; message: string }> {
+export async function chooseStart(paseo: PaseoApi, project: string, choice: ProjectStart, stage?: ProjectStage): Promise<{ told: boolean; reason?: string; message: string }> {
   const config = await updateProjectConfigIf(
     project,
     async (current) => {
@@ -68,10 +74,11 @@ export async function chooseStart(paseo: PaseoApi, project: string, choice: Proj
       if (!(await asksStart(current))) return "This project already has work; nothing to choose.";
       return null;
     },
-    { start: choice },
+    { start: choice, ...(choice === "new" && stage !== undefined ? { stage } : {}) },
   );
   const stored = `${project} is a ${CHOICE_WORDS[choice]}.`;
   if (choice === "existing") return { told: false, message: stored };
+  if (stage !== undefined) await writeManagerInstructions(config);
   if ((await resolveManager(paseo, config)).agent === null) return { told: false, reason: NO_MANAGER_RUNNING, message: `${stored} The manager will get this when it starts.` };
   try {
     await tellManager(paseo, project, await newProjectMessage(config));

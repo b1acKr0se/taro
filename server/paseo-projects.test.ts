@@ -46,6 +46,7 @@ function config(project: string, repoPath: string, overrides: Partial<ProjectCon
     managerAgentId: "",
     managerWorkspaceId: "",
     start: null,
+    stage: "stable",
     repoPath,
     baseBranch: "main",
     ticketPrefix: "AB",
