@@ -36,6 +36,10 @@ vi.mock("./projects", () => ({
   readProjectConfig: vi.fn(async (project: string) => ({ managerAgentId: "agent-manager", managerWorkspaceId: "workspace-manager", notify: notifyIn[project] ?? true })),
 }));
 
+let hiddenIn = new Set<string>();
+
+vi.mock("./hidden-projects", () => ({ hiddenProjects: vi.fn(async () => hiddenIn) }));
+
 const NOW = Date.parse("2026-01-01T12:00:00Z");
 const paseo = {} as PaseoApi;
 const state = {} as PluginState;
@@ -64,6 +68,7 @@ beforeEach(async () => {
   await writeFile(join(home, "server-id"), "srv_test\n");
   boardAlerts = [];
   notifyIn = {};
+  hiddenIn = new Set();
   pushed = [];
 });
 
@@ -89,6 +94,17 @@ describe("Notifier and board alerts", () => {
         sound: "default",
       },
     ]);
+  });
+
+  it("keeps a hidden project quiet, and announces nothing old when it is shown again", async () => {
+    const taro = notifier();
+    await taro.check(paseo, state, "notes-app");
+    hiddenIn = new Set(["notes-app"]);
+    boardAlerts = [{ id: "manager-crashed", tickets: [], text: "The manager is stopped." }];
+    expect(await taro.check(paseo, state, "notes-app")).toBe(0);
+    hiddenIn = new Set();
+    expect(await taro.check(paseo, state, "notes-app")).toBe(0);
+    expect(pushed).toEqual([]);
   });
 
   it("announces the queued alert the queue check passes in, once while it is up", async () => {

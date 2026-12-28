@@ -17,6 +17,7 @@ import { freshEntries, HOST_SEEN, isHostEntry, needsYouEntries, SeenEntriesSchem
 import { loadBoard } from "./board";
 import { paseoHome, statePath } from "./data-dir";
 import { readJsonIfPresent, readTextIfPresent, writeJsonAtomically } from "./files";
+import { hiddenProjects } from "./hidden-projects";
 import type { PaseoApi } from "./host-types";
 import { readProjectConfig } from "./projects";
 import type { BoardAlert } from "../shared/recovery";
@@ -124,7 +125,8 @@ export class Notifier {
         config.managerWorkspaceId === "" ? null : config.managerWorkspaceId,
         config.managerAgentId === "" ? null : config.managerAgentId,
       );
-      return this.announce(project, entries, config.notify);
+      // A hidden project is kept seen but not announced, as with notifications switched off: showing it again announces nothing old.
+      return this.announce(project, entries, config.notify && !(await hiddenProjects()).has(project));
     });
   }
 

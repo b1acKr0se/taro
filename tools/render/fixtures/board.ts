@@ -22,6 +22,7 @@ export const SUMMARY = {
   needsYou: 0,
   askStart: false,
   newProjectPending: false,
+  hidden: false,
 };
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
