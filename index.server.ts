@@ -58,6 +58,7 @@ import {
   readMergeMethods,
   readProjectConfig as readProjectConfigRpc,
   readStandingOrders,
+  hideProject,
   reorderProjects,
   restartManager as restartManagerRpc,
   resumeManager as resumeManagerRpc,
@@ -72,9 +73,10 @@ import { inboxCount } from "./shared/board";
 import { ProjectSettingsSchema } from "./shared/project";
 import { isTrackerAgentId } from "./shared/state";
 import { Actions } from "./server/actions";
+import { hiddenProjects, setProjectHidden } from "./server/hidden-projects";
 import { createUnlabelledAgents } from "./server/unlabelled-agents";
 import type { BoardAlert } from "./shared/recovery";
-import { inTabOrder, saveTabOrder } from "./server/project-order";
+import { inTabOrder, saveVisibleTabOrder } from "./server/project-order";
 import { ChatQueue } from "./server/chat-queue";
 import { createCrashTrail } from "./server/crash-trail";
 import { backfillCosts, recordArchivedUsage } from "./server/cost-recording";
@@ -287,6 +289,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(listProjects, async (_input, { paseo }) => {
     keep(paseo);
     const configs = await inTabOrder(await listProjectConfigs());
+    const hidden = await hiddenProjects();
     const projects = await Promise.all(
       configs.map(async (config) => {
         const manager = await fetchLiveAgent(paseo, config.managerAgentId);
@@ -296,14 +299,19 @@ export default function contribute(server: PluginServerContext) {
         const needsYou = inboxCount(board, trackerSyncProblem !== null);
         const askStart = await asksStart(config);
         const newProjectPending = await newProjectPendingFor(config);
-        return { config, manager: manager === null ? null : agentBrief(manager), trackerSyncProblem, needsYou, askStart, newProjectPending };
+        return { config, manager: manager === null ? null : agentBrief(manager), trackerSyncProblem, needsYou, askStart, newProjectPending, hidden: hidden.has(config.project) };
       }),
     );
     return { taroHome: await taroHome(), projects };
   });
 
   server.handle(reorderProjects, async (input) => {
-    await saveTabOrder(input.order);
+    await saveVisibleTabOrder(await listProjectConfigs(), await hiddenProjects(), input.order);
+    return {};
+  });
+
+  server.handle(hideProject, async (input) => {
+    await setProjectHidden(input.project, input.hidden);
     return {};
   });
 

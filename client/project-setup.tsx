@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 
 import {
+  hideProject,
   launchManager,
   listModels,
   readMergeMethods,
@@ -57,6 +58,7 @@ export function ProjectSetup({
   error = null,
   onCreate,
   onDone,
+  onHidden,
   onCancel,
   hasRemote = null,
 }: {
@@ -75,6 +77,8 @@ export function ProjectSetup({
   onCreate?: (draft: SetupDraft) => Promise<SetupProblems | null>;
   /** After saving an existing project's settings. */
   onDone?: (project: string) => void;
+  /** After the project was hidden from the tabs. */
+  onHidden?: (project: string) => void;
   /** Leaves without saving; null when there is nowhere to go back to (no project yet). */
   onCancel: (() => void) | null;
 }) {
@@ -86,6 +90,7 @@ export function ProjectSetup({
   const launch = useRpc(launchManager);
   const restart = useRpc(restartManager);
   const resume = useRpc(resumeManager);
+  const hide = useRpc(hideProject);
   const refreshProjects = useRefreshProjects();
   // A failed resume is said beside the buttons, where Start a fresh manager is (TR-072).
   const [managerFailure, setManagerFailure] = useState<string | null>(null);
@@ -185,6 +190,15 @@ export function ProjectSetup({
       },
       { success: "Saved.", onSuccess: () => onDone?.(existing.project) },
     );
+  }
+
+  function hideThisProject(): void {
+    if (existing === null) return;
+    presses.press("hide", () => hide({ project: existing.project, hidden: true }), {
+      success: `${existing.project} is hidden. Show it again from Add a project.`,
+      after: "hold",
+      onSuccess: () => onHidden?.(existing.project),
+    });
   }
 
   function managerAction(kind: ManagerActionKind): void {
@@ -490,6 +504,19 @@ export function ProjectSetup({
               ))}
             </View>
             {managerFailure === null ? null : <Text style={[muted, { color: colors.statusDanger }]}>{managerFailure}</Text>}
+          </FormSection>
+        )}
+
+        {existing === null || onHidden === undefined ? null : (
+          <FormSection
+            theme={theme}
+            icon="EyeOff"
+            title="Visibility"
+            description="Take this project off the tabs. Its tickets, tracker and running agents stay as they are, and its waiting items stop counting in the Inbox and the sidebar badge. Show it again from Add a project."
+          >
+            <View style={{ flexDirection: "row" }}>
+              <IconButton theme={theme} icon="EyeOff" label="Hide project" showLabel grow={!wide} disabled={busy} state={presses.stateOf("hide")} onPress={hideThisProject} />
+            </View>
           </FormSection>
         )}
 

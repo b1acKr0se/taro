@@ -298,7 +298,7 @@ export const COMPONENTS: Record<string, Mountable> = {
         { paseoProjectId: "prj_shop", name: "shop", repoPath: "/home/user/code/shop", isGitRepository: true, remoteUrl: "git@github.com:acme/shop.git", defaultBranch: "main", lastActiveAt: "2026-12-20T10:00:00Z", taroProject: null },
       ];
       return {
-        element: <NewProject theme={THEMES[theme]} compact={false} onOpenProject={() => {}} onCreating={() => {}} />,
+        element: <NewProject theme={THEMES[theme]} compact={false} hidden={[]} onShown={() => {}} onOpenProject={() => {}} onCreating={() => {}} />,
         rpc: {
           "taro.paseo-projects.list": () => ({ projects: fixture === "git-only" ? projects.slice(1) : projects, template: null, takenPrefixes: [] }),
           "taro.models.list": () => ({ models: [{ id: "claude/claude-opus-5-5", label: "Claude Opus 5.5", modelLabel: "Opus 5.5", thinkingOptions: [], defaultThinking: "" }] }),
