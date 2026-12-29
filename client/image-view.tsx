@@ -12,7 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Image, PanResponder, PixelRatio, Platform, Text, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 
-import { readImageRpc } from "../shared/contracts";
+import { readImageRpc, readImageSizeRpc } from "../shared/contracts";
 import { COMPOSER_WIDE_WIDTH } from "./composer-height";
 import { watchFullScreen } from "./desktop-window";
 import { ErrorBoundary } from "./error-boundary";
@@ -74,6 +74,29 @@ function useImageUri(source: ImageSource): { uri: string | null | undefined; mim
   if (source.kind === "none" || query.isError) return { uri: null, mimeType: "", size: null };
   if (query.data === undefined) return { uri: undefined, mimeType: "", size: null };
   return { uri, mimeType: image?.mimeType ?? "", size };
+}
+
+/**
+ * The size of a local image from its file's first bytes (TR-334): it comes long before the whole file does, so the
+ * thumbnail's frame is its final shape while the pixels load and the rows below it do not move. `settled` is
+ * false while the question is open.
+ */
+function useHeaderSize(source: ImageSource): { size: Size | null; settled: boolean } {
+  const readSize = useRpc(readImageSizeRpc);
+  const path = source.kind === "local" ? source.path : "";
+  const query = useQuery({
+    queryKey: ["taro", "image-size", path] as const,
+    queryFn: () => readSize({ path }),
+    enabled: source.kind === "local",
+    // A file's size does not change under its name; kept for the session so a revisit starts at the final shape.
+    staleTime: Infinity,
+    retry: 1,
+  });
+  const found = query.data?.size ?? null;
+  const width = found?.width;
+  const height = found?.height;
+  const size = useMemo(() => (width === undefined || height === undefined ? null : { width, height }), [width, height]);
+  return { size, settled: source.kind !== "local" || query.isSuccess || query.isError };
 }
 
 /**
@@ -165,7 +188,9 @@ export function ImageThumbnail({
 }) {
   const kind = useMemo(() => sourceOf(source), [source]);
   const { uri, mimeType, size: sent } = useImageUri(kind);
-  const size = useImageSize(uri, sent);
+  const header = useHeaderSize(kind);
+  // Measuring decodes the image whole on Android: only when neither the file's header nor the daemon gave a size.
+  const size = useImageSize(header.settled ? uri : undefined, sent ?? header.size);
   const [open, setOpen] = useState(false);
   const { colors } = theme;
   const label = labelOf(alt);

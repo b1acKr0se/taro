@@ -648,6 +648,13 @@ export const readImageRpc = defineRpc({
   output: z.object({ image: z.object({ mimeType: z.string(), data: z.string(), width: z.number().int().positive().optional(), height: z.number().int().positive().optional() }).nullable() }),
 });
 
+/** An image's size in pixels from its file's first bytes (TR-334), so a chat reserves its space before the image arrives; null when unknown or not servable. */
+export const readImageSizeRpc = defineRpc({
+  name: "taro.image.size",
+  input: z.object({ path: z.string() }),
+  output: z.object({ size: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }).nullable() }),
+});
+
 export const SentImagesMessageSchema = z.object({
   /** The message's words as Paseo's timeline has them. */
   text: z.string(),

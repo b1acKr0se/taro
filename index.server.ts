@@ -55,6 +55,7 @@ import {
   onboardProject as onboardProjectRpc,
   pollNotifications,
   readImageRpc,
+  readImageSizeRpc,
   readMergeMethods,
   readProjectConfig as readProjectConfigRpc,
   readStandingOrders,
@@ -103,7 +104,7 @@ import { onboardProject, onboardingProblems } from "./server/onboard";
 import { asksStart, chooseStart, readOrSetStage } from "./server/project-start";
 import { listPaseoProjects, settingsTemplate } from "./server/paseo-projects";
 import { countPermissionWait, onPermissionRequested } from "./server/permission-triage";
-import { readImage } from "./server/images";
+import { readImage, readImageSize } from "./server/images";
 import { Notifier } from "./server/notifications";
 import { allowedMergeMethods } from "./server/merge-methods";
 import { checkPrerequisites } from "./server/prerequisites";
@@ -520,6 +521,7 @@ export default function contribute(server: PluginServerContext) {
   });
 
   server.handle(readImageRpc, async ({ path }) => ({ image: await readImage(path) }));
+  server.handle(readImageSizeRpc, async ({ path }) => ({ size: await readImageSize(path) }));
   server.handle(listSentImages, async ({ agentId }, { paseo }) => ({ messages: await sentImagesOf(paseo, agentId) }));
   server.handle(listAgentCommands, async ({ agentId }, { paseo }) => agentCommands(paseo, agentId));
   server.handle(listProjectFiles, async ({ project, agentId }, { paseo }) => projectFiles(paseo, project, agentId));
