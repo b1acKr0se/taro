@@ -4,7 +4,7 @@
  * images an agent read, the system tmp directory, where agents keep the scratch images they
  * view, and `/mnt/data`, where Codex agents write what they present — so a chat cannot be used to read any other file.
  */
-import { readdir, realpath, stat, readFile } from "node:fs/promises";
+import { open, readdir, realpath, stat, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,8 +87,8 @@ async function allowedRoots(roots: ImageRoots): Promise<string[]> {
   return resolved.filter((root): root is string => root !== null);
 }
 
-/** The image at `source`, base64 with its size in pixels when its header shows it (TR-164), or null when it is not an image Taro may serve. */
-export async function readImage(source: string, roots: ImageRoots = defaultImageRoots()): Promise<ServedImage | null> {
+/** The real path of the image at `source` when Taro may serve it (an image type, inside an allowed root), else null. */
+async function servablePath(source: string, roots: ImageRoots): Promise<{ real: string; mimeType: string } | null> {
   const path = localPathOf(source);
   if (path === null) return null;
   const mimeType = mimeTypeFor(path);
@@ -97,12 +97,45 @@ export async function readImage(source: string, roots: ImageRoots = defaultImage
   if (real === null || mimeTypeFor(real) === null) return null;
   const allowed = await allowedRoots(roots);
   if (!allowed.some((root) => isInside(root, real))) return null;
+  return { real, mimeType };
+}
+
+/** The image at `source`, base64 with its size in pixels when its header shows it (TR-164), or null when it is not an image Taro may serve. */
+export async function readImage(source: string, roots: ImageRoots = defaultImageRoots()): Promise<ServedImage | null> {
+  const found = await servablePath(source, roots);
+  if (found === null) return null;
   try {
-    const info = await stat(real);
+    const info = await stat(found.real);
     if (!info.isFile() || info.size > MAX_IMAGE_BYTES) return null;
-    const bytes = await readFile(real);
+    const bytes = await readFile(found.real);
     const size = imagePixelSize(bytes);
-    return { mimeType, data: bytes.toString("base64"), ...(size === null ? {} : size) };
+    return { mimeType: found.mimeType, data: bytes.toString("base64"), ...(size === null ? {} : size) };
+  } catch {
+    return null;
+  }
+}
+
+/** How much of a file is read to find its size: a JPEG's size can follow a large EXIF or thumbnail block. */
+export const SIZE_HEADER_BYTES = 256 * 1024;
+
+/**
+ * The image's size in pixels from the start of its file alone (TR-334), so the chat can reserve each
+ * image's space before the whole file has crossed the wire; null when it may not be served or its header shows no size.
+ */
+export async function readImageSize(source: string, roots: ImageRoots = defaultImageRoots()): Promise<{ width: number; height: number } | null> {
+  const found = await servablePath(source, roots);
+  if (found === null) return null;
+  try {
+    const info = await stat(found.real);
+    if (!info.isFile() || info.size > MAX_IMAGE_BYTES) return null;
+    const handle = await open(found.real, "r");
+    try {
+      const buffer = Buffer.alloc(Math.min(info.size, SIZE_HEADER_BYTES));
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      return imagePixelSize(buffer.subarray(0, bytesRead));
+    } finally {
+      await handle.close();
+    }
   } catch {
     return null;
   }

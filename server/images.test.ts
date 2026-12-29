@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { MAX_IMAGE_BYTES, localPathOf, readImage, type ImageRoots } from "./images";
+import { MAX_IMAGE_BYTES, localPathOf, readImage, readImageSize, SIZE_HEADER_BYTES, type ImageRoots } from "./images";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -121,5 +121,34 @@ describe("readImage", () => {
     const uri = pathToFileURL(join(attachments, "a shot é.png")).href;
     expect(uri).toContain("%20");
     expect((await readImage(uri, roots))?.mimeType).toBe("image/png");
+  });
+});
+
+describe("readImageSize", () => {
+  function pngOf(width: number, height: number, extra = 0): Buffer {
+    const header = Buffer.alloc(24 + extra);
+    PNG.copy(header, 0, 0, 8);
+    header.writeUInt32BE(width, 16);
+    header.writeUInt32BE(height, 20);
+    return header;
+  }
+
+  it("gives the size the full read gives, from the file's start alone", async () => {
+    const path = join(evidence, "big.png");
+    // Far longer than the header read: only its first bytes can have been looked at.
+    await writeFile(path, pngOf(1440, 900, SIZE_HEADER_BYTES * 4));
+    expect(await readImageSize(path, roots)).toEqual({ width: 1440, height: 900 });
+    const full = await readImage(path, roots);
+    expect(full).toMatchObject({ width: 1440, height: 900 });
+  });
+
+  it("is null for a header with no size, a missing file, a non-image and a path outside the allowed folders", async () => {
+    await writeFile(join(evidence, "shot.png"), PNG);
+    expect(await readImageSize(join(evidence, "shot.png"), roots)).toBeNull();
+    expect(await readImageSize(join(evidence, "missing.png"), roots)).toBeNull();
+    await writeFile(join(evidence, "notes.txt"), "text");
+    expect(await readImageSize(join(evidence, "notes.txt"), roots)).toBeNull();
+    await writeFile(join(outside, "secret.png"), pngOf(10, 10));
+    expect(await readImageSize(join(outside, "secret.png"), roots)).toBeNull();
   });
 });
