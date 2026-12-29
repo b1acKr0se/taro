@@ -53,13 +53,14 @@ const THUMBNAIL_HEIGHT = 160;
 const CAPTION_MIN_WIDTH = 120;
 
 /** The image as a URI the `Image` component can draw: undefined while loading, null when it cannot be had; with its size when the daemon read it from the file (TR-164). */
-function useImageUri(source: ImageSource): { uri: string | null | undefined; mimeType: string; size: Size | null } {
+function useImageUri(source: ImageSource, ready: boolean): { uri: string | null | undefined; mimeType: string; size: Size | null } {
   const read = useRpc(readImageRpc);
   const path = source.kind === "local" ? source.path : "";
   const query = useQuery({
     queryKey: ["taro", "image", path] as const,
     queryFn: () => read({ path }),
-    enabled: source.kind === "local",
+    // Only once the size is known (TR-334): a multi-megabyte reply ahead of the small size replies on the one connection would hold the rows at their stand-in shape.
+    enabled: source.kind === "local" && ready,
     // An image file does not change under its name: evidence and sent images are written once.
     staleTime: Infinity,
     retry: 1,
@@ -187,8 +188,8 @@ export function ImageThumbnail({
   index?: number;
 }) {
   const kind = useMemo(() => sourceOf(source), [source]);
-  const { uri, mimeType, size: sent } = useImageUri(kind);
   const header = useHeaderSize(kind);
+  const { uri, mimeType, size: sent } = useImageUri(kind, header.settled);
   // Measuring decodes the image whole on Android: only when neither the file's header nor the daemon gave a size.
   const size = useImageSize(header.settled ? uri : undefined, sent ?? header.size);
   const [open, setOpen] = useState(false);
@@ -351,7 +352,7 @@ function GalleryPage({
   onClose: () => void;
 }) {
   const kind = useMemo(() => sourceOf(image.source), [image.source]);
-  const { uri, size: sent } = useImageUri(kind);
+  const { uri, size: sent } = useImageUri(kind, true);
   const natural = useImageSize(uri, sent);
   const label = labelOf(image.alt);
   const bar = viewerBarText({ title: image.title, alt: image.alt, index, count });
