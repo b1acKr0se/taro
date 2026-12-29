@@ -1,5 +1,5 @@
 /**
- * "Is this a brand new project?", drawn in the manager's place (the left pane, or the Manager tab
+ * "How would you like to start?", drawn in the manager's place (the left pane, or the Manager tab
  * on a phone) while an empty project has no choice stored; its words and moves are in
  * `project-start.ts`. A press stores the answer; the refreshed project list then shows the
  * manager's chat.
@@ -10,11 +10,10 @@ import { useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 
 import { chooseProjectStart } from "../shared/contracts";
-import type { ProjectStart } from "../shared/project";
 import { Pressable } from "./focus";
 import { keptMap } from "./kept";
 import { errorText } from "./format";
-import { START_CHOICES, START_SUBTITLE, START_TITLE, startInput, startNotice } from "./project-start";
+import { START_CHOICES, START_SUBTITLE, START_TITLE, startInput, startNotice, type StartOption } from "./project-start";
 import { useRefreshProjects } from "./queries";
 import { paneGutter, SPACE } from "./spacing";
 import { FONT_SIZE, lineHeightFor } from "./type-scale";
@@ -28,16 +27,17 @@ export const startNotices = keptMap<string, string>(globalThis, "start-notices.v
 export function StartQuestion({ project, theme, compact, onChosen }: { project: string; theme: PluginTheme; compact: boolean; onChosen: () => void }) {
   const choose = useRpc(chooseProjectStart);
   const refreshProjects = useRefreshProjects();
-  const [sending, setSending] = useState<ProjectStart | null>(null);
+  const [sending, setSending] = useState<StartOption | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  function press(choice: ProjectStart): void {
+  function press(choice: StartOption): void {
     if (sending !== null) return;
     setSending(choice);
     setError(null);
-    choose(startInput(project, choice))
+    const input = startInput(project, choice);
+    choose(input)
       .then((answer) => {
-        const notice = startNotice(choice, answer);
+        const notice = startNotice(input.choice, answer);
         if (notice === null) startNotices.delete(project);
         else startNotices.set(project, notice);
         refreshProjects();

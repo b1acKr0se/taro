@@ -43,7 +43,7 @@ function parent(subtasks: { id: string; title: string; status: string; labels?: 
 beforeEach(() => {
   vi.mocked(listTickets).mockReset();
   vi.mocked(viewTicket).mockReset();
-  vi.mocked(childRecords).mockReset().mockImplementation(async (_tracker, id) => ({ id, status: "Done", labels: [], notes: null }));
+  vi.mocked(childRecords).mockReset().mockImplementation(async (_tracker, id) => ({ id, status: "Done", labels: [], stage: "stable", implementationNotes: null }));
   vi.mocked(projectAgents).mockReset().mockResolvedValue([]);
   config.value = null;
   template.present = false;
@@ -79,7 +79,7 @@ describe("loadTicketDetail children", () => {
     vi.mocked(childRecords).mockImplementation(async (_tracker, id) => {
       const found = notes[id];
       if (found === undefined) throw new Error(`${id} not found`);
-      return { id, status: "Done", labels: [], notes: found };
+      return { id, status: "Done", labels: [], stage: "stable", implementationNotes: found };
     });
     const detail = await loadTicketDetail({} as PaseoApi, "notes", "NA-1");
     const [csv, json, pdf] = detail.children;

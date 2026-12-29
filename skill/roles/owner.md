@@ -13,7 +13,7 @@ Before your first command read only SKILL.md, this page, `reference/shell.md` an
 
 When the plugin stops you, holds a card or refuses an edit, follow its message; never work around it.
 
-- Above low, build only after the plan's approval: the plugin records NO-PLAN or NO-APPROVAL and stops you.
+- In Stable above low, build only after the plan's approval: the plugin records NO-PLAN or NO-APPROVAL and stops you.
 - Keep one question card open at a time: the plugin holds back a second.
 - Before approval, end the turn on each question: the plugin makes it blocking.
 - After approval, ask again or block only with `surprise:` ("After approval").
@@ -27,6 +27,7 @@ When the plugin stops you, holds a card or refuses an edit, follow its message; 
 1. **Read in.** View the ticket and check its EXECUTION record names you (`$PASEO_AGENT_ID`).
    If another live owner is recorded: stop and ask.
    If it reads Queued: set Planning. A later status stays: pick up from it.
+   Use the ticket's Stage even after project changes. For `prototype`, follow `levels/prototype.md` after step 2 instead of steps 3–5, including on revisions.
    If it is labelled `shape` or `spec-task`: follow `levels/shape.md` or `levels/spec-task.md` in place of steps 3 to 5.
 2. **Read the repository's own instructions** (AGENTS.md, CLAUDE.md, scoped ones): they outrank these pages.
 3. **Orient** in the relevant code only, about ten files at most: past that, asking is cheaper.

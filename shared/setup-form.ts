@@ -2,9 +2,10 @@
  * The add-project and project-settings form's state, apart from the page that draws it: the draft
  * the fields edit, the settings it saves, and the checks shown under each field (TR-019).
  */
-import { ProjectNameSchema, TicketPrefixSchema, type MergeMethod, type ProjectConfig, type ProjectSettings } from "./project";
+import { ProjectNameSchema, TicketPrefixSchema, type MergeMethod, type ProjectConfig, type ProjectSettings, type ProjectStage } from "./project";
 
 export interface SetupDraft {
+  stage: ProjectStage;
   project: string;
   repoPath: string;
   baseBranch: string;
@@ -32,6 +33,7 @@ export const MAX_PARALLEL_OWNERS = 20;
 /** A new project's model fields start empty and take the default once the model list arrives. */
 export function draftFrom(config: ProjectConfig | null): SetupDraft {
   return {
+    stage: config?.stage ?? "stable",
     project: config?.project ?? "",
     repoPath: config?.repoPath ?? "",
     baseBranch: config?.baseBranch ?? "main",
@@ -62,6 +64,7 @@ export function parseCount(text: string): number | null {
 
 export function settingsFrom(draft: SetupDraft, defaultModel: string): ProjectSettings {
   return {
+    stage: draft.stage,
     repoPath: draft.repoPath.trim(),
     baseBranch: draft.baseBranch.trim(),
     ticketPrefix: draft.ticketPrefix.trim().toUpperCase(),

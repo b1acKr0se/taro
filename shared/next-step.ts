@@ -4,13 +4,15 @@
  * the common page and its level's page up front; each later phase's page comes when the phase starts,
  * filled with the ticket's facts.
  *
- * Phases, newest first: Accept handed over → accept; the round's review recorded clean → delivery;
+ * Prototype uses one page until Accept. Stable phases, newest first:
+ * Accept handed over → accept; the round's review recorded clean → delivery;
  * Reviewing, or every child Done → review (medium and high); the round's plan approved → build
  * (medium and high); a `complexity-` label → its level's page. No label: nothing yet (the owner rates first).
  * A reopened round (above 1) is worked as low, as an investigation that changes no code (roles/owner.md),
  * whatever the first round was rated; so is an investigation rated medium or high: light's page, its
  * own check, then the delivery.
  */
+import type { ProjectStage } from "./workflow-stage";
 import { acceptHandoffOpen } from "./accept-stall";
 import { planAnswerRecords, workApproved } from "./approval-gate";
 import { executionBranch, roundRecords, wholeRoundRecords } from "./execution";
@@ -21,6 +23,7 @@ import { isInvestigation, isLightLevel, isShape, isSpecTask, type Level, ticketL
 export { type Level, ticketLevel } from "./ticket-level";
 
 export const STEP_PAGES = {
+  prototype: "levels/prototype.md",
   light: "levels/light.md",
   shape: "levels/shape.md",
   specTask: "levels/spec-task.md",
@@ -43,6 +46,7 @@ export interface StepChild {
 
 /** What the picker reads of a ticket; the delivery gaps are computed by the caller, as Accept computes them. */
 export interface StepTicket {
+  stage?: ProjectStage | undefined;
   id: string;
   status: string;
   labels: readonly string[];
@@ -140,8 +144,17 @@ function pickStep(ticket: StepTicket): Step | null {
   if (FINISHED.has(ticket.status)) return null;
   const shape = isShape(ticket.labels);
   const rated: Level | null = ticketLevel(ticket.labels);
-  if (rated === null && !shape) return null;
   const round = reopenRound(ticket.notes);
+  // Prototypes have one build-and-deliver page, even before a complexity rating.
+  if (ticket.stage === "prototype" && round === 1 && !shape && !isInvestigation(ticket.labels)) {
+    const facts = { ticket: ticket.id, round: String(round) };
+    if (ticket.status === "Awaiting acceptance") {
+      if (acceptHandoffOpen(ticket.notes)) return { page: STEP_PAGES.accept, facts };
+      if (ticket.deliveryGaps.length === 0) return null;
+    }
+    return { page: STEP_PAGES.prototype, facts };
+  }
+  if (rated === null && !shape) return null;
   const reopened = round > 1;
   const asLow = reopened || isInvestigation(ticket.labels);
   const level: Level = asLow || rated === null ? "low" : rated;

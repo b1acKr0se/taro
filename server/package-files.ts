@@ -70,6 +70,7 @@ export const TEMPLATES = {
   deliveryMissing: "messages/delivery-missing.md",
   acceptUnfinished: "messages/accept-unfinished.md",
   permissionDenied: "messages/permission-denied.md",
+  stepPrototype: "messages/step-prototype.md",
   stepLevel: "messages/step-level.md",
   stepBuild: "messages/step-build.md",
   stepReview: "messages/step-review.md",
@@ -78,6 +79,7 @@ export const TEMPLATES = {
   stepShape: "messages/step-shape.md",
   stepSpecTask: "messages/step-spec-task.md",
   newProject: "messages/new-project.md",
+  newPrototype: "messages/new-prototype.md",
   permissionRules: "permission-rules.md",
 } as const;
 

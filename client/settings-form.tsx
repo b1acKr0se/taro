@@ -9,6 +9,7 @@ import { Icon, Modal } from "@getpaseo/plugin/client/react-native";
 import { useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 
+import type { ProjectStage } from "../shared/project";
 import { addableModelGroups, type PickerOption } from "../shared/model-picker";
 import { choiceContentOpacity, choiceListStyle, choiceRowStyle, chosenChipColors, radioStyle } from "./choice-style";
 import { Pressable, TextInput } from "./focus";
@@ -126,6 +127,28 @@ export function Field({
         )}
       </View>
     </View>
+  );
+}
+
+/** The same choice in quick setup, the full form and an existing project's settings. */
+export function StageField({ theme, wide, value, onChange }: {
+  theme: PluginTheme;
+  wide: boolean;
+  value: ProjectStage;
+  onChange: (value: ProjectStage) => void;
+}) {
+  return (
+    <Field theme={theme} wide={wide} label="Stage" hint="Applies to new tickets. Real money, authentication and existing user data always use Stable.">
+      <ChoiceCards
+        theme={theme}
+        value={value}
+        onChange={onChange}
+        options={[
+          { value: "stable", title: "Stable", description: "Plan, test and review changes based on the size of each task." },
+          { value: "prototype", title: "Prototype", description: "Brainstorm, preview the design and build. Skip specs, plan approval, new tests and reviews." },
+        ]}
+      />
+    </Field>
   );
 }
 

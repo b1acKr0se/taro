@@ -13,7 +13,9 @@ import { randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, stat, unlink } from "node:fs/promises";
 import { hostname } from "node:os";
 import { hostName, sameHost } from "../shared/host-name.ts";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { ticketLevel } from "../shared/ticket-level.ts";
+import { ticketStage, type ProjectStage } from "../shared/workflow-stage.ts";
 
 import {
   isTicketStatus,
@@ -494,6 +496,14 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
     }
   }
 
+  // Risk is a one-way escalation. An owner cannot restore the shorter route by relabelling.
+  function enforceRisk(ticket: Ticket): void {
+    if (ticket.extra.workflow_stage !== "prototype") return;
+    if (!ticket.labels.includes("risk")) return;
+    const level = ticketLevel(ticket.labels);
+    if (level !== "high" && level !== "medium") ticket.labels.push("complexity-medium");
+  }
+
   function applyChanges(ticket: Ticket, changes: TicketChanges): void {
     if (changes.title !== undefined) {
       validateTitle(changes.title);
@@ -515,8 +525,12 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
     if (changes.addLabels !== undefined) ticket.labels = unique([...ticket.labels, ...changes.addLabels]);
     if (changes.removeLabels !== undefined) {
       const removed = new Set(changes.removeLabels);
+      if (ticket.extra.workflow_stage === "prototype" && ticket.labels.includes("risk") && removed.has("risk")) {
+        throw new Error("This ticket was raised to Stable. Its risk label cannot be removed.");
+      }
       ticket.labels = ticket.labels.filter((label) => !removed.has(label));
     }
+    enforceRisk(ticket);
     if (changes.addDependencies !== undefined) ticket.dependsOn = unique([...ticket.dependsOn, ...changes.addDependencies]);
     if (changes.removeDependencies !== undefined) {
       // Exact text first (clears a stored entry that is not an id); only an id with no exact entry matches ignoring case.
@@ -625,6 +639,18 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
     return found.sort((left, right) => compareIds(left.id, right.id));
   }
 
+  /** Pin the workflow under the creation lock. A project switch never migrates existing work. */
+  async function stageAtCreation(parent: string | null): Promise<ProjectStage | null> {
+    if (parent !== null) return ticketStage((await readTicket(parent)).ticket);
+    try {
+      const config = JSON.parse(await readFile(join(dirname(trackerPath), "taro.json"), "utf8"));
+      return config?.stage === "prototype" ? "prototype" : "stable";
+    } catch (error) {
+      if (isMissing(error)) return null; // Standalone tracker.
+      throw error;
+    }
+  }
+
   async function create(input: CreateTicketInput): Promise<Ticket> {
     validateTitle(input.title);
     validateStatus(input.status ?? "Queued");
@@ -639,6 +665,7 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
       const tracker = await readTracker(names);
       const id = nextId(tracker, names, parent);
       const stamp = timestampOf(now());
+      const stage = await stageAtCreation(parent);
       const ticket: Ticket = {
         id,
         title: input.title,
@@ -654,8 +681,9 @@ export function createTicketStore(trackerPath: string, options: StoreOptions = {
         criteria: [],
         notes: "",
         finalSummary: "",
-        extra: {},
+        extra: stage === null ? {} : { workflow_stage: stage },
       };
+      enforceRisk(ticket);
       // tracker.json first: a crash between the two writes skips an id rather than reusing one.
       await replaceFile(taroDirectory, `tracker.json.${tempSuffix()}`, trackerFile, `${JSON.stringify(tracker)}\n`);
       await writeTicket(ticket);

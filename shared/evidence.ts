@@ -4,6 +4,7 @@
  * the parsing tolerates the label's case, a bullet in front, and three separators. Only the newest
  * record of the round in progress counts (TR-229: a reopened ticket presents again); whether it is enough is judged here, whether a file exists is told by the caller.
  */
+import type { ProjectStage } from "./workflow-stage.ts";
 import { roundRecords } from "./execution.ts";
 
 export interface ParsedEvidence {
@@ -47,10 +48,11 @@ export function splitAtSeparator(text: string): [string, string] {
 const EVIDENCE_LINE = /^(checks?|review|ux|coverage|screenshots?)\s*:/i;
 
 /** The EVIDENCE records of the round in progress (TR-229), each with the capitalised evidence lines `noteRecords` split off it. */
-export function evidenceRecords(notes: string | null): string[] {
+export function evidenceRecords(notes: string | null, stage?: ProjectStage): string[] {
   const records: string[] = [];
   let open = false;
   for (const record of roundRecords(notes)) {
+    if (stage === "prototype" && /^(?:CHANGES-REQUESTED|DELIVERY-ENDED)\b/.test(record)) records.length = 0;
     if (/^EVIDENCE\b/.test(record)) {
       records.push(record);
       open = true;
@@ -63,8 +65,8 @@ export function evidenceRecords(notes: string | null): string[] {
   return records;
 }
 
-export function parseEvidence(notes: string | null): ParsedEvidence | null {
-  const records = evidenceRecords(notes);
+export function parseEvidence(notes: string | null, stage?: ProjectStage): ParsedEvidence | null {
+  const records = evidenceRecords(notes, stage);
   const record = records[records.length - 1];
   if (record === undefined) return null;
   const parsed: ParsedEvidence = { checks: [], review: null, ux: null, coverage: [], screenshots: [], screenshotsNone: null };
@@ -115,6 +117,7 @@ export function judgeEvidence(
   parsed: ParsedEvidence | null,
   options: {
     investigation: boolean;
+    stage?: ProjectStage | undefined;
     existingFiles: ReadonlySet<string>;
     /** Accepted already (Done): its record predates the coverage map and gates nothing, so a missing map is not reported. */
     accepted?: boolean;
@@ -130,7 +133,7 @@ export function judgeEvidence(
   }));
   const missing: string[] = [];
   if (checks.length === 0) missing.push("a check with its result");
-  if (!options.investigation) {
+  if (!options.investigation && options.stage !== "prototype") {
     if (parsed.review === null) missing.push("the review outcome");
     if (screenshots.length === 0) {
       // A visible change always has screenshots (TR-305): "none" is for a change with nothing drawn, and says so.

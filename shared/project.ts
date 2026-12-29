@@ -3,6 +3,7 @@
  * vocabulary every part of Taro shares: labels, statuses, roles.
  */
 import { z } from "zod";
+import { PROJECT_STAGES } from "./workflow-stage";
 
 /** The labels Taro puts on every agent it or its agents start; the board finds agents by them. */
 export const TARO_LABELS = {
@@ -75,8 +76,13 @@ export const TrackerSyncSchema = z.enum(["local", "remote"]);
 export const MergeMethodSchema = z.enum(["merge", "rebase", "squash"]);
 export type MergeMethod = z.infer<typeof MergeMethodSchema>;
 
+export const ProjectStageSchema = z.enum(PROJECT_STAGES);
+export type { ProjectStage } from "./workflow-stage";
+
 /** What the user chooses when adding a project (and edits later in its settings). */
 export const ProjectSettingsSchema = z.object({
+  // An older client omits the field on save. Keep the project's choice in that case.
+  stage: ProjectStageSchema.optional(),
   repoPath: z.string().min(1),
   baseBranch: z.string().min(1),
   ticketPrefix: TicketPrefixSchema,
@@ -106,13 +112,14 @@ export const NO_MANAGER_RUNNING = "no manager running";
 
 /** `taro.json`: the settings plus what the daemon records about the project. */
 export const ProjectConfigSchema = ProjectSettingsSchema.extend({
+  stage: ProjectStageSchema.default("stable"),
   schemaVersion: z.literal(1),
   project: ProjectNameSchema,
   /** The real repository's Paseo project, where task owners' worktrees go. */
   paseoProjectId: z.string().min(1),
   managerAgentId: z.string().default(""),
   managerWorkspaceId: z.string().default(""),
-  /** What the user answered to "Is this a brand new project?"; null until they choose. */
+  /** Whether to start fresh or continue existing work. Null until the user chooses. */
   start: ProjectStartSchema.nullable().default(null),
 });
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;

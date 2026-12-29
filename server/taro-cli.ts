@@ -21,6 +21,7 @@ import {
   type TicketStatus,
   type TicketSummary,
 } from "../shared/ticket-format.ts";
+import { ticketStage } from "../shared/workflow-stage.ts";
 import { acceptRefusal } from "../shared/accept-guard.ts";
 import { HIDDEN_LABEL, hideRefusal, isHidden } from "../shared/ticket-hide.ts";
 import {
@@ -99,7 +100,9 @@ The buttons, from a script (they call the running daemon, with the button's own 
   taro decision answer <key> [--label <option>] [--text <words>]
                         | [--answer "<header>=<option>" | --answer-text "<header>=<words>"]...   a card with several questions
   taro decision dismiss <key>
-  taro project start-new|start-existing   answer "Is this a brand new project?" for an empty project
+  taro project stage [prototype|stable]  read or set the stage for future tickets
+  taro project start-prototype|start-stable|start-existing   choose how to start an empty project
+  taro project start-new                 start a new project with its saved stage
   taro stats <ID> | --project <name> [--since <date>] [--json]   a round's time to a result: Planning to first Awaiting acceptance, Needs you before and after approval, plugin corrections
   taro escapes [--all | --limit <n>]   the project's past escapes, newest first (20 by default), for a reviewer to check a change against
   taro next <ID>      the page for the ticket's current step, as the plugin sends it when the step starts
@@ -260,6 +263,7 @@ function plainTicket(ticket: Ticket, revision: string, subtasks: readonly Ticket
   const lines = [
     `${ticket.id} - ${ticket.title}`,
     `Status: ${ticket.status}`,
+    `Stage: ${ticketStage(ticket)}`,
     `Priority: ${ticket.priority ?? "none"}`,
     `Labels: ${ticket.labels.length === 0 ? "none" : ticket.labels.join(", ")}`,
     `Parent: ${ticket.parent ?? "none"}`,
@@ -374,7 +378,7 @@ async function viewVerb({ store, io, parsed }: VerbContext): Promise<number> {
   const view = await store.view(parsed.positionals[0] as string);
   io.stdout(
     has(parsed, "json")
-      ? json({ ticket: { ...view.ticket, revision: view.revision, file: view.file, subtasks: view.subtasks } })
+      ? json({ ticket: { ...view.ticket, stage: ticketStage(view.ticket), revision: view.revision, file: view.file, subtasks: view.subtasks } })
       : plainTicket(view.ticket, view.revision, view.subtasks),
   );
   return EXIT_OK;
@@ -620,6 +624,9 @@ const ACTIONS: Record<string, Action> = {
   "ticket relaunch-owner": { method: "taro.owner.relaunch", userOnly: false, subject: "ticket" },
   "decision answer": { method: "taro.decision.answer", userOnly: true, subject: "decision", words: "text", label: true },
   "decision dismiss": { method: "taro.decision.dismiss", userOnly: true, subject: "decision" },
+  "project stage": { method: "taro.project.stage", userOnly: true, subject: "project" },
+  "project start-prototype": { method: "taro.project.start", userOnly: true, subject: "project", fixed: { choice: "new", stage: "prototype" } },
+  "project start-stable": { method: "taro.project.start", userOnly: true, subject: "project", fixed: { choice: "new", stage: "stable" } },
   "project start-new": { method: "taro.project.start", userOnly: true, subject: "project", fixed: { choice: "new" } },
   "project start-existing": { method: "taro.project.start", userOnly: true, subject: "project", fixed: { choice: "existing" } },
 };
@@ -674,7 +681,13 @@ async function wordsOf(parsed: Parsed, key: string, io: CliIo): Promise<string |
 async function runAction(group: string, verbName: string, args: readonly string[], io: CliIo): Promise<number> {
   const action = ACTIONS[`${group} ${verbName}`] as Action;
   const parsed = parseArguments(args, ACTION_OPTIONS);
-  if (action.subject === "project") expectPositionals(parsed, 0, "no arguments besides options");
+  const stageAction = group === "project" && verbName === "stage";
+  const stage = stageAction ? parsed.positionals[0] : undefined;
+  if (stageAction) {
+    if (parsed.positionals.length > 1 || (stage !== undefined && stage !== "stable" && stage !== "prototype")) {
+      throw new UsageError("Use taro project stage [prototype|stable].");
+    }
+  } else if (action.subject === "project") expectPositionals(parsed, 0, "no arguments besides options");
   else expectPositionals(parsed, 1, action.subject === "ticket" ? "one ticket id" : "one question key");
   // The daemon refuses the ticket's own workers (it reads labels); any other session may act for the user.
   const agent = io.env.PASEO_AGENT_ID;
@@ -696,14 +709,14 @@ async function runAction(group: string, verbName: string, args: readonly string[
   let input: Record<string, unknown>;
   if (action.subject === "decision" && action.label === true) input = { key: subject, label: label ?? null, text: words ?? "", ...(answers.length > 0 ? { answers } : {}), ...caller };
   else if (action.subject === "decision") input = { project, key: subject, ...caller };
-  else if (action.subject === "project") input = { project, ...action.fixed, ...caller };
+  else if (action.subject === "project") input = { project, ...action.fixed, ...(stage === undefined ? {} : { stage }), ...caller };
   else input = { project, ticket: subject, ...(action.words === undefined ? {} : { [action.words]: words }), ...caller };
   const home = single(parsed, "home") ?? io.env.PASEO_HOME ?? join(homedir(), ".paseo");
   const output = await invokePluginRpc(action.method, input, { home });
   if (has(parsed, "json")) {
     io.stdout(json(output ?? {}));
   } else {
-    const message = typeof output === "object" && output !== null ? Reflect.get(output, "message") : undefined;
+    const message = typeof output === "object" && output !== null ? Reflect.get(output, stageAction ? "stage" : "message") : undefined;
     io.stdout(`${typeof message === "string" && message !== "" ? message : `${verbName} done for ${subject}.`}\n`);
   }
   return EXIT_OK;

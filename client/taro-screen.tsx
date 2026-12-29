@@ -738,7 +738,7 @@ function ManagerPane({
     return (
       <View style={{ flex: 1 }}>
         {header}
-        {waitsForManager(summary.newProjectPending, false) ? <Text style={{ color: theme.colors.foreground, paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg }}>{TOLD_AT_START}</Text> : null}
+        {waitsForManager(summary.newProjectPending, false) ? <Text style={{ color: theme.colors.foreground, paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg }}>{TOLD_AT_START[summary.config.stage]}</Text> : null}
         <Text style={{ color: theme.colors.foregroundMuted, padding: SPACE.lg }}>This project has no manager running. Start one from the project's settings (⚙).</Text>
       </View>
     );

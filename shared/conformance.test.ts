@@ -95,6 +95,15 @@ ${parts.finalSummary ?? FINAL}
 const kinds = (text: string, options = {}) => conformanceViolations(text, options).map((violation) => violation.kind);
 
 describe("conformanceViolations", () => {
+  it("requires a fresh practical result on prototypes, with normal gates restored on risk", () => {
+    const text = ticket({ labels: "", plan: "", notes: "EVIDENCE 2026-01-05T10:50Z\ncheck: open notes — one row", finalSummary: "Open Notes." })
+      .replace("schema: 1", 'schema: 1\nworkflow_stage: "prototype"');
+    expect(kinds(text)).toEqual([]);
+    expect(kinds(text.replace(" — one row", ""))).toEqual(["evidence-check"]);
+    expect(kinds(text.replace("one row", "one row\nCHANGES-REQUESTED 2026-01-05T10:55Z — two rows"))).toEqual(["evidence-check"]);
+    expect(kinds(text.replace("labels: []", 'labels: ["risk"]'))).toEqual(expect.arrayContaining(["no-plan", "no-approval", "evidence-review"]));
+  });
+
   it("finds nothing wrong with a clean delivered ticket", () => {
     expect(conformanceViolations(ticket(), { transitions: [{ from: null, to: "Queued", at: "a" }, { from: "Queued", to: "Planning", at: "b" }, { from: "Planning", to: "In Progress", at: "c" }, { from: "In Progress", to: "Awaiting acceptance", at: "d" }, { from: "Awaiting acceptance", to: "Done", at: "e" }] })).toEqual([]);
   });

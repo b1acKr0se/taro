@@ -24,13 +24,14 @@ export async function stepTicket(project: string, ticket: string): Promise<StepT
   const parent = parentTicketId(detail.id);
   const parentNotes = parent === null ? null : await viewTicket(tracker, parent).then((parentDetail) => parentDetail.implementationNotes, () => null);
   const investigation = detail.labels.includes("investigation");
-  const gaps = [...(await ticketEvidence(project, detail.id, detail.implementationNotes, detail.labels)).missing];
+  const gaps = [...(await ticketEvidence(project, detail)).missing];
   if (config !== null && config !== undefined) gaps.push(...deliveryGaps(config, investigation, detail.implementationNotes, detail.finalSummary));
-  if (planDue({ status: detail.status, plan: detail.implementationPlan, criteria: detail.acceptanceCriteria.length, labels: detail.labels })) {
+  if (planDue({ status: detail.status, plan: detail.implementationPlan, criteria: detail.acceptanceCriteria.length, labels: detail.labels, stage: detail.stage })) {
     gaps.push("the plan: write it with `taro ticket edit --plan` (templates/plan.md); the Accept card shows it");
   }
   if ((detail.finalSummary ?? "").trim() === "") gaps.push("the FINAL summary, with the move to Awaiting acceptance (templates/final.md)");
   return {
+    stage: detail.stage,
     id: detail.id,
     status: detail.status,
     labels: detail.labels,
@@ -43,6 +44,7 @@ export async function stepTicket(project: string, ticket: string): Promise<StepT
 }
 
 const STEP_TEMPLATES: Record<StepPage, (typeof TEMPLATES)[keyof typeof TEMPLATES]> = {
+  [STEP_PAGES.prototype]: TEMPLATES.stepPrototype,
   [STEP_PAGES.light]: TEMPLATES.stepLevel,
   [STEP_PAGES.shape]: TEMPLATES.stepShape,
   [STEP_PAGES.specTask]: TEMPLATES.stepSpecTask,

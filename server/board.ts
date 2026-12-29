@@ -41,6 +41,7 @@ import { currentSuggestions, parseSuggestions, suggestionKey, withoutFixedAction
 import { isMidTurn, projectAgents, projectArchivedAgents } from "./agents";
 import { statePath } from "./data-dir";
 import { liveListEntry, recordLiveList } from "./live-list";
+import type { ProjectStage } from "../shared/workflow-stage";
 import { judgeTicketEvidence, ticketEvidence, ticketMockups } from "./evidence";
 import { readHeadroom } from "./headroom";
 import { readJsonIfPresent, readTextIfPresent, writeJsonAtomically } from "./files";
@@ -64,6 +65,7 @@ async function recordedFacts(
   pullRequest: string | null;
   pullRequestMerged: boolean;
   latestMilestone: Milestone | null;
+  stage: ProjectStage;
   evidenceRecord: ParsedEvidence | null;
   accepted: AcceptedRecord | null;
   notMerged: NotMergedRecord | null;
@@ -81,7 +83,8 @@ async function recordedFacts(
       pullRequest: pullRequestUrl(detail.implementationNotes, detail.finalSummary),
       pullRequestMerged: pullRequestMerged(detail.implementationNotes),
       latestMilestone: latestMilestone(detail.implementationNotes),
-      evidenceRecord: parseEvidence(detail.implementationNotes),
+      stage: detail.stage ?? "stable",
+      evidenceRecord: parseEvidence(detail.implementationNotes, detail.stage),
       accepted: acceptedRecord(detail.implementationNotes),
       notMerged: notMergedRecord(detail.implementationNotes),
       finalSummary: detail.finalSummary ?? null,
@@ -91,7 +94,7 @@ async function recordedFacts(
       trackerAgents: detail.trackerAgents ?? [],
     };
   } catch {
-    return { hostElsewhere: null, pullRequest: null, pullRequestMerged: false, latestMilestone: null, evidenceRecord: null, accepted: null, notMerged: null, finalSummary: null, notes: null, trackerCards: [], trackerAgents: [] };
+    return { stage: "stable", hostElsewhere: null, pullRequest: null, pullRequestMerged: false, latestMilestone: null, evidenceRecord: null, accepted: null, notMerged: null, finalSummary: null, notes: null, trackerCards: [], trackerAgents: [] };
   }
 }
 
@@ -357,7 +360,7 @@ async function readBoard(paseo: PaseoApi, state: PluginState, project: string, p
               claimedBy: queue?.count.claimed.find((entry) => entry.id === ticket.id)?.host ?? null,
             })
           : null;
-      const evidence = ticket.status === "Awaiting acceptance" && facts !== null ? await judgeTicketEvidence(project, ticket.id, facts.evidenceRecord, investigation) : null;
+      const evidence = ticket.status === "Awaiting acceptance" && facts !== null ? await judgeTicketEvidence(project, { ...ticket, stage: facts.stage }, facts.evidenceRecord) : null;
       const archivedAgents = archivedByTicket.get(ticket.id) ?? [];
       const pastById = new Map(archivedAgents.map((agent) => [agent.id, agent]));
       const past = pastTicketAgents(
@@ -531,8 +534,8 @@ export async function loadTicketPastPlan(project: string, ticketId: string, card
 /** A child's EVIDENCE record, read from its own ticket file each time (TR-187): the parent never keeps a copy. Null when it has none or cannot be read. */
 async function childEvidence(project: string, tracker: string, childId: string): Promise<EvidenceView | null> {
   const child = await childRecords(tracker, childId).catch(() => null);
-  if (child === null || parseEvidence(child.notes) === null) return null;
-  return ticketEvidence(project, child.id, child.notes, child.labels, child.status);
+  if (child === null || parseEvidence(child.implementationNotes, child.stage) === null) return null;
+  return ticketEvidence(project, child);
 }
 
 export async function loadTicketDetail(paseo: PaseoApi, project: string, ticketId: string): Promise<TicketDetailView> {
@@ -544,7 +547,7 @@ export async function loadTicketDetail(paseo: PaseoApi, project: string, ticketI
     notes: detail.implementationNotes,
     accepted: detail.status === "Awaiting acceptance" ? acceptedRecord(detail.implementationNotes) : null,
   });
-  const hasRecord = parseEvidence(detail.implementationNotes) !== null;
+  const hasRecord = parseEvidence(detail.implementationNotes, detail.stage) !== null;
   return {
     id: detail.id,
     title: detail.title,
@@ -559,7 +562,7 @@ export async function loadTicketDetail(paseo: PaseoApi, project: string, ticketI
     trackerAgents: detail.trackerAgents,
     dependencies: detail.dependencies,
     children: await Promise.all(detail.subtasks.filter((child) => !isHidden(child)).map(async (child) => ({ id: child.id, title: child.title, status: child.status, evidence: await childEvidence(project, tracker, child.id) }))),
-    evidence: hasRecord || detail.status === "Awaiting acceptance" ? await ticketEvidence(project, detail.id, detail.implementationNotes, detail.labels, detail.status) : null,
+    evidence: hasRecord || detail.status === "Awaiting acceptance" ? await ticketEvidence(project, detail) : null,
     mockups: await ticketMockups(project, detail.id, detail.implementationPlan),
     pullRequestBodyWarning: (await defaultTemplateApplies(await readProjectConfig(project).catch(() => null)))
       ? bodyWarning(detail.status, pullRequestUrl(detail.implementationNotes, detail.finalSummary), detail.implementationNotes)

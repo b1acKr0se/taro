@@ -38,6 +38,7 @@ import {
   retryQueuedMessage,
   checkOnboarding,
   chooseProjectStart,
+  projectStage,
   checkPrerequisites as checkPrerequisitesRpc,
   compactManager as compactManagerRpc,
   launchManager as launchManagerRpc,
@@ -99,7 +100,7 @@ import { ensureCompactHook, installCompactHook, removeReloadFile } from "./serve
 import { forgetOwnerStart, markOwnerStarted } from "./server/owner-start";
 import { newProjectPending as newProjectPendingFor, catchUpText, compactManager, launchManager, restartManager, resumeManager, tellManager, writeManagerInstructions } from "./server/manager";
 import { onboardProject, onboardingProblems } from "./server/onboard";
-import { asksStart, chooseStart } from "./server/project-start";
+import { asksStart, chooseStart, readOrSetStage } from "./server/project-start";
 import { listPaseoProjects, settingsTemplate } from "./server/paseo-projects";
 import { countPermissionWait, onPermissionRequested } from "./server/permission-triage";
 import { readImage } from "./server/images";
@@ -327,9 +328,13 @@ export default function contribute(server: PluginServerContext) {
     return result;
   });
 
-  server.handle(chooseProjectStart, async ({ project, choice, caller }, { paseo }) => {
+  server.handle(projectStage, async ({ project, stage, caller }, { paseo }) => {
+    if (stage !== undefined) await refuseProjectAgent(paseo, caller, project, "taro project stage");
+    return readOrSetStage(project, stage);
+  });
+  server.handle(chooseProjectStart, async ({ project, choice, stage, caller }, { paseo }) => {
     await refuseProjectAgent(paseo, caller, project, `taro project start-${choice}`);
-    const answer = await chooseStart(keep(paseo), project, choice);
+    const answer = await chooseStart(keep(paseo), project, choice, stage);
     invalidateBoards();
     return answer;
   });
@@ -346,9 +351,9 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(readProjectConfigRpc, async ({ project }) => ({ config: await requireProjectConfig(project) }));
   server.handle(writeProjectSettings, async ({ project, settings }) => {
-    const parsed = ProjectSettingsSchema.parse(settings);
+    const { stage, ...parsed } = ProjectSettingsSchema.parse(settings);
     const current = await requireProjectConfig(project);
-    const config = await updateProjectConfig(project, { ...parsed, repoPath: current.repoPath });
+    const config = await updateProjectConfig(project, { ...parsed, ...(stage === undefined ? {} : { stage }), repoPath: current.repoPath });
     await writeManagerInstructions(config);
     return { config };
   });

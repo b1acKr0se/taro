@@ -40,7 +40,7 @@ import { MANAGER_ACTION_LABELS, MANAGER_ACTION_SUCCESS, managerSettingsActions, 
 import { errorText } from "./format";
 import { KeyboardScrollView } from "./keyboard";
 import { PrerequisiteList, usePrerequisites } from "./prerequisite-list";
-import { ChoiceCards, Dropdown, Field, FixedValue, FormSection, ModelChooser, TextField, TWO_COLUMN_MIN_WIDTH } from "./settings-form";
+import { ChoiceCards, Dropdown, Field, FixedValue, FormSection, ModelChooser, StageField, TextField, TWO_COLUMN_MIN_WIDTH } from "./settings-form";
 import { SPACE } from "./spacing";
 import { FONT_SIZE, lineHeightFor } from "./type-scale";
 import { IconButton } from "./ui";
@@ -334,6 +334,7 @@ export function ProjectSetup({
               <FixedValue theme={theme} text={existing.ticketPrefix} />
             )}
           </Field>
+          <StageField theme={theme} wide={wide} value={draft.stage} onChange={(value) => update("stage", value)} />
           <Field theme={theme} wide={wide} label="Tickets" hint={hasRemote === false ? "The repository has no remote, so tickets stay on this machine." : null}>
             <ChoiceCards
               theme={theme}

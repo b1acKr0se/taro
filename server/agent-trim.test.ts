@@ -21,7 +21,7 @@ vi.mock("./projects", () => ({
 }));
 vi.mock("./tickets", () => ({ appendTicketNote: vi.fn(async () => undefined) }));
 
-process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+process.env.GIT_CONFIG_GLOBAL = join(scratch, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 process.env.XDG_CONFIG_HOME = join(scratch, "xdg");
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));

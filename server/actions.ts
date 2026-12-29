@@ -343,7 +343,7 @@ export class Actions {
     // A ticket worked outside Paseo has no Paseo owner: the user's Accept merges it all the same.
     // Nor needs a live one: the plugin runs the merge itself, and only a surprise starts a fresh owner (TR-322).
     // Nothing happens while the evidence is incomplete.
-    await requireCompleteEvidence(project, ticket, detail.implementationNotes, detail.labels);
+    await requireCompleteEvidence(project, detail);
     // Nor while the owner waits on a question (TR-146): its answer may change what merges.
     const holding = questionHoldingAccept((await this.state.allDecisions()).filter((decision) => decision.project === project && decision.ticket === ticket));
     if (holding !== null) throw new Error(`${ticket}'s owner still waits on its question \`${holding.id}\`: answer it first.`);

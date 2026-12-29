@@ -7,7 +7,7 @@ For anyone who shows the user an image: a plan mockup, a decision option or a de
 - Every image is a file in `$TARO_EVIDENCE/<ID>/` (`reference/records.md`, EVIDENCE), with a name
   that says what it shows and a short caption. The plugin fails an EVIDENCE `screenshot:` line
   without a caption, and an option image without one makes the block incomplete.
-- Any visible change, at every level, has screenshots. A reason never replaces them:
+- Stable requires screenshots for visible changes. Prototype follows `levels/prototype.md`. A reason never replaces them:
   `screenshots: none — nothing drawn: <why>` is for server, test or docs changes.
 
 ## Names and captions

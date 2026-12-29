@@ -31,12 +31,11 @@ import { PrerequisiteList, usePrerequisites } from "./prerequisite-list";
 import { ProjectSetup } from "./project-setup";
 import { useModels } from "./queries";
 import { ProjectAvatar } from "./project-tabs";
-import { useActions } from "./use-actions";
-import { ChoiceCards, Field, FormSection, TextField, TWO_COLUMN_MIN_WIDTH } from "./settings-form";
+import { ChoiceCards, Field, FormSection, StageField, TextField, TWO_COLUMN_MIN_WIDTH } from "./settings-form";
 import { SPACE } from "./spacing";
 import { FONT_SIZE, lineHeightFor } from "./type-scale";
 import { IconButton, MONOSPACE, Spinner } from "./ui";
-import { usePressGuards } from "./use-actions";
+import { useActions, usePressGuards } from "./use-actions";
 
 const PAGE_MAX_WIDTH = 760;
 const PICKER_REFRESH_MS = 5_000;
@@ -44,7 +43,7 @@ const PICKER_REFRESH_MS = 5_000;
 type Page = "list" | "review" | "form";
 
 /** Where New project is, kept across remounts and reconnects (`kept.ts`): Back returns to the list with its search. */
-const kept = keptObject(globalThis, "new-project-v1", {
+const kept = keptObject(globalThis, "new-project-v2", {
   page: "list" as Page,
   search: "",
   /** The form was opened from a picked project, so its Back returns to the review page. */
@@ -52,7 +51,7 @@ const kept = keptObject(globalThis, "new-project-v1", {
   /** Why creating failed after the check passed, shown above Create. */
   error: null as string | null,
 });
-const keptDraft = keptMap<"draft", SetupDraft>(globalThis, "new-project-draft-v1");
+const keptDraft = keptMap<"draft", SetupDraft>(globalThis, "new-project-draft-v2");
 
 /** Starts New project afresh: the list, no search, no draft. */
 export function resetNewProject(): void {
@@ -549,6 +548,7 @@ function ProjectReview({
           <Field theme={theme} wide={wide} label="Base branch" hint={`${notGitYet ? "Taro's default for a new repository." : "The repository's default."} Work starts from ${branch} and is delivered back to it.`} error={problem("baseBranch")}>
             <TextField theme={theme} accessibilityLabel="Base branch" value={draft.baseBranch} onChangeText={(text) => update("baseBranch", text)} invalid={problem("baseBranch") !== null} />
           </Field>
+          <StageField theme={theme} wide={wide} value={draft.stage} onChange={(value) => update("stage", value)} />
           <Field theme={theme} wide={wide} label="Tickets" hint={canSync ? null : "The repository has no remote, so tickets stay on this machine."}>
             {canSync ? (
               <ChoiceCards

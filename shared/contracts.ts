@@ -19,7 +19,7 @@ import { PlanAnswerKindSchema } from "./plan-changes";
 import { PULL_REQUEST_STATES } from "./pull-request-state";
 import { QueuedWaitSchema } from "./queued-wait";
 import { PaseoProjectCandidateSchema, SettingsTemplateSchema } from "./project-candidates";
-import { ProjectConfigSchema, ProjectNameSchema, ProjectSettingsSchema, ProjectStartSchema, ROLES, SUBAGENT_ROLES } from "./project";
+import { ProjectConfigSchema, ProjectNameSchema, ProjectSettingsSchema, ProjectStageSchema, ProjectStartSchema, ROLES, SUBAGENT_ROLES } from "./project";
 import { CrashReportSchema, DeviceSchema, LaunchIdSchema, TrailReportSchema } from "./crash-trail";
 import { AGENT_JOBS, AGENT_STATES, CARD_STATUSES, type TrackerAgent, type TrackerCard } from "./tracker-cards";
 import { BoardAlertSchema, HeadroomSchema } from "./recovery";
@@ -82,7 +82,7 @@ export const ProjectSummarySchema = z.object({
   needsYou: z.number().int(),
   /** The user hid this project from the tabs: it has no tab, and its waiting items count nowhere. */
   hidden: z.boolean().default(false),
-  /** "Is this a brand new project?" shows in the manager's place: no choice stored, no tickets, an empty repository. */
+  /** The start choices replace the manager while an empty project has no tickets or saved choice. */
   askStart: z.boolean().default(false),
   /** Brand new was chosen and no ticket exists yet: a manager starting now gets the new-project message. */
   newProjectPending: z.boolean().default(false),
@@ -167,15 +167,21 @@ export const writeProjectSettings = defineRpc({
   output: z.object({ config: ProjectConfigSchema }),
 });
 
+/** A missing stage reads the setting. Only a user can change it. */
+export const projectStage = defineRpc({
+  name: "taro.project.stage",
+  input: z.object({ project: ProjectNameSchema, stage: ProjectStageSchema.optional(), caller: z.string().optional() }),
+  output: z.object({ project: ProjectNameSchema, stage: ProjectStageSchema }),
+});
+
 /**
- * The start question answered (Brand new project or Existing project): stored once, refused when
- * already chosen or the project has work. `told`: a brand new project's manager got the
- * new-project message; when false with a `reason`, it gets it when it starts. `caller`: the agent
- * running `taro project start-new|start-existing`, refused inside the project's own agents.
+ * The first choice wins. Existing keeps the stage, while a new project can set it in the same
+ * write. A manager starting later gets the message while there are still no tickets.
  */
 export const chooseProjectStart = defineRpc({
   name: "taro.project.start",
-  input: z.object({ project: ProjectNameSchema, choice: ProjectStartSchema, caller: z.string().optional() }),
+  input: z.object({ project: ProjectNameSchema, choice: ProjectStartSchema, stage: ProjectStageSchema.optional(), caller: z.string().optional() })
+    .refine(({ choice, stage }) => choice === "new" || stage === undefined, "Existing project keeps the saved stage."),
   output: z.object({ told: z.boolean(), reason: z.string().optional(), message: z.string().optional() }),
 });
 

@@ -31,6 +31,7 @@ from proposal to accepted delivery.
 | Task owner model | `{{ownerModel}}` (thinking: {{ownerThinking}}, mode: `{{ownerMode}}`) |
 | Models owners may give subagents | {{subagentModels}} |
 | Owners running at once (at most; owners of tickets in Awaiting acceptance, Done or Cancelled do not count) | {{maxParallelOwners}} |
+| Stage for new tickets | {{stage}} |
 | Delivery | {{delivery}} |
 | Accept also merges | {{acceptAlsoMerges}} |
 | Skill | `{{skill}}` |

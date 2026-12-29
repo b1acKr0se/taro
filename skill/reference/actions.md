@@ -6,8 +6,7 @@ refusal reads as the button's would.
 
 ## Gates
 
-- Accept, reopen, request-changes, change-spec, close-round, the decision verbs and the project
-  verbs are the user's: they refuse the ticket's own owner and subagents, and every agent of the
+- Accept, reopen, request-changes, change-spec, close-round, the decision verbs and project writes are the user's: they refuse the ticket's own owner and subagents, and every agent of the
   project for the project verbs (exit 1). Ask the user instead; any other session may run them.
 - Never work around that refusal (`env -u PASEO_AGENT_ID`, a raw RPC).
 
@@ -26,7 +25,8 @@ refusal reads as the button's would.
 | `taro decision answer <key> [--label <option>] [--text <words>]` | an option on a card | A card with one question. |
 | `taro decision answer <key> --answer "<header>=<option>" [--answer-text "<header>=<words>"]...` | the options on a card | A card with several questions: one `--answer` or `--answer-text` each, by header. |
 | `taro decision dismiss <key>` | Dismiss | An open card. |
-| `taro project start-new`, `taro project start-existing` | Brand new project, Existing project | An empty project asking "Is this a brand new project?". |
+| `taro project stage [prototype\|stable]` | Stage | Read or set the stage for new tickets. |
+| `taro project start-prototype`, `start-stable`, `start-existing` | Start choice | Empty project. `start-new` uses the saved stage. |
 
 Options: `--project <name>` (default `$TARO_PROJECT`); `--home <path>` for the daemon's home (default
 `$PASEO_HOME`, else `~/.paseo`); `--note -` and `--text -` read standard input; `--json` prints the

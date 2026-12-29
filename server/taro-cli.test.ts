@@ -188,6 +188,7 @@ describe("taro ticket view", { timeout: CLI_TIMEOUT_MS }, () => {
       [
         "TR-001 - Fix login redirect",
         "Status: In Progress",
+        "Stage: stable",
         "Priority: high",
         "Labels: bug, web",
         "Parent: none",
@@ -764,6 +765,22 @@ describe("taro next", { timeout: CLI_TIMEOUT_MS }, () => {
     else process.env.PASEO_HOME = previousHome;
   });
 
+  it("routes an unrated prototype directly to the preview and build, then switches to Stable on risk", async () => {
+    stubDaemon();
+    writeFileSync(join(scratch, "taro.json"), JSON.stringify({ stage: "prototype", trackerSync: "local" }));
+    ok(["create", "Try mock checkout", "--paseo"]);
+    const id = "TR-001";
+    expect(ok(["view", id, "--plain"]).stdout).toContain("Stage: prototype");
+    const first = (await next([id])).stdout;
+    expect(first).toContain("levels/prototype.md");
+    expect(first).toContain("show a realistic mockup in chat");
+    expect(first).toContain("screenshot of the running UI in chat during development");
+    expect(first).toContain("Skip rating, SPEC.md, plan, approval, formal reviews and writing tests");
+    ok(["edit", id, "--add-label", "risk"]);
+    expect(ok(["view", id, "--plain"]).stdout).toContain("Stage: stable");
+    expect((await next([id])).stdout).toContain("levels/medium.md");
+  });
+
   it("prints the build page for a plan approved while no turn end saw it, as the plugin would send it", async () => {
     stubDaemon();
     writeTicket({ id: "TR-020", status: "In Progress", labels: ["complexity-medium"], plan: "## Goal\nExport notes", notes: 'APPROVAL 2026-10-01T10:30Z — user: "Approve the plan for TR-020"' });
@@ -1078,6 +1095,28 @@ describe("taro agent", { timeout: CLI_TIMEOUT_MS }, () => {
 });
 
 describe("taro check and taro deliver", { timeout: CLI_TIMEOUT_MS }, () => {
+  it("delivers a prototype and its revision with only practical checks and no screenshot records", async () => {
+    const world = ownerWorld();
+    writeFileSync(join(scratch, "taro.json"), JSON.stringify({ stage: "stable", delivery: "local-only" }));
+    const evidence = "EVIDENCE 2026-11-01T11:00Z — prototype\ncheck: drag a note — its new position persists";
+    deliverableTicket({ extra: { workflow_stage: "prototype" }, notes: [EXECUTION_LINE, evidence].join("\n\n"), finalSummary: "Drag a note to reorder it." });
+    const deliver = () => world.run(["deliver", "TR-050"]);
+    expect(deliver()).toMatchObject({ code: 0, stderr: "" });
+    const first = readTicket("TR-050");
+    expect(first.status).toBe("Awaiting acceptance");
+    expect(first.finalSummary).toContain(world.head());
+    expect(first.notes).not.toMatch(/screenshot|coverage|^review:/m);
+    const revised = first.notes + "\n\nCHANGES-REQUESTED 2026-11-01T11:05Z — support tapping";
+    deliverableTicket({ extra: first.extra, notes: revised });
+    world.git("commit", "--allow-empty", "-qm", "support tapping");
+    expect(deliver().stderr).toContain("an EVIDENCE record");
+    deliverableTicket({ extra: first.extra, notes: revised + "\n\nEVIDENCE 2026-11-01T11:08Z\ncheck: tap up — note moved" });
+    expect(deliver().code).toBe(0);
+    expect(readTicket("TR-050").finalSummary).toContain(world.head());
+    deliverableTicket({ extra: first.extra, labels: ["risk"], notes: first.notes });
+    expect(deliver().stderr).toContain("the review outcome");
+  });
+
   it("delivers a local branch: review-head, revision line, Awaiting acceptance; again on the same head writes nothing", () => {
     const world = ownerWorld();
     writeFileSync(join(scratch, "taro.json"), JSON.stringify({ delivery: "local-only" }));
